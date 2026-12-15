@@ -1,0 +1,35 @@
+# секреты
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+brevo-api.txt
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# node
+node_modules/
+dist/
+.vite/
+playwright-report/
+test-results/
+
+# прочее
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+data/
+*.log
