@@ -1,11 +1,20 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verdict.modules.org.models import Company, Team, TeamMember, User
+from verdict.modules.org.models import (
+    Company,
+    Role,
+    Team,
+    TeamApprover,
+    TeamMember,
+    User,
+    UserStatus,
+)
 
 
 async def company_name_taken(session: AsyncSession, name: str) -> bool:
@@ -55,3 +64,141 @@ async def team_names_of(
         .order_by(func.lower(Team.name))
     )
     return list(await session.scalars(stmt))
+
+
+# --- участники ------------------------------------------------------------------------
+
+
+async def list_users(session: AsyncSession, company_id: uuid.UUID) -> list[User]:
+    stmt = (
+        select(User)
+        .where(User.company_id == company_id)
+        .order_by(User.status != UserStatus.ACTIVE, func.lower(User.name), User.email)
+    )
+    return list(await session.scalars(stmt))
+
+
+async def active_owners(
+    session: AsyncSession, company_id: uuid.UUID, *, exclude: uuid.UUID | None = None
+) -> int:
+    stmt = select(func.count()).where(
+        User.company_id == company_id,
+        User.role == Role.OWNER,
+        User.status == UserStatus.ACTIVE,
+    )
+    if exclude is not None:
+        stmt = stmt.where(User.id != exclude)
+    return int(await session.scalar(stmt) or 0)
+
+
+async def users_by_ids(
+    session: AsyncSession, company_id: uuid.UUID, ids: Sequence[uuid.UUID]
+) -> list[User]:
+    if not ids:
+        return []
+    stmt = select(User).where(User.company_id == company_id, User.id.in_(ids))
+    return list(await session.scalars(stmt))
+
+
+# --- команды --------------------------------------------------------------------------
+
+
+async def list_teams(session: AsyncSession, company_id: uuid.UUID) -> list[Team]:
+    stmt = select(Team).where(Team.company_id == company_id).order_by(func.lower(Team.name))
+    return list(await session.scalars(stmt))
+
+
+async def get_team(
+    session: AsyncSession, *, company_id: uuid.UUID, team_id: uuid.UUID
+) -> Team | None:
+    stmt = select(Team).where(Team.id == team_id, Team.company_id == company_id)
+    return await session.scalar(stmt)
+
+
+async def team_name_taken(
+    session: AsyncSession, *, company_id: uuid.UUID, name: str, exclude: uuid.UUID | None = None
+) -> bool:
+    stmt = select(Team.id).where(
+        Team.company_id == company_id, func.lower(Team.name) == name.lower()
+    )
+    if exclude is not None:
+        stmt = stmt.where(Team.id != exclude)
+    return (await session.scalar(stmt)) is not None
+
+
+async def team_links(
+    session: AsyncSession, company_id: uuid.UUID, *, approvers: bool
+) -> list[tuple[uuid.UUID, uuid.UUID]]:
+    """Пары (team_id, user_id) всей компании: списки собираются без запроса на строку."""
+    link = TeamApprover if approvers else TeamMember
+    stmt = select(link.team_id, link.user_id).where(link.company_id == company_id)
+    return [(row[0], row[1]) for row in (await session.execute(stmt)).all()]
+
+
+async def set_team_links(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    team_id: uuid.UUID,
+    user_ids: Sequence[uuid.UUID],
+    approvers: bool,
+) -> None:
+    """Заменяет состав команды или список одобряющих целиком."""
+    link = TeamApprover if approvers else TeamMember
+    await session.execute(
+        delete(link).where(link.team_id == team_id, link.company_id == company_id)
+    )
+    for user_id in dict.fromkeys(user_ids):
+        session.add(link(team_id=team_id, user_id=user_id, company_id=company_id))
+    await session.flush()
+
+
+async def set_user_teams(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    user_id: uuid.UUID,
+    team_ids: Sequence[uuid.UUID],
+) -> None:
+    """Команды участника целиком. Одобрение в командах, из которых он вышел, снимается."""
+    keep = list(dict.fromkeys(team_ids))
+    await session.execute(
+        delete(TeamMember).where(TeamMember.user_id == user_id, TeamMember.company_id == company_id)
+    )
+    for team_id in keep:
+        session.add(TeamMember(team_id=team_id, user_id=user_id, company_id=company_id))
+    stmt = delete(TeamApprover).where(
+        TeamApprover.user_id == user_id, TeamApprover.company_id == company_id
+    )
+    if keep:
+        stmt = stmt.where(TeamApprover.team_id.not_in(keep))
+    await session.execute(stmt)
+    await session.flush()
+
+
+async def drop_approver(
+    session: AsyncSession, *, company_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    await session.execute(
+        delete(TeamApprover).where(
+            TeamApprover.user_id == user_id, TeamApprover.company_id == company_id
+        )
+    )
+
+
+async def teams_of_user(
+    session: AsyncSession, *, company_id: uuid.UUID, user_id: uuid.UUID
+) -> list[uuid.UUID]:
+    stmt = select(TeamMember.team_id).where(
+        TeamMember.user_id == user_id, TeamMember.company_id == company_id
+    )
+    return list(await session.scalars(stmt))
+
+
+async def team_member_counts(session: AsyncSession, company_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    stmt = (
+        select(TeamMember.team_id, func.count())
+        .where(TeamMember.company_id == company_id)
+        .group_by(TeamMember.team_id)
+    )
+    return {row[0]: int(row[1]) for row in (await session.execute(stmt)).all()}

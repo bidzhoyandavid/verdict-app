@@ -317,6 +317,29 @@ async def create_invite(
     return token
 
 
+async def close_access(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Отключённый участник теряет доступ сразу: сессии закрыты, ссылки отозваны (S2).
+
+    Сессия проверяет статус пользователя на каждом запросе, но строки сессий и
+    неиспользованные приглашения оставлять незачем. Commit — за вызывающим.
+    """
+    await repo.delete_user_sessions(session, user_id)
+    for purpose in TokenPurpose:
+        await repo.revoke_open_tokens(session, user_id=user_id, purpose=purpose)
+
+
+async def open_invites(
+    session: AsyncSession, company_id: uuid.UUID
+) -> dict[uuid.UUID, datetime | None]:
+    """Для таблицы участников (S2): по сроку видно «отправлено» или «просрочено»."""
+    return await repo.open_invites(session, company_id)
+
+
+async def revoke_invites(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Отозвать приглашения пользователя (S2, «Отозвать»). Commit — за вызывающим."""
+    await repo.revoke_open_tokens(session, user_id=user_id, purpose=TokenPurpose.INVITE)
+
+
 async def request_password_reset(session: AsyncSession, email: str) -> uuid.UUID | None:
     """«Забыли пароль?» (S1). Возвращает id ссылки для письма или None.
 

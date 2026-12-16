@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verdict.modules.auth.models import AuthSession, Credential, EmailToken, LoginAttempt
+from verdict.modules.auth.models import (
+    AuthSession,
+    Credential,
+    EmailToken,
+    LoginAttempt,
+    TokenPurpose,
+)
 
 
 async def password_hash(session: AsyncSession, user_id: uuid.UUID) -> str | None:
@@ -111,3 +117,16 @@ async def token_requested_since(
         EmailToken.created_at > func.now() - window,
     )
     return (await session.scalar(stmt.limit(1))) is not None
+
+
+async def open_invites(
+    session: AsyncSession, company_id: uuid.UUID
+) -> dict[uuid.UUID, datetime | None]:
+    """Действующие приглашения компании: пользователь → срок ссылки (None — ещё не выписана)."""
+    stmt = select(EmailToken.user_id, EmailToken.expires_at).where(
+        EmailToken.company_id == company_id,
+        EmailToken.purpose == TokenPurpose.INVITE,
+        EmailToken.used_at.is_(None),
+        EmailToken.revoked_at.is_(None),
+    )
+    return {row[0]: row[1] for row in (await session.execute(stmt)).all()}
