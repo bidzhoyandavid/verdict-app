@@ -34,7 +34,8 @@ def openapi() -> dict[str, object]:
 
 # Генератор живёт в своём пакете (frontend/tools/openapi-types): ему нужен
 # TypeScript 5, а приложение собирается седьмым. Установка — `pnpm install --dir`.
-CLI = FRONTEND / "tools" / "openapi-types" / "node_modules" / "openapi-typescript" / "bin" / "cli.js"
+GENERATOR = FRONTEND / "tools" / "openapi-types"
+CLI = GENERATOR / "node_modules" / "openapi-typescript" / "bin" / "cli.js"
 
 
 def main() -> int:
@@ -43,7 +44,7 @@ def main() -> int:
         print("нужен node")
         return 1
     if not CLI.exists():
-        print(f"сначала: pnpm install --dir {CLI.parents[2].relative_to(ROOT)}")
+        print(f"сначала: pnpm install --dir {GENERATOR.relative_to(ROOT)}")
         return 1
     with tempfile.TemporaryDirectory() as tmp:
         schema_path = Path(tmp) / "openapi.json"
