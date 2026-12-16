@@ -1,14 +1,19 @@
 import { useTranslation } from 'react-i18next'
 
+import { useMe, useUpdateProfile } from '@/api/auth'
 import { LOCALES, type Locale, rememberLocale } from '@/i18n'
 import { cn } from 'cn'
 
 export function LanguageSwitch() {
   const { t, i18n } = useTranslation()
+  const me = useMe()
+  const update = useUpdateProfile()
 
   function choose(locale: Locale) {
     void i18n.changeLanguage(locale)
     rememberLocale(locale)
+    // У вошедшего язык живёт в профиле (A7): он же язык писем и других устройств.
+    if (me.data) update.mutate({ locale })
   }
 
   return (

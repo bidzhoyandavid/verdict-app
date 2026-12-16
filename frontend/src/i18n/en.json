@@ -32,5 +32,64 @@
   "notFound": {
     "title": "Page not found",
     "back": "Back to tests"
+  },
+  "common": {
+    "loading": "Loading…",
+    "save": "Save"
+  },
+  "roles": {
+    "owner": "Owner",
+    "analyst": "Analyst",
+    "product": "Product manager"
+  },
+  "auth": {
+    "backToLogin": "Back to sign in",
+    "linkMissing": "The link is incomplete. Open it from the email in full.",
+    "fields": {
+      "email": "Email",
+      "password": "Password",
+      "newPassword": "New password",
+      "repeatPassword": "Repeat password",
+      "passwordRule": "At least 10 characters with letters and digits.",
+      "passwordsDiffer": "Passwords do not match.",
+      "name": "Name",
+      "locale": "Language"
+    },
+    "login": {
+      "title": "Sign in",
+      "subtitle": "Verdict — an assistant for A/B tests.",
+      "submit": "Sign in",
+      "forgot": "Forgot your password?"
+    },
+    "forgot": {
+      "title": "Password recovery",
+      "subtitle": "We will send a link to set a new password.",
+      "submit": "Send the link",
+      "sent": "If this address is in Verdict, the email with the link is on its way."
+    },
+    "reset": {
+      "title": "New password",
+      "subtitle": "Changing it signs you out on every device.",
+      "submit": "Save and sign in"
+    },
+    "invite": {
+      "title": "Invitation",
+      "byPerson": "{{person}} invites you to «{{company}}».",
+      "byCompany": "You have been invited to «{{company}}».",
+      "role": "Role",
+      "teams": "Teams",
+      "submit": "Create account and sign in"
+    }
+  },
+  "profile": {
+    "title": "Profile",
+    "account": "Account",
+    "password": "Password",
+    "currentPassword": "Current password",
+    "changePassword": "Change password",
+    "passwordChanged": "Password changed. Other devices have been signed out.",
+    "saved": "Saved.",
+    "logout": "Sign out",
+    "logoutAll": "Sign out everywhere"
   }
 }
