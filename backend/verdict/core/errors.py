@@ -82,6 +82,19 @@ def request_locale(request: Request) -> str:
     return default
 
 
+def register_messages(messages: dict[str, dict[str, str]]) -> None:
+    """Тексты ошибок модуля. Модуль регистрирует свои коды при импорте.
+
+    Повтор кода — ошибка: два модуля с одним кодом показали бы чужой текст.
+    """
+    for code, texts in messages.items():
+        if code in MESSAGES and MESSAGES[code] != texts:
+            raise ValueError(f"error code registered twice: {code}")
+        if not texts.get("ru") or not texts.get("en"):
+            raise ValueError(f"error code needs ru and en texts: {code}")
+        MESSAGES[code] = texts
+
+
 def translate(code: str, locale: str) -> str:
     texts = MESSAGES.get(code) or MESSAGES["http_error"]
     return texts.get(locale) or texts["en"]

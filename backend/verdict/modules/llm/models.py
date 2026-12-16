@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Index, Integer, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,8 +16,9 @@ class LLMCall(IdMixin, Base):
 
     request/response хранятся для отладки. В них только то, что вообще можно
     отправлять в модель (ТЗ 9): схемы, SQL, агрегаты, — строк данных нет.
-    company_id и test_id без внешних ключей: таблицы появятся на этапах 1 и 4
-    (ADR-0001). company_id пуст у вызовов вне компании (проверка модели, eval).
+    company_id — внешний ключ на компанию (с этапа 1); test_id получит его на этапе 4
+    вместе с таблицей тестов (ADR-0001). company_id пуст у вызовов вне компании
+    (проверка модели, eval).
     """
 
     __tablename__ = "llm_call"
@@ -25,7 +26,7 @@ class LLMCall(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    company_id: Mapped[uuid.UUID | None]
+    company_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("company.id"))
     test_id: Mapped[uuid.UUID | None]
     purpose: Mapped[str] = mapped_column(String(50))
     provider: Mapped[str] = mapped_column(String(50))

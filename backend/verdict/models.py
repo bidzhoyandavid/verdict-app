@@ -6,5 +6,15 @@
 from verdict.core.db import Base
 from verdict.modules.audit.models import AuditLog
 from verdict.modules.llm.models import LLMCall
+from verdict.modules.org.models import Company, Team, TeamApprover, TeamMember, User
 
-__all__ = ["AuditLog", "Base", "LLMCall"]
+__all__ = [
+    "AuditLog",
+    "Base",
+    "Company",
+    "LLMCall",
+    "Team",
+    "TeamApprover",
+    "TeamMember",
+    "User",
+]
