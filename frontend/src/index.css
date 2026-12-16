@@ -1,0 +1,163 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Шрифты — в сборке, не с Google Fonts: у клиента в закрытом контуре интернета нет. */
+@theme inline {
+  --font-sans: 'Inter Variable', -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Source Serif 4', Georgia, serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-strong: var(--success-strong);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-strong: var(--warning-strong);
+  --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* Светлая тема — токены бренда сайта (verdict_website/src/lib/tokens.ts) с одной
+   поправкой на доступность (WCAG AA, 4.5:1 для мелкого текста):
+   - вторичный текст #747783 → #6a6d79: бренд даёт 4.46 на белом и 4.17 на фоне,
+     поправка — 5.15 и 4.81;
+   - статусные цвета бренда (#d94f5c 4.0, #1f9d68 3.5, #d98b16) — для заливок и
+     иконок; для текста — *-strong и destructive, ≥4.7 на белом и на своей подложке. */
+:root {
+  --background: #f6f7fb;
+  --foreground: #1b1d26;
+  --card: #ffffff;
+  --card-foreground: #1b1d26;
+  --popover: #ffffff;
+  --popover-foreground: #1b1d26;
+  --primary: #5b5ce2;
+  --primary-foreground: #ffffff;
+  --secondary: #eeeeff;
+  --secondary-foreground: #3d3ea8;
+  --muted: #f1f2f6;
+  --muted-foreground: #6a6d79;
+  --accent: #eeeeff;
+  --accent-foreground: #3d3ea8;
+  --destructive: #ae3f4a;
+  --success: #1f9d68;
+  --success-strong: #18774f;
+  --success-soft: #e6f5ec;
+  --warning: #d98b16;
+  --warning-strong: #945f0f;
+  --warning-soft: #fbeedc;
+  --border: #e7e8ed;
+  --input: #e7e8ed;
+  --ring: #5b5ce2;
+  --chart-1: #5b5ce2;
+  --chart-2: #1f9d68;
+  --chart-3: #d98b16;
+  --chart-4: #d94f5c;
+  --chart-5: #6a6d79;
+  --radius: 0.625rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1b1d26;
+  --sidebar-primary: #5b5ce2;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eeeeff;
+  --sidebar-accent-foreground: #3d3ea8;
+  --sidebar-border: #e7e8ed;
+  --sidebar-ring: #5b5ce2;
+}
+
+/* Тёмная тема собирается целиком, а не инвертирует светлую: теней нет, карточку
+   от фона отделяют яркость и граница; основной текст приглушён до 14:1 (выше
+   AAA, но мягче 15.7:1 светлой); статусные цвета светлее и менее насыщены —
+   насыщенные на тёмном вибрируют (все ≥6:1 на карточке). Подход — из старого
+   приложения (theme.ts). */
+.dark {
+  --background: #17181d;
+  --foreground: #e4e4ea;
+  --card: #1f2027;
+  --card-foreground: #e4e4ea;
+  --popover: #1f2027;
+  --popover-foreground: #e4e4ea;
+  --primary: #8f90ff;
+  --primary-foreground: #17181d;
+  --secondary: #2c2d36;
+  --secondary-foreground: #e4e4ea;
+  --muted: #2c2d36;
+  --muted-foreground: #a9abb8;
+  --accent: rgb(143 144 255 / 0.16);
+  --accent-foreground: #e4e4ea;
+  --destructive: #f07c87;
+  --success: #34d399;
+  --success-strong: #34d399;
+  --success-soft: rgb(52 211 153 / 0.14);
+  --warning: #fbbf24;
+  --warning-strong: #fbbf24;
+  --warning-soft: rgb(251 191 36 / 0.14);
+  --border: #2c2d36;
+  --input: #3a3b45;
+  --ring: #8f90ff;
+  --chart-1: #8f90ff;
+  --chart-2: #34d399;
+  --chart-3: #fbbf24;
+  --chart-4: #f07c87;
+  --chart-5: #a9abb8;
+  --sidebar: #1f2027;
+  --sidebar-foreground: #e4e4ea;
+  --sidebar-primary: #8f90ff;
+  --sidebar-primary-foreground: #17181d;
+  --sidebar-accent: rgb(143 144 255 / 0.16);
+  --sidebar-accent-foreground: #e4e4ea;
+  --sidebar-border: #2c2d36;
+  --sidebar-ring: #8f90ff;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}

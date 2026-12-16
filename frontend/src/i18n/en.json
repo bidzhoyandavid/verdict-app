@@ -1,0 +1,36 @@
+{
+  "app": {
+    "name": "Verdict",
+    "skipToContent": "Skip to content"
+  },
+  "nav": {
+    "label": "Main menu",
+    "tests": "Tests",
+    "history": "History",
+    "settings": "Company settings",
+    "context": "Company context",
+    "members": "Members and roles",
+    "connections": "Data warehouse",
+    "metrics": "Metric catalog",
+    "queries": "Query library"
+  },
+  "language": {
+    "label": "Interface language",
+    "ru": "Русский",
+    "en": "English"
+  },
+  "status": {
+    "label": "System status",
+    "checking": "Checking…",
+    "ready": "System is up",
+    "notReady": "System is unavailable"
+  },
+  "placeholder": {
+    "comingOnStage": "This screen arrives in stage {{stage}}.",
+    "description": "We build in stages: the foundation first, then screens along the test lifecycle."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "back": "Back to tests"
+  }
+}

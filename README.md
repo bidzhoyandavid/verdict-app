@@ -15,14 +15,16 @@ make test      # тесты бэкенда и фронта
 make verify    # контрольные наборы этапов
 ```
 
-Сейчас готов бэкенд-каркас (этап 0, шаг 2); `make up` и `make verify` появятся на шагах 5–6. Что уже работает:
+Сейчас готовы каркасы бэкенда и фронта (этап 0, шаги 2–4); `make up` и `make verify` появятся на шагах 5–6. Что уже работает:
 
 ```bash
+make install   # зависимости бэкенда (uv) и фронта (pnpm)
 make migrate   # поднять базу в Docker и применить миграции
-make test      # тесты бэкенда на настоящем PostgreSQL
-make lint      # ruff + mypy strict
+make test      # тесты бэкенда на настоящем PostgreSQL + тесты фронта (Vitest)
+make lint      # ruff + mypy strict; oxlint + prettier + tsc
 make api       # http://127.0.0.1:8000/health, /ready, /api/v1/docs
 make worker    # воркер очереди
+make web       # фронт на http://localhost:5180 (API проксируется на make api)
 ```
 
 Без `make` (Windows): те же команды из `Makefile` руками, например
@@ -33,6 +35,10 @@ cd backend
 uv run alembic upgrade head
 uv run pytest
 uv run verdict api
+cd ../frontend
+pnpm install
+pnpm test
+pnpm dev
 ```
 
 ## Лицензия
