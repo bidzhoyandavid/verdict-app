@@ -1,18 +1,28 @@
-# Команды разработки. Этап 0: база, бэкенд, фронт.
-# Шаг 5 добавит `up` (всё окружение), шаг 6 — `verify`.
+# Команды разработки. Этап 0: окружение, бэкенд, фронт; шаг 6 добавит `verify`.
+# `up` — всё в Docker; `api`, `worker`, `web` — те же процессы на хосте (для отладчика).
 
 COMPOSE_DEV := docker compose -f deploy/compose.dev.yml
 BACKEND := cd backend &&
 FRONTEND := cd frontend &&
 
-.PHONY: db-up db-down migrate install lint lint-backend lint-frontend \
+.PHONY: up down logs ps db-up migrate install lint lint-backend lint-frontend \
 	test test-backend test-frontend api worker web
+
+# --renew-anon-volumes: node_modules фронта берутся из свежего образа, а не из старого тома.
+up:
+	$(COMPOSE_DEV) up -d --build --wait --renew-anon-volumes
+
+down:
+	$(COMPOSE_DEV) down
+
+logs:
+	$(COMPOSE_DEV) logs -f --tail=100
+
+ps:
+	$(COMPOSE_DEV) ps
 
 db-up:
 	$(COMPOSE_DEV) up -d --wait db
-
-db-down:
-	$(COMPOSE_DEV) down
 
 migrate: db-up
 	$(BACKEND) uv run alembic upgrade head

@@ -10,35 +10,33 @@
 
 ```bash
 # .env в корне — локально, в git не попадает; без него действуют умолчания из backend/verdict/config.py
-make up        # база, воркер, api, фронт, тестовые хранилища, Mailpit
+make up        # всё в Docker: база, миграции, api, worker, фронт, Mailpit
 make test      # тесты бэкенда и фронта
-make verify    # контрольные наборы этапов
-```
-
-Сейчас готовы каркасы бэкенда и фронта (этап 0, шаги 2–4); `make up` и `make verify` появятся на шагах 5–6. Что уже работает:
-
-```bash
-make install   # зависимости бэкенда (uv) и фронта (pnpm)
-make migrate   # поднять базу в Docker и применить миграции
-make test      # тесты бэкенда на настоящем PostgreSQL + тесты фронта (Vitest)
 make lint      # ruff + mypy strict; oxlint + prettier + tsc
-make api       # http://127.0.0.1:8000/health, /ready, /api/v1/docs
-make worker    # воркер очереди
-make web       # фронт на http://localhost:5180 (API проксируется на make api)
+make down      # остановить (данные базы остаются в томе)
 ```
+
+После `make up`:
+
+| Что | Адрес |
+|---|---|
+| Фронт | http://localhost:5180 |
+| API, документация | http://localhost:8000/api/v1/docs |
+| Письма (Mailpit) | http://localhost:8025 |
+| База | `localhost:5433`, verdict/verdict |
+
+Код монтируется в контейнеры: правки api и фронта подхватываются на лету, worker перезапускается сам. `make logs` — логи, `make ps` — состояние. `make verify` появится на шаге 6.
+
+Процессы можно запускать и на хосте (например, под отладчиком): `make migrate`, затем `make api`, `make worker`, `make web` — по одному в терминале.
 
 Без `make` (Windows): те же команды из `Makefile` руками, например
 
 ```bash
-docker compose -f deploy/compose.dev.yml up -d --wait db
+docker compose -f deploy/compose.dev.yml up -d --build --wait --renew-anon-volumes
 cd backend
-uv run alembic upgrade head
 uv run pytest
-uv run verdict api
 cd ../frontend
-pnpm install
 pnpm test
-pnpm dev
 ```
 
 ## Лицензия

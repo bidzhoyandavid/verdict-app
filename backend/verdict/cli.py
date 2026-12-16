@@ -1,6 +1,6 @@
 """Команда `verdict`: запуск процессов, дальше — doctor, eval, update (tech-spec 5.5, 14).
 
-    verdict api [--host 0.0.0.0] [--port 8000]
+    verdict api [--host 0.0.0.0] [--port 8000] [--reload]
     verdict worker [--queue system ...]
 
 Почему не голые `uvicorn` и `procrastinate worker`: на Windows оба поднимают
@@ -14,6 +14,7 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Callable, Coroutine, Sequence
+from pathlib import Path
 from typing import Any
 
 import uvicorn
@@ -30,17 +31,25 @@ def _run(main: Callable[[], Coroutine[Any, Any, None]]) -> None:
         asyncio.run(main())
 
 
-def run_api(host: str, port: int) -> None:
-    config = uvicorn.Config(
-        "verdict.main:create_app",
-        factory=True,
-        host=host,
-        port=port,
+APP_FACTORY = "verdict.main:create_app"
+PACKAGE_DIR = Path(__file__).resolve().parent
+
+
+def run_api(host: str, port: int, *, reload: bool = False) -> None:
+    options: dict[str, Any] = {
+        "factory": True,
+        "host": host,
+        "port": port,
         # Логи настраивает приложение (core/logging), не uvicorn.
-        log_config=None,
-        proxy_headers=True,
-    )
-    _run(uvicorn.Server(config).serve)
+        "log_config": None,
+        "proxy_headers": True,
+    }
+    if reload:
+        # Перезапуск — только для разработки. Приложение uvicorn поднимает в
+        # дочернем процессе и там сам берёт Selector-цикл и на Windows.
+        uvicorn.run(APP_FACTORY, reload=True, reload_dirs=[str(PACKAGE_DIR)], **options)
+        return
+    _run(uvicorn.Server(uvicorn.Config(APP_FACTORY, **options)).serve)
 
 
 def run_worker(queues: list[str] | None) -> None:
@@ -68,13 +77,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     api = commands.add_parser("api", help="HTTP API")
     api.add_argument("--host", default="127.0.0.1")
     api.add_argument("--port", type=int, default=8000)
+    api.add_argument("--reload", action="store_true", help="перезапуск при правке кода (dev)")
 
     worker = commands.add_parser("worker", help="воркер очереди задач")
     worker.add_argument("--queue", action="append", dest="queues", help="очередь; по умолчанию все")
 
     args = parser.parse_args(argv)
     if args.command == "api":
-        run_api(args.host, args.port)
+        run_api(args.host, args.port, reload=args.reload)
     elif args.command == "worker":
         run_worker(args.queues)
 
