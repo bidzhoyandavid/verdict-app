@@ -107,7 +107,10 @@ def frontend_tags() -> tuple[bool, str]:
 
 def frontend_tests(up_to: int) -> tuple[bool, str]:
     pattern = r"\[stage(" + "|".join(str(n) for n in range(up_to + 1)) + r")\]"
-    code, out = _run([_exe("pnpm"), "exec", "vitest", "run", "-t", pattern], FRONTEND)
+    # vitest — через node, а не pnpm: на Windows pnpm — это .cmd, и cmd.exe режет
+    # аргумент по `|` из шаблона, как конвейер.
+    vitest = FRONTEND / "node_modules" / "vitest" / "vitest.mjs"
+    code, out = _run([_exe("node"), str(vitest), "run", "-t", pattern], FRONTEND)
     summary = next((line for line in out.splitlines() if line.strip().startswith("Tests")), "")
     return code == 0, " ".join(summary.split())
 
