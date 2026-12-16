@@ -1,0 +1,16 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>
+    {% if inviter_name %}{{ inviter_name }} invites you{% else %}You have been invited{% endif %}
+    to Verdict — company &laquo;{{ company_name }}&raquo;, role: {{ role_name }}.
+  </p>
+  {% if team_names %}<p>Teams: {{ team_names | join(', ') }}.</p>{% endif %}
+  {% with label = 'Create account' %}{% include "_button.html" %}{% endwith %}
+  <p>The link is valid for {{ expires_days }} days. If the button does not work, open this address:<br>
+    <a href="{{ link }}" style="color:#1b1f24">{{ link }}</a></p>
+{% endblock %}
+{% block footer %}
+  You received this email because your address was entered when inviting someone to Verdict.
+  If you were not expecting it, simply do not follow the link.
+{% endblock %}

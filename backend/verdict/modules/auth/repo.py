@@ -61,6 +61,22 @@ async def clear_failures(session: AsyncSession, email: str) -> None:
     await session.execute(delete(LoginAttempt).where(LoginAttempt.email == email))
 
 
+async def delete_old_attempts(session: AsyncSession, older_than: timedelta) -> int:
+    result = await session.execute(
+        delete(LoginAttempt)
+        .where(LoginAttempt.created_at < func.now() - older_than)
+        .returning(LoginAttempt.id)
+    )
+    return len(result.all())
+
+
+async def delete_expired_sessions(session: AsyncSession) -> int:
+    result = await session.execute(
+        delete(AuthSession).where(AuthSession.expires_at < func.now()).returning(AuthSession.id)
+    )
+    return len(result.all())
+
+
 # --- ссылки из писем ------------------------------------------------------------------
 
 

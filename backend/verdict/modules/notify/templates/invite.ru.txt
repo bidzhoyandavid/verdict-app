@@ -1,0 +1,9 @@
+Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!
+
+{% if inviter_name %}{{ inviter_name }} приглашает вас{% else %}Вас приглашают{% endif %} в Verdict — компания «{{ company_name }}», роль — {{ role_name }}.
+{% if team_names %}Команды: {{ team_names | join(', ') }}.
+{% endif %}
+Создайте аккаунт по ссылке (действует {{ expires_days }} дн.):
+{{ link }}
+
+Если вы никого не ждали, просто не переходите по ссылке.

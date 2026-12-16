@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 import structlog
@@ -115,6 +115,10 @@ class SignedIn:
     user: User
     company: Company
     expires_at: datetime
+    # Кто пригласил — заполнено только при входе по приглашению: по нему router
+    # ставит письмо «Анна присоединилась». Само письмо auth не трогает, иначе
+    # auth и notify импортировали бы друг друга.
+    invited_by: uuid.UUID | None = None
 
 
 def _require_strong(password: str) -> None:
@@ -269,6 +273,21 @@ async def change_password(
     await session.commit()
 
 
+# --- уборка ---------------------------------------------------------------------------
+
+# Попытки входа нужны только для блокировки (15 минут); сутки — запас на разбор
+# инцидента. Дальше это просто список адресов, которым нечего делать в базе.
+ATTEMPTS_RETENTION = timedelta(days=1)
+
+
+async def purge_stale(session: AsyncSession) -> tuple[int, int]:
+    """Старые попытки входа и истёкшие сессии. Вызывает периодическая задача воркера."""
+    attempts = await repo.delete_old_attempts(session, ATTEMPTS_RETENTION)
+    sessions = await repo.delete_expired_sessions(session)
+    await session.commit()
+    return attempts, sessions
+
+
 # --- ссылки из писем ------------------------------------------------------------------
 
 
@@ -339,6 +358,18 @@ async def issue_token(session: AsyncSession, token_id: uuid.UUID, settings: Sett
     record.issued_at = now
     record.expires_at = now + ttl
     return raw
+
+
+async def email_token_recipient(
+    session: AsyncSession, token_id: uuid.UUID
+) -> tuple[User, Company] | None:
+    """Кому адресована ссылка. Нужно notify, чтобы собрать письмо."""
+    record = await repo.get_email_token(session, token_id)
+    if record is None:
+        return None
+    return await org.user_with_company(
+        session, company_id=record.company_id, user_id=record.user_id
+    )
 
 
 async def _resolve(
@@ -421,7 +452,7 @@ async def accept_invite(
     record.used_at = _now()
     signed = await _start_session(session, user, company, settings, user_agent)
     await session.commit()
-    return signed
+    return replace(signed, invited_by=record.created_by)
 
 
 async def reset_password(

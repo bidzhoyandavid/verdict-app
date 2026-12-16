@@ -1,0 +1,10 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ member_name }} ({{ member_email }}) accepted the invitation and signed in to Verdict —
+    company &laquo;{{ company_name }}&raquo;, role: {{ role_name }}.</p>
+  {% with label = 'Open members' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this email because you sent the invitation.
+{% endblock %}

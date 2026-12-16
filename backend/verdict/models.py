@@ -7,6 +7,7 @@ from verdict.core.db import Base
 from verdict.modules.audit.models import AuditLog
 from verdict.modules.auth.models import AuthSession, Credential, EmailToken, LoginAttempt
 from verdict.modules.llm.models import LLMCall
+from verdict.modules.notify.models import Notification
 from verdict.modules.org.models import Company, Team, TeamApprover, TeamMember, User
 
 __all__ = [
@@ -18,6 +19,7 @@ __all__ = [
     "EmailToken",
     "LLMCall",
     "LoginAttempt",
+    "Notification",
     "Team",
     "TeamApprover",
     "TeamMember",

@@ -14,8 +14,11 @@ from verdict.config import get_settings
 from verdict.core.db import make_engine, make_sessionmaker
 from verdict.core.errors import AppError, translate
 from verdict.modules.auth import service as auth
+from verdict.modules.notify import service as notify
+from verdict.modules.notify.models import Notification
 from verdict.modules.org import service as org
 from verdict.modules.org.models import CompanyStatus, Locale
+from verdict.worker import app as queue
 
 
 @asynccontextmanager
@@ -34,17 +37,26 @@ async def create_company(
     owner_email: str,
     owner_name: str,
     locale: Locale,
-) -> str:
+) -> tuple[str, Notification]:
+    """Компания, владелец и письмо-приглашение ему.
+
+    Задачу на отправку ставит `run_create`, уже после commit: до него воркер не
+    увидел бы ни приглашения, ни письма.
+    """
     async with sessions() as session, session.begin():
         created = await org.create_company(
             session, name=name, owner_email=owner_email, owner_name=owner_name, locale=locale
         )
-        # Письмо с этой ссылкой отправит воркер (модуль notify).
-        await auth.create_invite(session, created.owner, created_by=None)
-    return (
+        token = await auth.create_invite(session, created.owner, created_by=None)
+        notification = await notify.queue_invite(
+            session, user=created.owner, company=created.company, email_token_id=token.id
+        )
+    report = (
         f"company {created.company.name} ({created.company.id})\n"
-        f"owner {created.owner.email} ({created.owner.id}), status {created.owner.status}"
+        f"owner {created.owner.email} ({created.owner.id}), status {created.owner.status}\n"
+        f"invite email queued ({notification.id})"
     )
+    return report, notification
 
 
 async def set_company_status(
@@ -68,11 +80,17 @@ async def _report(action: Callable[[async_sessionmaker[AsyncSession]], Awaitable
 
 
 async def run_create(*, name: str, owner_email: str, owner_name: str, locale: Locale) -> int:
-    return await _report(
-        lambda sessions: create_company(
+    async def action(sessions: async_sessionmaker[AsyncSession]) -> str:
+        report, notification = await create_company(
             sessions, name=name, owner_email=owner_email, owner_name=owner_name, locale=locale
         )
-    )
+        # Очередь открывается только здесь: команда администратора — короткий
+        # процесс, а не сервис с пулом соединений.
+        async with queue.open_async():
+            await notify.deliver_later(notification)
+        return report
+
+    return await _report(action)
 
 
 async def run_set_status(*, name: str, status: CompanyStatus) -> int:

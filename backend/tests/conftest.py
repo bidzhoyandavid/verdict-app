@@ -25,6 +25,8 @@ os.environ.update(
         # Пустые значения перекрывают .env разработчика: тесты не ходят наружу.
         "SENTRY_DSN": "",
         "LLM_PROVIDER": "fake",
+        # Письма складываются в память процесса: тесты не ждут SMTP.
+        "MAIL_BACKEND": "memory",
         "LLM_API_KEY": "",
         "LOG_FORMAT": "json",
         # http: тестовый клиент не отправляет Secure-cookie, как и браузер по http.
@@ -50,6 +52,7 @@ from verdict.main import create_app  # noqa: E402
 from verdict.modules.auth import repo as auth_repo  # noqa: E402
 from verdict.modules.auth.deps import CSRF_COOKIE, CSRF_HEADER  # noqa: E402
 from verdict.modules.auth.security import hash_password  # noqa: E402
+from verdict.modules.notify.mailer import MemoryMailer, memory_mailer  # noqa: E402
 from verdict.modules.org import service as org  # noqa: E402
 from verdict.modules.org.models import Locale, Role, User, UserStatus  # noqa: E402
 from verdict.modules.org.service import NewCompany  # noqa: E402
@@ -266,3 +269,11 @@ def make_user(db: AsyncSession, make_company: MakeCompany) -> MakeUser:
         return user
 
     return factory
+
+
+@pytest.fixture
+def mailer() -> Iterator[MemoryMailer]:
+    """Перехватчик писем. Чистится до и после теста: он один на процесс."""
+    memory_mailer.clear()
+    yield memory_mailer
+    memory_mailer.clear()

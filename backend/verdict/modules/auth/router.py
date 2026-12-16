@@ -28,6 +28,7 @@ from verdict.modules.auth.schemas import (
     PasswordResetIn,
     ProfileIn,
 )
+from verdict.modules.notify import service as notify
 from verdict.modules.org.models import Company, Locale, Role, User
 from verdict.modules.org.permissions import permissions_for
 
@@ -105,9 +106,14 @@ async def change_password(body: PasswordChangeIn, principal: CurrentUser, db: Db
 async def forgot_password(body: PasswordForgotIn, db: DbSession) -> None:
     """Ответ всегда 202: по нему нельзя понять, зарегистрирована ли почта.
 
-    Письмо со ссылкой отправит воркер (модуль notify, этап 1, шаг 3).
+    Письмо собирает и отправляет воркер; api только ставит задачу.
     """
-    await service.request_password_reset(db, body.email)
+    token_id = await service.request_password_reset(db, body.email)
+    if token_id is None:
+        return
+    notification = await notify.queue_password_reset(db, email_token_id=token_id)
+    await db.commit()
+    await notify.deliver_later(notification)
 
 
 @router.post("/password/reset")
@@ -160,4 +166,11 @@ async def invite_accept(
     )
     sign_in(response, signed, settings)
     request.state.locale = signed.user.locale
+    if signed.invited_by is not None:
+        # «Анна присоединилась» — пригласившему (S1b).
+        notification = await notify.queue_member_joined(
+            db, member=signed.user, company=signed.company, inviter_id=signed.invited_by
+        )
+        await db.commit()
+        await notify.deliver_later(notification)
     return _me(signed.user, signed.company)

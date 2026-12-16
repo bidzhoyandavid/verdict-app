@@ -1,0 +1,10 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ member_name }} ({{ member_email }}) принял приглашение и вошёл в Verdict —
+    компания «{{ company_name }}», роль&nbsp;— {{ role_name }}.</p>
+  {% with label = 'Открыть участников' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что приглашение отправили вы.
+{% endblock %}

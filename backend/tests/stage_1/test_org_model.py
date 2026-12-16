@@ -13,6 +13,7 @@ from tests.conftest import MakeCompany
 from verdict import admin, cli
 from verdict.core.errors import AppError, ConflictError, NotFoundError, register_messages
 from verdict.modules.audit.models import AuditLog
+from verdict.modules.notify.models import NotificationKind
 from verdict.modules.org import service as org
 from verdict.modules.org.models import (
     CompanyStatus,
@@ -221,12 +222,14 @@ def test_error_code_needs_both_languages() -> None:
 async def test_admin_create_and_disable(
     db: AsyncSession, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    out = await admin.create_company(
+    out, notification = await admin.create_company(
         sessions, name="Delta", owner_email="ceo@delta.io", owner_name="CEO", locale=Locale.RU
     )
     status = await admin.set_company_status(sessions, name="Delta", status=CompanyStatus.DISABLED)
 
     assert "company Delta" in out
+    # Письмо владельцу поставлено в очередь той же командой (этап 1, шаг 3).
+    assert notification.kind == NotificationKind.INVITE
     assert "owner ceo@delta.io" in out
     assert status.endswith(": disabled")
     owner = await org.user_by_email(db, "CEO@delta.io")
