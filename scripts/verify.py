@@ -1,0 +1,194 @@
+"""Проверка этапов: контрольные наборы 0…N одной командой (ТЗ 17.1, tech-spec 15.5).
+
+    uv run --project backend python scripts/verify.py --up-to 0
+    uv run --project backend python scripts/verify.py --up-to 0 --report report.md
+
+Без --database-url поднимает чистое окружение из deploy/compose.test.yml и
+убирает его в конце. С --database-url (или TEST_DATABASE_URL) берёт готовую
+базу — так в CI, где база — сервис GitHub Actions.
+
+Прогоняет все шаги, даже если один упал, и печатает отчёт в Markdown — его
+вставляют в файл итерации. Код выхода ненулевой, если хоть что-то упало.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BACKEND = ROOT / "backend"
+FRONTEND = ROOT / "frontend"
+COMPOSE_TEST = ROOT / "deploy" / "compose.test.yml"
+COMPOSE_TEST_DB = "postgresql://verdict:verdict@localhost:5434/verdict_test"
+LAST_STAGE = 10
+
+
+@dataclass
+class StepResult:
+    name: str
+    ok: bool | None  # None — шаг ещё не появился на этом этапе
+    seconds: float
+    note: str = ""
+
+
+def _exe(name: str) -> str:
+    # На Windows pnpm и uv — .cmd/.exe: без which subprocess их не найдёт.
+    path = shutil.which(name)
+    if path is None:
+        raise SystemExit(f"verify: `{name}` not found in PATH")
+    return path
+
+
+def _run(
+    cmd: Sequence[str], cwd: Path, env: dict[str, str] | None = None, *, quiet: bool = False
+) -> tuple[int, str]:
+    print(f"\n$ {' '.join(cmd)}   (in {cwd.relative_to(ROOT) if cwd != ROOT else '.'})", flush=True)
+    completed = subprocess.run(  # noqa: S603 — команды заданы здесь, не пользователем
+        cmd,
+        cwd=cwd,
+        env={**os.environ, **(env or {})},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if not quiet or completed.returncode != 0:
+        print(completed.stdout, end="", flush=True)
+    return completed.returncode, completed.stdout
+
+
+def _timed(name: str, step: Callable[[], tuple[bool, str]]) -> StepResult:
+    started = time.perf_counter()
+    ok, note = step()
+    return StepResult(name, ok, time.perf_counter() - started, note)
+
+
+def backend_tests(up_to: int, database_url: str) -> tuple[bool, str]:
+    markers = " or ".join(f"stage_{n}" for n in range(up_to + 1))
+    code, out = _run(
+        [_exe("uv"), "run", "pytest", "-m", markers, "-q", "-p", "no:cacheprovider"],
+        BACKEND,
+        {"TEST_DATABASE_URL": database_url, "PYTHONUTF8": "1"},
+    )
+    summary = next(
+        (line for line in reversed(out.splitlines()) if " in " in line and "=" not in line), ""
+    )
+    return code == 0, summary.strip()
+
+
+def frontend_tags() -> tuple[bool, str]:
+    # У vitest нет маркеров: этап — тег [stageN] в имени describe. Тест без тега
+    # молча выпал бы из отбора ниже, поэтому сначала проверяем, что теги есть у всех.
+    code, out = _run([_exe("pnpm"), "exec", "vitest", "list", "--json"], FRONTEND, quiet=True)
+    if code != 0:
+        return False, "vitest list failed"
+    start = out.find("[")
+    tests = json.loads(out[start:]) if start >= 0 else []
+    tags = tuple(f"[stage{n}]" for n in range(LAST_STAGE + 1))
+    untagged = [t["name"] for t in tests if not any(tag in t["name"] for tag in tags)]
+    if untagged:
+        print("tests without a [stageN] tag:\n  " + "\n  ".join(untagged))
+        return False, f"{len(untagged)} test(s) without a [stageN] tag"
+    # it.each vitest показывает одним именем, поэтому имён меньше, чем тестов.
+    return True, f"{len(tests)} имён тестов, у всех есть тег"
+
+
+def frontend_tests(up_to: int) -> tuple[bool, str]:
+    pattern = r"\[stage(" + "|".join(str(n) for n in range(up_to + 1)) + r")\]"
+    code, out = _run([_exe("pnpm"), "exec", "vitest", "run", "-t", pattern], FRONTEND)
+    summary = next((line for line in out.splitlines() if line.strip().startswith("Tests")), "")
+    return code == 0, " ".join(summary.split())
+
+
+def compose(*args: str) -> int:
+    code, _ = _run([_exe("docker"), "compose", "-f", str(COMPOSE_TEST), *args], ROOT)
+    return code
+
+
+def git_commit() -> str:
+    code, out = _run([_exe("git"), "rev-parse", "--short", "HEAD"], ROOT, quiet=True)
+    return out.strip() if code == 0 else "?"
+
+
+def report(results: list[StepResult], up_to: int, commit: str, total: float) -> str:
+    mark = {True: "✅", False: "❌", None: "—"}
+    passed = all(r.ok is not False for r in results)
+    lines = [
+        f"### verify --up-to {up_to} — {'зелёный' if passed else 'КРАСНЫЙ'}",
+        "",
+        f"Дата: {datetime.now(UTC):%Y-%m-%d %H:%M} UTC · коммит `{commit}` · время {total:.0f} с",
+        "",
+        "| Шаг | Итог | Время | Подробности |",
+        "|---|---|---|---|",
+    ]
+    lines += [
+        f"| {r.name} | {mark[r.ok]} | {r.seconds:.1f} с | {r.note.replace('|', '/')} |"
+        for r in results
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(prog="verify")
+    parser.add_argument("--up-to", type=int, required=True, choices=range(LAST_STAGE + 1))
+    parser.add_argument("--database-url", default=os.environ.get("TEST_DATABASE_URL"))
+    parser.add_argument("--report", type=Path, help="записать отчёт в файл (Markdown)")
+    parser.add_argument("--keep", action="store_true", help="не убирать окружение после прогона")
+    args = parser.parse_args(argv)
+
+    started = time.perf_counter()
+    results: list[StepResult] = []
+    own_env = args.database_url is None
+    database_url = args.database_url or COMPOSE_TEST_DB
+
+    if own_env:
+        if not COMPOSE_TEST.exists():
+            raise SystemExit(f"verify: {COMPOSE_TEST} not found; pass --database-url")
+        env = _timed(
+            "Чистое окружение (Docker)",
+            lambda: (compose("up", "-d", "--wait") == 0, "deploy/compose.test.yml"),
+        )
+        results.append(env)
+        if not env.ok:
+            print(report(results, args.up_to, git_commit(), time.perf_counter() - started))
+            return 1
+
+    try:
+        results.append(
+            _timed(
+                "Бэкенд: pytest stage_0…N (в т. ч. миграции вверх/вниз)",
+                lambda: backend_tests(args.up_to, database_url),
+            )
+        )
+        results.append(_timed("Фронт: у всех тестов есть [stageN]", frontend_tags))
+        results.append(_timed("Фронт: Vitest [stage0…N]", lambda: frontend_tests(args.up_to)))
+        # Шаги ТЗ 17.1, которых на этапе 0 ещё нет: показываем, чтобы их отсутствие было видно.
+        results.append(StepResult("Сквозные сценарии (Playwright)", None, 0, "с этапа 1"))
+        results.append(StepResult("Целостность базы", None, 0, "с этапа 1"))
+    finally:
+        if own_env and not args.keep:
+            compose("down", "-v")
+
+    text = report(results, args.up_to, git_commit(), time.perf_counter() - started)
+    print("\n" + text)
+    if args.report:
+        args.report.write_text(text, encoding="utf-8")
+    return 0 if all(r.ok is not False for r in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

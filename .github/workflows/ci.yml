@@ -1,0 +1,132 @@
+# CI (tech-spec 15.3). Пуш в любую ветку — линтеры, типы и тесты бэкенда и фронта.
+# PR в main — то же + verify --up-to N (контрольные наборы этапов) + поиск секретов.
+# Сборка образов — с появлением прод-образов (этап 10), E2E — с этапа 1.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.8"
+  PNPM_VERSION: "12.29.0"
+  NODE_VERSION: "24"
+  # Последний сделанный этап: verify прогоняет наборы 0…VERIFY_UP_TO.
+  VERIFY_UP_TO: "0"
+  TEST_DATABASE_URL: postgresql://verdict:verdict@localhost:5432/verdict_test
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres: &postgres
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: verdict
+          POSTGRES_PASSWORD: verdict
+          POSTGRES_DB: verdict
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U verdict -d verdict"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - name: ruff
+        run: |
+          uv run ruff check --config pyproject.toml . ../scripts
+          uv run ruff format --check --config pyproject.toml . ../scripts
+      - name: mypy
+        run: |
+          uv run mypy
+          uv run mypy --strict ../scripts/verify.py
+      - name: pytest
+        run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          cache: true
+          cache_dependency_path: frontend/pnpm-lock.yaml
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres: *postgres
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          cache: true
+          cache_dependency_path: frontend/pnpm-lock.yaml
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: uv sync --frozen --project backend
+      - run: pnpm install --frozen-lockfile --dir frontend
+      - name: verify --up-to ${{ env.VERIFY_UP_TO }}
+        run: >-
+          uv run --project backend python scripts/verify.py
+          --up-to "$VERIFY_UP_TO" --database-url "$TEST_DATABASE_URL" --report verify-report.md
+      - name: Отчёт в сводку прогона
+        if: always()
+        run: cat verify-report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  secrets:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Вся история: секрет в старом коммите так же опасен, как в последнем.
+          fetch-depth: 0
+      - name: gitleaks
+        run: >-
+          docker run --rm -v "$PWD:/repo"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*'
+          ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --redact --no-banner --log-opts="--all"

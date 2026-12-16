@@ -14,6 +14,7 @@ make up        # всё в Docker: база, миграции, api, worker, фр
 make test      # тесты бэкенда и фронта
 make lint      # ruff + mypy strict; oxlint + prettier + tsc
 make down      # остановить (данные базы остаются в томе)
+make verify    # контрольные наборы этапов 0…UP_TO на чистой базе, отчёт для итерации
 ```
 
 После `make up`:
@@ -25,7 +26,7 @@ make down      # остановить (данные базы остаются в
 | Письма (Mailpit) | http://localhost:8025 |
 | База | `localhost:5433`, verdict/verdict |
 
-Код монтируется в контейнеры: правки api и фронта подхватываются на лету, worker перезапускается сам. `make logs` — логи, `make ps` — состояние. `make verify` появится на шаге 6.
+Код монтируется в контейнеры: правки api и фронта подхватываются на лету, worker перезапускается сам. `make logs` — логи, `make ps` — состояние.
 
 Процессы можно запускать и на хосте (например, под отладчиком): `make migrate`, затем `make api`, `make worker`, `make web` — по одному в терминале.
 
@@ -33,11 +34,12 @@ make down      # остановить (данные базы остаются в
 
 ```bash
 docker compose -f deploy/compose.dev.yml up -d --build --wait --renew-anon-volumes
-cd backend
-uv run pytest
-cd ../frontend
-pnpm test
+uv run --project backend python scripts/verify.py --up-to 0
 ```
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`): на каждый пуш — линтеры, типы, тесты бэкенда и фронта; на PR в `main` — ещё `verify` и поиск секретов (gitleaks, вся история). Ложные находки gitleaks — в `.gitleaksignore`, каждая с причиной.
 
 ## Лицензия
 

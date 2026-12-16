@@ -1,12 +1,17 @@
-# Команды разработки. Этап 0: окружение, бэкенд, фронт; шаг 6 добавит `verify`.
+# Команды разработки. `verify` — контрольные наборы этапов 0…UP_TO (ТЗ 17.1).
 # `up` — всё в Docker; `api`, `worker`, `web` — те же процессы на хосте (для отладчика).
 
 COMPOSE_DEV := docker compose -f deploy/compose.dev.yml
+UP_TO ?= 0
 BACKEND := cd backend &&
 FRONTEND := cd frontend &&
 
-.PHONY: up down logs ps db-up migrate install lint lint-backend lint-frontend \
+.PHONY: verify up down logs ps db-up migrate install lint lint-backend lint-frontend \
 	test test-backend test-frontend api worker web
+
+# Поднимает своё чистое окружение (deploy/compose.test.yml) и убирает его после.
+verify:
+	uv run --project backend python scripts/verify.py --up-to $(UP_TO)
 
 # --renew-anon-volumes: node_modules фронта берутся из свежего образа, а не из старого тома.
 up:
@@ -34,9 +39,10 @@ install:
 lint: lint-backend lint-frontend
 
 lint-backend:
-	$(BACKEND) uv run ruff check .
-	$(BACKEND) uv run ruff format --check .
+	$(BACKEND) uv run ruff check --config pyproject.toml . ../scripts
+	$(BACKEND) uv run ruff format --check --config pyproject.toml . ../scripts
 	$(BACKEND) uv run mypy
+	$(BACKEND) uv run mypy --strict ../scripts/verify.py
 
 lint-frontend:
 	$(FRONTEND) pnpm lint

@@ -52,6 +52,24 @@ def pytest_asyncio_loop_factories(
     return None
 
 
+STAGE_MARKERS = tuple(f"stage_{n}" for n in range(11))
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    # verify --up-to N отбирает тесты по метке этапа: тест без метки молча
+    # выпал бы из контрольного набора. Поэтому без метки — ошибка сбора.
+    unmarked = [
+        item.nodeid
+        for item in items
+        if not any(item.get_closest_marker(marker) for marker in STAGE_MARKERS)
+    ]
+    if unmarked:
+        raise pytest.UsageError(
+            "tests without a stage marker (pytestmark = pytest.mark.stage_N):\n  "
+            + "\n  ".join(unmarked)
+        )
+
+
 def _admin_conninfo(url: str) -> tuple[str, str]:
     """Адрес служебной базы postgres на том же сервере и имя тестовой базы."""
     base, name = url.rsplit("/", 1)
