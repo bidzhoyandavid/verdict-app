@@ -27,6 +27,11 @@ MESSAGES: dict[str, dict[str, str]] = {
     "forbidden": {"ru": "Недостаточно прав.", "en": "You do not have permission."},
     "unauthorized": {"ru": "Нужно войти.", "en": "Please sign in."},
     "conflict": {"ru": "Конфликт с текущим состоянием.", "en": "Conflicts with current state."},
+    "gone": {"ru": "Больше недоступно.", "en": "No longer available."},
+    "too_many_requests": {
+        "ru": "Слишком много запросов. Попробуйте позже.",
+        "en": "Too many requests. Please try again later.",
+    },
     "method_not_allowed": {"ru": "Метод не поддерживается.", "en": "Method not allowed."},
     "http_error": {"ru": "Ошибка запроса.", "en": "Request error."},
     "internal_error": {
@@ -41,6 +46,8 @@ _HTTP_CODES = {
     404: "not_found",
     405: "method_not_allowed",
     409: "conflict",
+    410: "gone",
+    429: "too_many_requests",
 }
 
 
@@ -71,8 +78,26 @@ class ConflictError(AppError):
     code = "conflict"
 
 
+class UnauthorizedError(AppError):
+    status_code = 401
+    code = "unauthorized"
+
+
+class GoneError(AppError):
+    status_code = 410
+    code = "gone"
+
+
+class TooManyRequestsError(AppError):
+    status_code = 429
+    code = "too_many_requests"
+
+
 def request_locale(request: Request) -> str:
-    """Язык ответа. С этапа 1 приоритет у языка пользователя из сессии."""
+    """Язык ответа: язык вошедшего пользователя, иначе Accept-Language, иначе по умолчанию."""
+    user_locale = getattr(request.state, "locale", None)
+    if user_locale in ("ru", "en"):
+        return str(user_locale)
     default = get_settings().default_locale
     header = request.headers.get("accept-language", "")
     for part in header.split(","):

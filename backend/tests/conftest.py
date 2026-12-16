@@ -27,6 +27,8 @@ os.environ.update(
         "LLM_PROVIDER": "fake",
         "LLM_API_KEY": "",
         "LOG_FORMAT": "json",
+        # http: тестовый клиент не отправляет Secure-cookie, как и браузер по http.
+        "PUBLIC_URL": "http://localhost:5180",
     }
 )
 
@@ -42,9 +44,14 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 )
 
 from verdict.config import Settings, get_settings  # noqa: E402
+from verdict.core.db import get_session  # noqa: E402
 from verdict.core.ids import new_id  # noqa: E402
 from verdict.main import create_app  # noqa: E402
+from verdict.modules.auth import repo as auth_repo  # noqa: E402
+from verdict.modules.auth.deps import CSRF_COOKIE, CSRF_HEADER  # noqa: E402
+from verdict.modules.auth.security import hash_password  # noqa: E402
 from verdict.modules.org import service as org  # noqa: E402
+from verdict.modules.org.models import Locale, Role, User, UserStatus  # noqa: E402
 from verdict.modules.org.service import NewCompany  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -195,3 +202,67 @@ def sessions(db: AsyncSession) -> async_sessionmaker[AsyncSession]:
         expire_on_commit=False,
         join_transaction_mode="create_savepoint",
     )
+
+
+@pytest.fixture
+async def api(app: Any, sessions: async_sessionmaker[AsyncSession]) -> AsyncIterator[AsyncClient]:
+    """Клиент API, который видит данные теста: запросы идут в его транзакции.
+
+    Каждый запрос получает свою сессию, как в проде, но на соединении теста —
+    после теста всё откатывается. Cookie клиент хранит между запросами.
+    """
+
+    async def test_session() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = test_session
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as http:
+            yield http
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+
+
+def csrf(http: AsyncClient) -> dict[str, str]:
+    """Заголовок CSRF, как его ставит фронт: значение из cookie."""
+    return {CSRF_HEADER: http.cookies.get(CSRF_COOKIE) or ""}
+
+
+# Тестовый пароль: подходит под правило S1b и не похож на ключ (gitleaks).
+PASSWORD = "plain test words 42"
+
+MakeUser = Callable[..., Awaitable[User]]
+
+
+@pytest.fixture
+def make_user(db: AsyncSession, make_company: MakeCompany) -> MakeUser:
+    """Активный пользователь с паролем. Без company_id — владелец новой компании."""
+
+    async def factory(
+        *,
+        company_id: Any = None,
+        role: Role = Role.OWNER,
+        password: str = PASSWORD,
+        locale: Locale = Locale.RU,
+        email: str | None = None,
+    ) -> User:
+        if company_id is None:
+            user = (await make_company(owner_email=email)).owner
+        else:
+            user = User(
+                company_id=company_id,
+                email=email or f"user-{new_id().hex[-12:]}@example.com",
+                name="Member",
+                role=role,
+                status=UserStatus.INVITED,
+            )
+            db.add(user)
+            await db.flush()
+        org.activate_user(db, user, name=user.name or "Member", locale=locale)
+        await auth_repo.set_password_hash(db, user.id, await hash_password(password))
+        await db.commit()
+        return user
+
+    return factory

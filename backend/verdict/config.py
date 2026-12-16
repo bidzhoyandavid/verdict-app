@@ -73,6 +73,12 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5180"])
 
+    # Вход (tech-spec 7). Сессия продлевается, пока ей пользуются; брошенная
+    # истекает через session_ttl_hours.
+    session_ttl_hours: int = Field(default=24 * 14, ge=1)
+    invite_ttl_days: int = Field(default=7, ge=1)
+    reset_ttl_minutes: int = Field(default=60, ge=5)
+
     @field_validator("database_url")
     @classmethod
     def _postgres_only(cls, value: str) -> str:
@@ -95,6 +101,11 @@ class Settings(BaseSettings):
         if weak:
             raise ValueError(f"APP_ENV=prod с заглушками вместо секретов: {', '.join(weak)}")
         return self
+
+    @property
+    def cookie_secure(self) -> bool:
+        # По http (локальная разработка) браузер не вернёт Secure-cookie.
+        return self.public_url.startswith("https://")
 
     @property
     def sqlalchemy_url(self) -> str:

@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verdict.modules.org.models import Company, User
+from verdict.modules.org.models import Company, Team, TeamMember, User
 
 
 async def company_name_taken(session: AsyncSession, name: str) -> bool:
@@ -31,3 +31,27 @@ async def get_user(
     # company_id в фильтре всегда: чужой id не находится, даже если угадан.
     stmt = select(User).where(User.id == user_id, User.company_id == company_id)
     return await session.scalar(stmt)
+
+
+async def user_with_company(
+    session: AsyncSession, *, company_id: uuid.UUID, user_id: uuid.UUID
+) -> tuple[User, Company] | None:
+    stmt = (
+        select(User, Company)
+        .join(Company, Company.id == User.company_id)
+        .where(User.id == user_id, User.company_id == company_id)
+    )
+    row = (await session.execute(stmt)).first()
+    return (row[0], row[1]) if row else None
+
+
+async def team_names_of(
+    session: AsyncSession, *, company_id: uuid.UUID, user_id: uuid.UUID
+) -> list[str]:
+    stmt = (
+        select(Team.name)
+        .join(TeamMember, TeamMember.team_id == Team.id)
+        .where(TeamMember.user_id == user_id, TeamMember.company_id == company_id)
+        .order_by(func.lower(Team.name))
+    )
+    return list(await session.scalars(stmt))

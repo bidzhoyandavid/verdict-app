@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from verdict.config import get_settings
 from verdict.core.db import make_engine, make_sessionmaker
 from verdict.core.errors import AppError, translate
+from verdict.modules.auth import service as auth
 from verdict.modules.org import service as org
 from verdict.modules.org.models import CompanyStatus, Locale
 
@@ -38,6 +39,8 @@ async def create_company(
         created = await org.create_company(
             session, name=name, owner_email=owner_email, owner_name=owner_name, locale=locale
         )
+        # Письмо с этой ссылкой отправит воркер (модуль notify).
+        await auth.create_invite(session, created.owner, created_by=None)
     return (
         f"company {created.company.name} ({created.company.id})\n"
         f"owner {created.owner.email} ({created.owner.id}), status {created.owner.status}"
