@@ -91,3 +91,73 @@ function json(response: StubResponse): Response {
 export function apiError(status: number, code: string, message: string): StubResponse {
   return { status, body: { code, message, details: {} } }
 }
+
+export const TEAM = {
+  id: '33333333-3333-7333-8333-333333333333',
+  name: 'Growth',
+  description: 'Рост выручки',
+  member_count: 2,
+  approver_ids: ['44444444-4444-7444-8444-444444444444'],
+}
+
+export const MEMBERS = {
+  members: [
+    {
+      id: ME.id,
+      email: ME.email,
+      name: 'Анна',
+      role: 'owner',
+      locale: 'ru',
+      state: 'active',
+      team_ids: [TEAM.id],
+      approver_team_ids: [],
+      invite_expires_at: null,
+    },
+    {
+      id: '44444444-4444-7444-8444-444444444444',
+      email: 'analyst@example.com',
+      name: 'Борис',
+      role: 'analyst',
+      locale: 'ru',
+      state: 'active',
+      team_ids: [TEAM.id],
+      approver_team_ids: [TEAM.id],
+      invite_expires_at: null,
+    },
+    {
+      id: '55555555-5555-7555-8555-555555555555',
+      email: 'product@example.com',
+      name: '',
+      role: 'product',
+      locale: 'ru',
+      state: 'invited',
+      team_ids: [],
+      approver_team_ids: [],
+      invite_expires_at: '2026-12-31T00:00:00Z',
+    },
+  ],
+}
+
+export const COMPANY = {
+  id: ME.company.id,
+  name: ME.company.name,
+  status: 'active',
+  context: { business: 'Доставка еды', data_notes: 'События в ClickHouse' },
+}
+
+/** Вошедший владелец и справочники компании — основа тестов экранов S2. */
+export const ORG_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/auth/me': { status: 200, body: ME },
+  'GET /api/v1/members': { status: 200, body: MEMBERS },
+  'GET /api/v1/teams': { status: 200, body: { teams: [TEAM] } },
+  'GET /api/v1/company': { status: 200, body: COMPANY },
+}
+
+/** Тот же набор, но вошедший — продакт: он только смотрит (раздел 16). */
+export const PRODUCT_ROUTES: Record<string, Handler> = {
+  ...ORG_ROUTES,
+  'GET /api/v1/auth/me': {
+    status: 200,
+    body: { ...ME, role: 'product', permissions: ['company.view'] },
+  },
+}

@@ -35,7 +35,10 @@
   },
   "common": {
     "loading": "Loading…",
-    "save": "Save"
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "edit": "Edit"
   },
   "roles": {
     "owner": "Owner",
@@ -91,5 +94,60 @@
     "saved": "Saved.",
     "logout": "Sign out",
     "logoutAll": "Sign out everywhere"
+  },
+  "context": {
+    "subtitle": "The assistant relies on this at every step of a test.",
+    "business": "What the company does",
+    "businessHint": "Product, market, how you make money.",
+    "dataNotes": "Data notes",
+    "dataNotesHint": "Where things live, known skews, what not to look at.",
+    "readOnly": "Only an owner or an analyst can edit the context."
+  },
+  "members": {
+    "title": "Members",
+    "name": "Name and email",
+    "role": "Role",
+    "teams": "Teams",
+    "state": "Status",
+    "actions": "Actions",
+    "resend": "Send again",
+    "revoke": "Revoke",
+    "disable": "Disable",
+    "enable": "Enable",
+    "states": {
+      "active": "Active",
+      "invited": "Invitation sent",
+      "invite_expired": "Invitation expired",
+      "disabled": "Access closed"
+    },
+    "invite": {
+      "title": "Invite",
+      "subtitle": "Everyone gets an email with a link valid for 7 days.",
+      "emails": "Emails",
+      "emailsHint": "One per line or separated by commas.",
+      "letterLocale": "Email language",
+      "submit": "Send"
+    }
+  },
+  "teams": {
+    "title": "Teams",
+    "create": "+ Team",
+    "edit": "Edit team",
+    "name": "Name",
+    "description": "Description",
+    "descriptionHint": "Goes to the assistant as the team's context.",
+    "approvers": "Approvers",
+    "approversHint": "Only an owner or an analyst can approve. Without approvers the team's tests cannot be sent for review.",
+    "memberCount": "{{count}} members",
+    "approverCount": "{{count}} approvers",
+    "empty": "No teams yet.",
+    "emptyHint": "Create the first team.",
+    "noMembers": "Nobody in this team yet.",
+    "approves": "approves",
+    "addMember": "Add a member",
+    "choosePerson": "Choose a person",
+    "add": "Add",
+    "removeMember": "Remove",
+    "backToMembers": "Back to members"
   }
 }

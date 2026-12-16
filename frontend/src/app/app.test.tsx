@@ -35,7 +35,9 @@ describe('[stage0] макет и навигация', () => {
     )
   })
 
-  it.each(ALL_SECTIONS)(
+  // Экраны этапа 1 уже настоящие (S2 и контекст компании) — заглушки остались
+  // у разделов следующих этапов.
+  it.each(ALL_SECTIONS.filter((section) => section.stage > 1))(
     'раздел $path открывается и говорит, на каком этапе появится',
     async (section) => {
       signedIn()

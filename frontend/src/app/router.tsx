@@ -9,6 +9,9 @@ import { LoginPage } from '@/pages/auth/LoginPage'
 import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { NotFoundPage } from '@/pages/not-found/NotFoundPage'
 import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
+import { CompanyContextPage } from '@/pages/company/CompanyContextPage'
+import { MembersPage } from '@/pages/members/MembersPage'
+import { TeamPage } from '@/pages/members/TeamPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
 
 // Маршруты без привязки к типу роутера: браузер в приложении, память — в тестах.
@@ -26,7 +29,11 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to={HOME_PATH} replace /> },
           { path: '/profile', element: <ProfilePage /> },
-          ...ALL_SECTIONS.map((section) => ({
+          // Готовые экраны этапа 1; остальные разделы — заглушки с номером этапа.
+          { path: '/settings/members', element: <MembersPage /> },
+          { path: '/settings/teams/:teamId', element: <TeamPage /> },
+          { path: '/settings/context', element: <CompanyContextPage /> },
+          ...ALL_SECTIONS.filter((section) => section.stage > 1).map((section) => ({
             path: section.path,
             element: <PlaceholderPage section={section} />,
           })),
