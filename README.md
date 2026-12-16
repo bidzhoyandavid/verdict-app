@@ -9,18 +9,31 @@
 Нужны: Docker, Python 3.12+ и `uv`, Node 22+ и `pnpm`.
 
 ```bash
-cp .env.example .env
+# .env в корне — локально, в git не попадает; без него действуют умолчания из backend/verdict/config.py
 make up        # база, воркер, api, фронт, тестовые хранилища, Mailpit
 make test      # тесты бэкенда и фронта
 make verify    # контрольные наборы этапов
 ```
 
-## Документы
+Сейчас готов бэкенд-каркас (этап 0, шаг 2); `make up` и `make verify` появятся на шагах 5–6. Что уже работает:
 
-- Контекст и статус — `docs/CONTEXT.md`
-- Что строим — `docs/product/mvp-mlp-spec.md`, экраны — `docs/product/screens-spec.md`
-- Как строим — `docs/product/tech-spec.md`; решения, которые его меняют, — `docs/adr/`
-- Ход работы — `docs/iterations/`
+```bash
+make migrate   # поднять базу в Docker и применить миграции
+make test      # тесты бэкенда на настоящем PostgreSQL
+make lint      # ruff + mypy strict
+make api       # http://127.0.0.1:8000/health, /ready, /api/v1/docs
+make worker    # воркер очереди
+```
+
+Без `make` (Windows): те же команды из `Makefile` руками, например
+
+```bash
+docker compose -f deploy/compose.dev.yml up -d --wait db
+cd backend
+uv run alembic upgrade head
+uv run pytest
+uv run verdict api
+```
 
 ## Лицензия
 

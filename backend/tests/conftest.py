@@ -1,0 +1,137 @@
+"""Общие фикстуры. Тесты идут на настоящем PostgreSQL (tech-spec 15.1, уровень 4).
+
+Окружение задаётся до импорта verdict: настройки кешируются при первом чтении.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+from psycopg import sql
+
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql://verdict:verdict@localhost:5433/verdict_test"
+)
+os.environ.update(
+    {
+        "APP_ENV": "test",
+        "DATABASE_URL": TEST_DATABASE_URL,
+        # Пустые значения перекрывают .env разработчика: тесты не ходят наружу.
+        "SENTRY_DSN": "",
+        "LLM_PROVIDER": "fake",
+        "LLM_API_KEY": "",
+        "LOG_FORMAT": "json",
+    }
+)
+
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine  # noqa: E402
+
+from verdict.config import Settings, get_settings  # noqa: E402
+from verdict.main import create_app  # noqa: E402
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def pytest_asyncio_loop_factories(
+    config: pytest.Config, item: pytest.Item
+) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]] | None:
+    # Асинхронный psycopg не работает на Proactor-цикле, который на Windows
+    # по умолчанию. В Docker и CI (Linux) хук ничего не меняет.
+    if sys.platform == "win32":
+        return {"selector": asyncio.SelectorEventLoop}
+    return None
+
+
+def _admin_conninfo(url: str) -> tuple[str, str]:
+    """Адрес служебной базы postgres на том же сервере и имя тестовой базы."""
+    base, name = url.rsplit("/", 1)
+    return f"{base}/postgres", name
+
+
+def recreate_database(url: str) -> None:
+    admin, name = _admin_conninfo(url)
+    with psycopg.connect(admin, autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+
+
+def drop_database(url: str) -> None:
+    admin, name = _admin_conninfo(url)
+    with psycopg.connect(admin, autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
+
+
+def alembic_config(url: str) -> Config:
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.attributes["database_url"] = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    # Логгер alembic перенастроил бы корневой логгер посреди прогона.
+    config.attributes["configure_logger"] = False
+    return config
+
+
+@pytest.fixture(scope="session")
+def settings() -> Settings:
+    return get_settings()
+
+
+@pytest.fixture(scope="session")
+def migrated_db(settings: Settings) -> Iterator[str]:
+    """Чистая тестовая база с применёнными миграциями — одна на прогон."""
+    recreate_database(settings.conninfo)
+    command.upgrade(alembic_config(settings.conninfo), "head")
+    yield settings.conninfo
+    drop_database(settings.conninfo)
+
+
+@pytest.fixture(scope="session")
+async def engine(migrated_db: str, settings: Settings) -> AsyncIterator[AsyncEngine]:
+    engine = create_async_engine(settings.sqlalchemy_url)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def db(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """Сессия в транзакции, которая откатывается после теста.
+
+    commit внутри теста фиксирует только savepoint — тесты не видят данных друг друга.
+    """
+    async with engine.connect() as conn:
+        trans = await conn.begin()
+        session = AsyncSession(
+            bind=conn, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
+        try:
+            yield session
+        finally:
+            await session.close()
+            await trans.rollback()
+
+
+@pytest.fixture(scope="session")
+async def app(migrated_db: str, settings: Settings) -> AsyncIterator[Any]:
+    application = create_app(settings)
+    async with application.router.lifespan_context(application):
+        yield application
+
+
+@pytest.fixture
+async def client(app: Any) -> AsyncIterator[AsyncClient]:
+    # raise_app_exceptions=False: проверяем ответ 500, а не проброс исключения.
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http:
+        yield http

@@ -1,0 +1,83 @@
+"""Команда `verdict`: запуск процессов, дальше — doctor, eval, update (tech-spec 5.5, 14).
+
+    verdict api [--host 0.0.0.0] [--port 8000]
+    verdict worker [--queue system ...]
+
+Почему не голые `uvicorn` и `procrastinate worker`: на Windows оба поднимают
+Proactor-цикл, а асинхронный psycopg работает только на Selector. Здесь цикл
+выбирается один раз для всех процессов; в Docker (Linux) разницы нет.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from collections.abc import Callable, Coroutine, Sequence
+from typing import Any
+
+import uvicorn
+
+from verdict.config import get_settings
+from verdict.core.logging import configure_logging
+from verdict.core.sentry import init_sentry
+
+
+def _run(main: Callable[[], Coroutine[Any, Any, None]]) -> None:
+    if sys.platform == "win32":
+        asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)
+    else:
+        asyncio.run(main())
+
+
+def run_api(host: str, port: int) -> None:
+    config = uvicorn.Config(
+        "verdict.main:create_app",
+        factory=True,
+        host=host,
+        port=port,
+        # Логи настраивает приложение (core/logging), не uvicorn.
+        log_config=None,
+        proxy_headers=True,
+    )
+    _run(uvicorn.Server(config).serve)
+
+
+def run_worker(queues: list[str] | None) -> None:
+    settings = get_settings()
+    configure_logging(settings)
+    init_sentry(settings, component="worker")
+
+    from verdict.worker import app
+
+    async def main() -> None:
+        async with app.open_async():
+            # Без queues procrastinate слушает все очереди; None он не принимает.
+            if queues:
+                await app.run_worker_async(queues=queues)
+            else:
+                await app.run_worker_async()
+
+    _run(main)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="verdict")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    api = commands.add_parser("api", help="HTTP API")
+    api.add_argument("--host", default="127.0.0.1")
+    api.add_argument("--port", type=int, default=8000)
+
+    worker = commands.add_parser("worker", help="воркер очереди задач")
+    worker.add_argument("--queue", action="append", dest="queues", help="очередь; по умолчанию все")
+
+    args = parser.parse_args(argv)
+    if args.command == "api":
+        run_api(args.host, args.port)
+    elif args.command == "worker":
+        run_worker(args.queues)
+
+
+if __name__ == "__main__":
+    main()

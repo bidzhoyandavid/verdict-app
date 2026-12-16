@@ -1,0 +1,90 @@
+[project]
+name = "verdict"
+version = "0.1.0"
+description = "Verdict: AI assistant for A/B tests"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.168.1",
+    # Точная версия: схема очереди лежит копией в миграции 0001. Обновление
+    # procrastinate = новая миграция с его SQL из sql/migrations, не просто bump.
+    "procrastinate==3.12.0",
+    "psycopg[binary,pool]>=3.2",
+    "pydantic>=2",
+    "pydantic-settings>=2.16.4",
+    "sentry-sdk[fastapi]>=3.1.0",
+    "sqlalchemy[asyncio]>=2",
+    "structlog>=26.1.0",
+    "uuid-utils>=1.3.0",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[project.scripts]
+verdict = "verdict.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["verdict"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "S", "PT"]
+ignore = [
+    "RUF001", "RUF002", "RUF003", # кириллица в строках и комментариях — норма проекта
+]
+
+[tool.ruff.lint.isort]
+# Папка backend/alembic/ — миграции, а не пакет alembic.
+known-third-party = ["alembic"]
+known-first-party = ["verdict", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"alembic/**" = ["S608"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["verdict", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["procrastinate.*"]
+follow_untyped_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = [
+    "stage_0: контрольный набор этапа 0",
+    "stage_1: контрольный набор этапа 1",
+    "stage_2: контрольный набор этапа 2",
+    "stage_3: контрольный набор этапа 3",
+    "stage_4: контрольный набор этапа 4",
+    "stage_5: контрольный набор этапа 5",
+    "stage_6: контрольный набор этапа 6",
+    "stage_7: контрольный набор этапа 7",
+    "stage_8: контрольный набор этапа 8",
+    "stage_9: контрольный набор этапа 9",
+    "stage_10: контрольный набор этапа 10",
+]
+addopts = "--strict-markers"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
