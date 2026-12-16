@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -44,12 +43,11 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 def pytest_asyncio_loop_factories(
     config: pytest.Config, item: pytest.Item
-) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]] | None:
+) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]]:
     # Асинхронный psycopg не работает на Proactor-цикле, который на Windows
-    # по умолчанию. В Docker и CI (Linux) хук ничего не меняет.
-    if sys.platform == "win32":
-        return {"selector": asyncio.SelectorEventLoop}
-    return None
+    # по умолчанию. На Linux Selector-цикл и есть цикл по умолчанию. None вернуть
+    # нельзя: pytest-asyncio требует непустой словарь и падает на сборе тестов.
+    return {"selector": asyncio.SelectorEventLoop}
 
 
 STAGE_MARKERS = tuple(f"stage_{n}" for n in range(11))
