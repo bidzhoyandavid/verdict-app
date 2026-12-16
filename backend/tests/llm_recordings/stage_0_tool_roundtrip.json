@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "fake-model",
+        "stop_reason": "tool_use",
+        "usage": { "input_tokens": 120, "output_tokens": 18 },
+        "content": [
+          { "type": "text", "text": "Посмотрю схему таблицы." },
+          { "type": "tool_use", "id": "call_1", "name": "get_schema", "input": { "table": "orders" } }
+        ]
+      }
+    },
+    {
+      "response": {
+        "model": "fake-model",
+        "stop_reason": "end_turn",
+        "usage": { "input_tokens": 190, "output_tokens": 25 },
+        "content": [{ "type": "text", "text": "В таблице orders есть колонки user_id, amount, created_at." }]
+      }
+    }
+  ]
+}
