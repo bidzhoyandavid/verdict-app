@@ -152,6 +152,10 @@ async def test_connection_is_saved_from_a_passed_check(
     # Секрета нет ни в одном поле ответа.
     assert SECRET not in created.text
 
+    # Каталог теста остаётся при подключении: по нему выбирают видимые таблицы.
+    catalog = body["test_report"]["catalog"]
+    assert {table["table"] for table in catalog} >= {"orders", "users"}
+
     listed = await api.get(f"{API}/warehouse/connections")
     assert [item["name"] for item in listed.json()["connections"]] == ["Витрина"]
     assert SECRET not in listed.text

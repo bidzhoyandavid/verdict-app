@@ -65,7 +65,7 @@ def _connection_out(connection: Connection, visible_tables: int) -> ConnectionOu
         options={key: str(value) for key, value in (connection.options or {}).items()},
         tested_at=connection.tested_at,
         test_ok=connection.test_ok,
-        # В отчёте подключения каталога нет: он нужен только форме теста.
+        # В отчёте — и каталог таблиц: по нему выбирают видимые таблицы.
         test_report=CheckReportOut.model_validate(connection.test_report or {}),
         visible_tables=visible_tables,
         created_at=connection.created_at,

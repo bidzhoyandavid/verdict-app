@@ -226,7 +226,16 @@ def e2e_tests(up_to: int, database_url: str, mail_env: dict[str, str]) -> tuple[
     code, out = _run(
         [_exe("node"), str(cli), "test", "--grep", grep],
         FRONTEND,
-        {"E2E_DATABASE_URL": database_url, "CI": "1", **mail_env},
+        {
+            "E2E_DATABASE_URL": database_url,
+            "CI": "1",
+            # Витрина клиента для сценария этапа 2: в CI её порт задан в окружении,
+            # локально — тот, что отдаёт compose.
+            "E2E_WAREHOUSE_PG_PORT": os.environ.get(
+                "TEST_WAREHOUSE_PG_PORT", COMPOSE_TEST_WAREHOUSE["TEST_WAREHOUSE_PG_PORT"]
+            ),
+            **mail_env,
+        },
     )
     tail = (line.strip() for line in reversed(out.splitlines()))
     summary = next((line for line in tail if " passed" in line or " failed" in line), "")

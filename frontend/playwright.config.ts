@@ -21,6 +21,9 @@ const backendEnv = {
   SMTP_PORT: process.env.E2E_SMTP_PORT ?? '1025',
   SMTP_FROM: process.env.E2E_SMTP_FROM ?? 'verdict@example.com',
   SECRET_KEY: process.env.E2E_SECRET_KEY ?? 'e2e secret key for local runs only',
+  // Ключ шифрования секретов подключений: синтетический, только для прогонов.
+  ENCRYPTION_KEYS:
+    process.env.E2E_ENCRYPTION_KEYS ?? 'dmVyZGljdC1lMmUtZW5jcnlwdGlvbi1rZXktMDAwMDE=',
   LOG_LEVEL: 'WARNING',
   PYTHONUTF8: '1',
 }

@@ -109,6 +109,9 @@ class ConnectionCheck:
     tables: int = 0
     # Подсказки о колонках с персональными данными и прочие замечания (S3).
     warnings: list[str] = field(default_factory=list)
+    # Таблицы с колонками: схема, а не данные. По ней выбирают видимые таблицы
+    # и из неё же собирается схема для ассистента (D5).
+    catalog: list[dict[str, Any]] = field(default_factory=list)
 
     def as_report(self) -> dict[str, Any]:
         return {
@@ -118,6 +121,7 @@ class ConnectionCheck:
             "schemas": self.schemas,
             "tables": self.tables,
             "warnings": list(self.warnings),
+            "catalog": list(self.catalog),
         }
 
 
@@ -243,6 +247,7 @@ def check_of(check: ConnectionCheckRun) -> ConnectionCheck:
         schemas=int(report.get("schemas", 0)),
         tables=int(report.get("tables", 0)),
         warnings=[str(message) for message in report.get("warnings", [])],
+        catalog=list(report.get("catalog", [])),
     )
 
 
