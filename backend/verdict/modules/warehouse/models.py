@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -29,6 +30,29 @@ class Driver(StrEnum):
     POSTGRES = "postgres"
     CLICKHOUSE = "clickhouse"
     BIGQUERY = "bigquery"
+
+
+class QueryStatus(StrEnum):
+    """Жизнь запроса: оценили → (ждём подтверждения) → выполнили."""
+
+    ESTIMATED = "estimated"
+    # Оценка выше лимита компании: нужен человек с правом (правило 15.1).
+    NEEDS_CONFIRMATION = "needs_confirmation"
+    CONFIRMED = "confirmed"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    # Отклонён до хранилища: разбор SQL или отказ человека.
+    REFUSED = "refused"
+
+
+class QuerySource(StrEnum):
+    """Откуда пришёл запрос — для журнала и разбора (ТЗ 9)."""
+
+    CONNECTION_CHECK = "connection_check"
+    METRIC_CHECK = "metric_check"
+    ASSISTANT = "assistant"
+    ANALYSIS = "analysis"
 
 
 class ConnectionStatus(StrEnum):
@@ -153,9 +177,83 @@ class QueryLimit(TimestampMixin, Base):
         BigInteger, default=2 * 1024**3, server_default=str(2 * 1024**3)
     )
 
+    # Сколько строк хранилище вправе прочитать по оценке (PostgreSQL, ClickHouse).
+    max_scanned_rows: Mapped[int] = mapped_column(
+        BigInteger, default=50_000_000, server_default="50000000"
+    )
+
     __table_args__ = (
         CheckConstraint("timeout_seconds BETWEEN 1 AND 3600", name="timeout_range"),
+        CheckConstraint("max_scanned_rows > 0", name="scanned_rows_positive"),
         CheckConstraint("max_result_rows BETWEEN 1 AND 1000000", name="rows_range"),
         CheckConstraint("max_scanned_bytes > 0", name="scanned_bytes_positive"),
         CheckConstraint("max_check_bytes > 0", name="check_bytes_positive"),
+    )
+
+
+class QueryRun(IdMixin, Base):
+    """Журнал запросов к хранилищу клиента (правило 15.1, ТЗ 9).
+
+    Пишется на каждый запрос, в том числе отклонённый: журнал отвечает на вопрос
+    «что пытались выполнить», а не только «что выполнили». Текст SQL хранится,
+    строки данных — никогда: из ответа остаются только число строк и время.
+    """
+
+    __tablename__ = "query_run"
+
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("company.id"))
+    connection_id: Mapped[uuid.UUID | None] = mapped_column()
+    source: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(20))
+    sql: Mapped[str] = mapped_column(Text)
+    # Кто запустил и кто подтвердил дорогой запрос — разные люди (правило 15.1).
+    actor_id: Mapped[uuid.UUID | None] = mapped_column()
+    confirmed_by: Mapped[uuid.UUID | None] = mapped_column()
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    estimate_rows: Mapped[int | None] = mapped_column(BigInteger)
+    estimate_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    estimate_cost: Mapped[float | None] = mapped_column(Float)
+    estimate_details: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
+    over_limit: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+    result_rows: Mapped[int | None] = mapped_column(Integer)
+    result_truncated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    elapsed_ms: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    error_detail: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(_check_in("status", QueryStatus), name="status"),
+        CheckConstraint(_check_in("source", QuerySource), name="source"),
+        # Подтверждение — это и кто, и когда: половинчатой записи не бывает.
+        CheckConstraint(
+            "(confirmed_by IS NULL) = (confirmed_at IS NULL)", name="confirmed_both_or_none"
+        ),
+        ForeignKeyConstraint(
+            ["connection_id", "company_id"],
+            ["warehouse_connection.id", "warehouse_connection.company_id"],
+            name="fk_query_run_connection",
+            ondelete="SET NULL",
+        ),
+        ForeignKeyConstraint(
+            ["actor_id", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_query_run_actor",
+            ondelete="SET NULL",
+        ),
+        ForeignKeyConstraint(
+            ["confirmed_by", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_query_run_confirmed_by",
+            ondelete="SET NULL",
+        ),
+        Index("ix_query_run_company_created", "company_id", "created_at"),
     )

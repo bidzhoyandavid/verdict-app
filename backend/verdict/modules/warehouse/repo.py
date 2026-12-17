@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verdict.modules.warehouse.models import Connection, QueryLimit, VisibleTable
+from verdict.modules.warehouse.models import Connection, QueryLimit, QueryRun, VisibleTable
 
 
 async def get_connection(
@@ -74,3 +74,31 @@ async def replace_visible_tables(
 
 async def get_limits(session: AsyncSession, company_id: uuid.UUID) -> QueryLimit | None:
     return await session.get(QueryLimit, company_id)
+
+
+async def get_run(
+    session: AsyncSession, *, company_id: uuid.UUID, run_id: uuid.UUID
+) -> QueryRun | None:
+    stmt = select(QueryRun).where(QueryRun.id == run_id, QueryRun.company_id == company_id)
+    return await session.scalar(stmt)
+
+
+async def get_run_any_company(session: AsyncSession, *, run_id: uuid.UUID) -> QueryRun | None:
+    """Для воркера: компанию он узнаёт из самой записи, а не из запроса.
+
+    Дальше всё снова идёт с фильтром по `company_id` — подключение и лимиты
+    берутся по компании этой записи.
+    """
+    return await session.get(QueryRun, run_id)
+
+
+async def list_runs(
+    session: AsyncSession, *, company_id: uuid.UUID, limit: int = 50
+) -> list[QueryRun]:
+    stmt = (
+        select(QueryRun)
+        .where(QueryRun.company_id == company_id)
+        .order_by(QueryRun.created_at.desc())
+        .limit(limit)
+    )
+    return list((await session.scalars(stmt)).all())

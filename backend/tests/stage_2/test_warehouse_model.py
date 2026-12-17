@@ -286,6 +286,7 @@ async def test_limits_have_defaults_and_range(db: AsyncSession, make_company: Ma
         max_result_rows=5_000,
         max_scanned_bytes=1024**3,
         max_check_bytes=1024**2,
+        max_scanned_rows=1_000_000,
     )
     await db.commit()
     assert updated.timeout_seconds == 60
@@ -297,6 +298,7 @@ async def test_limits_have_defaults_and_range(db: AsyncSession, make_company: Ma
         {"max_result_rows": 1_000_001},
         {"max_scanned_bytes": 0},
         {"max_check_bytes": -1},
+        {"max_scanned_rows": 0},
     ):
         with pytest.raises(AppError) as error:
             await warehouse.set_limits(
@@ -308,6 +310,7 @@ async def test_limits_have_defaults_and_range(db: AsyncSession, make_company: Ma
                     "max_result_rows": 1000,
                     "max_scanned_bytes": 1024,
                     "max_check_bytes": 1024,
+                    "max_scanned_rows": 1024,
                     **bad,
                 },
             )

@@ -422,12 +422,13 @@ async def set_limits(
     max_result_rows: int,
     max_scanned_bytes: int,
     max_check_bytes: int,
+    max_scanned_rows: int,
 ) -> QueryLimit:
     if not TIMEOUT_RANGE[0] <= timeout_seconds <= TIMEOUT_RANGE[1]:
         raise WarehouseError("limits_out_of_range")
     if not ROWS_RANGE[0] <= max_result_rows <= ROWS_RANGE[1]:
         raise WarehouseError("limits_out_of_range")
-    if max_scanned_bytes <= 0 or max_check_bytes <= 0:
+    if max_scanned_bytes <= 0 or max_check_bytes <= 0 or max_scanned_rows <= 0:
         raise WarehouseError("limits_out_of_range")
 
     current = await limits(session, company_id)
@@ -435,6 +436,7 @@ async def set_limits(
     current.max_result_rows = max_result_rows
     current.max_scanned_bytes = max_scanned_bytes
     current.max_check_bytes = max_check_bytes
+    current.max_scanned_rows = max_scanned_rows
     await session.flush()
 
     audit.record(
@@ -449,6 +451,7 @@ async def set_limits(
             "max_result_rows": max_result_rows,
             "max_scanned_bytes": max_scanned_bytes,
             "max_check_bytes": max_check_bytes,
+            "max_scanned_rows": max_scanned_rows,
         },
     )
     return current

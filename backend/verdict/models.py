@@ -9,7 +9,12 @@ from verdict.modules.auth.models import AuthSession, Credential, EmailToken, Log
 from verdict.modules.llm.models import LLMCall
 from verdict.modules.notify.models import Notification
 from verdict.modules.org.models import Company, Team, TeamApprover, TeamMember, User
-from verdict.modules.warehouse.models import Connection, QueryLimit, VisibleTable
+from verdict.modules.warehouse.models import (
+    Connection,
+    QueryLimit,
+    QueryRun,
+    VisibleTable,
+)
 
 __all__ = [
     "AuditLog",
@@ -23,6 +28,7 @@ __all__ = [
     "LoginAttempt",
     "Notification",
     "QueryLimit",
+    "QueryRun",
     "Team",
     "TeamApprover",
     "TeamMember",
