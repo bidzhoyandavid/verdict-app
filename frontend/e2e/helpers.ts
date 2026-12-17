@@ -92,3 +92,13 @@ export async function stopWorker(): Promise<void> {
     }
   }
 }
+
+/** Демо-витрина клиента: её поднимает тот же compose, что и базу Verdict. */
+export const WAREHOUSE = {
+  host: process.env.E2E_WAREHOUSE_PG_HOST ?? '127.0.0.1',
+  port: process.env.E2E_WAREHOUSE_PG_PORT ?? '5436',
+  database: 'shop',
+  username: 'verdict_ro',
+  // Пароль демо-роли из backend/tests/warehouse_demo/postgres: синтетический.
+  secret: 'demo read only 42',
+}

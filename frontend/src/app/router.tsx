@@ -10,6 +10,7 @@ import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { NotFoundPage } from '@/pages/not-found/NotFoundPage'
 import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
 import { CompanyContextPage } from '@/pages/company/CompanyContextPage'
+import { ConnectionsPage } from '@/pages/connections/ConnectionsPage'
 import { MembersPage } from '@/pages/members/MembersPage'
 import { TeamPage } from '@/pages/members/TeamPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
@@ -33,7 +34,9 @@ export const routes: RouteObject[] = [
           { path: '/settings/members', element: <MembersPage /> },
           { path: '/settings/teams/:teamId', element: <TeamPage /> },
           { path: '/settings/context', element: <CompanyContextPage /> },
-          ...ALL_SECTIONS.filter((section) => section.stage > 1).map((section) => ({
+          // Экран этапа 2.
+          { path: '/settings/connections', element: <ConnectionsPage /> },
+          ...ALL_SECTIONS.filter((section) => section.stage > 2).map((section) => ({
             path: section.path,
             element: <PlaceholderPage section={section} />,
           })),

@@ -22,8 +22,14 @@ env:
   PNPM_VERSION: "12.29.0"
   NODE_VERSION: "24"
   # Последний сделанный этап: verify прогоняет наборы 0…VERIFY_UP_TO.
-  VERIFY_UP_TO: "1"
+  VERIFY_UP_TO: "2"
   TEST_DATABASE_URL: postgresql://verdict:verdict@localhost:5432/verdict_test
+  # Витрины клиента для адаптеров хранилищ (этап 2). Данные в них наливают тесты:
+  # сервису GitHub Actions init-скрипты смонтировать некуда.
+  TEST_WAREHOUSE_PG_HOST: localhost
+  TEST_WAREHOUSE_PG_PORT: "5436"
+  TEST_WAREHOUSE_CH_HOST: localhost
+  TEST_WAREHOUSE_CH_PORT: "9124"
 
 # Образы сервисов тянем не с Docker Hub: у него на общих раннерах GitHub анонимный
 # лимит, из-за которого шаг «Initialize containers» падает с «Docker pull failed»
@@ -44,6 +50,27 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U verdict -d verdict"
           --health-interval 2s --health-timeout 3s --health-retries 30
+      client-db: &client-db
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: shop
+          POSTGRES_PASSWORD: shop
+          POSTGRES_DB: shop
+        ports: ["5436:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shop -d shop"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      client-ch: &client-ch
+        image: public.ecr.aws/docker/library/clickhouse:26.10.14
+        env:
+          CLICKHOUSE_USER: shop
+          CLICKHOUSE_PASSWORD: shop
+          CLICKHOUSE_DB: shop
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+        ports: ["9124:8123"]
+        options: >-
+          --health-cmd "wget -q -O - http://127.0.0.1:8123/ping | grep -q Ok"
+          --health-interval 3s --health-timeout 3s --health-retries 40
     defaults:
       run:
         working-directory: backend
@@ -102,6 +129,8 @@ jobs:
           MP_SMTP_AUTH_ACCEPT_ANY: 1
           MP_SMTP_AUTH_ALLOW_INSECURE: 1
         ports: ["1025:1025", "8025:8025"]
+      client-db: *client-db
+      client-ch: *client-ch
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2

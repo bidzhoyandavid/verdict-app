@@ -185,6 +185,12 @@ SECTION_16 = {
     Permission.MANAGE_MEMBERS: {Role.OWNER},
     Permission.MANAGE_TEAMS: {Role.OWNER},
     Permission.EDIT_COMPANY_CONTEXT: {Role.OWNER, Role.ANALYST},
+    # Строка «Создавать и менять подключения к хранилищу» появилась на этапе 2,
+    # но таблица раздела 16 одна — и сверяется она целиком.
+    Permission.MANAGE_CONNECTIONS: {Role.OWNER, Role.ANALYST},
+    # Правило 15.1: «запрос не выполняется без решения человека с правом».
+    # Строки в таблице раздела 16 пока нет — добавить при следующей правке ТЗ.
+    Permission.CONFIRM_QUERY_COST: {Role.OWNER, Role.ANALYST},
 }
 
 

@@ -5,10 +5,15 @@ description = "Verdict: AI assistant for A/B tests"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abex[viz]",
+    "aiohttp>=3.14",
     "aiosmtplib>=5.0.0",
     "alembic>=1.20.1",
     "argon2-cffi>=25",
+    # Fernet: шифрование секретов подключений (tech-spec 4).
+    "clickhouse-connect>=0.9",
+    "cryptography>=48.0.0",
     "fastapi>=0.168.1",
+    "google-cloud-bigquery>=3.40",
     "jinja2>=3.1.6",
     # Точная версия: схема очереди лежит копией в миграции 0001. Обновление
     # procrastinate = новая миграция с его SQL из sql/migrations, не просто bump.
@@ -18,6 +23,7 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "sentry-sdk[fastapi]>=3.1.0",
     "sqlalchemy[asyncio]>=2",
+    "sqlglot>=28",
     "structlog>=26.1.0",
     "uuid-utils>=1.3.0",
     "uvicorn[standard]>=0.58.0",
@@ -59,7 +65,7 @@ known-third-party = ["alembic"]
 known-first-party = ["verdict", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]
+"tests/**" = ["S101", "S105", "S106", "S107"]
 "alembic/**" = ["S608"]
 
 [tool.mypy]
@@ -71,6 +77,12 @@ files = ["verdict", "tests"]
 [[tool.mypy.overrides]]
 module = ["procrastinate.*"]
 follow_untyped_imports = true
+
+# Клиент BigQuery типизирован частично; адаптер оборачивает его узким портом,
+# типы которого проверяются (verdict/modules/warehouse/adapters/bigquery.py).
+[[tool.mypy.overrides]]
+module = ["verdict.modules.warehouse.adapters.bigquery"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

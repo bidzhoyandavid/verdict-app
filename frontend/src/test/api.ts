@@ -27,7 +27,13 @@ export const ME = {
   role: 'owner',
   locale: 'ru',
   company: { id: '22222222-2222-7222-8222-222222222222', name: 'Acme' },
-  permissions: ['company.view', 'members.manage', 'teams.manage', 'company.context.edit'],
+  permissions: [
+    'company.view',
+    'members.manage',
+    'teams.manage',
+    'company.context.edit',
+    'connections.manage',
+  ],
 }
 
 /**
@@ -159,5 +165,73 @@ export const PRODUCT_ROUTES: Record<string, Handler> = {
   'GET /api/v1/auth/me': {
     status: 200,
     body: { ...ME, role: 'product', permissions: ['company.view'] },
+  },
+}
+
+export const CATALOG = [
+  {
+    schema: 'shop',
+    table: 'orders',
+    comment: 'Заказы',
+    columns: [
+      { name: 'id', type: 'bigint', comment: '' },
+      { name: 'amount', type: 'numeric', comment: '' },
+    ],
+  },
+  {
+    schema: 'shop',
+    table: 'users',
+    comment: 'Пользователи',
+    columns: [
+      { name: 'id', type: 'bigint', comment: '' },
+      { name: 'email', type: 'text', comment: 'Почта' },
+    ],
+  },
+]
+
+export const PASSED_REPORT = {
+  ok: true,
+  read_only: true,
+  server_version: '16.4',
+  schemas: 1,
+  tables: 2,
+  warnings: ['shop.users.email: похоже на персональные данные'],
+  error: '',
+  catalog: CATALOG,
+}
+
+export const CONNECTION = {
+  id: '66666666-6666-7666-8666-666666666666',
+  name: 'Витрина',
+  driver: 'postgres',
+  host: 'db.example.com',
+  port: 5432,
+  database: 'shop',
+  username: 'verdict_ro',
+  status: 'active',
+  options: {},
+  tested_at: '2026-12-17T10:00:00Z',
+  test_ok: true,
+  test_report: PASSED_REPORT,
+  visible_tables: 1,
+  created_at: '2026-12-17T10:00:00Z',
+}
+
+export const LIMITS = {
+  timeout_seconds: 60,
+  max_result_rows: 10000,
+  max_scanned_rows: 50000000,
+  max_scanned_bytes: 21474836480,
+  max_check_bytes: 1073741824,
+}
+
+/** Вошедший владелец и одно подключение — основа тестов экрана S3. */
+export const WAREHOUSE_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/auth/me': { status: 200, body: ME },
+  'GET /api/v1/warehouse/connections': { status: 200, body: { connections: [CONNECTION] } },
+  'GET /api/v1/warehouse/limits': { status: 200, body: LIMITS },
+  [`GET /api/v1/warehouse/connections/${CONNECTION.id}/tables`]: {
+    status: 200,
+    body: { tables: [{ schema: 'shop', table: 'orders', excluded_columns: [] }] },
   },
 }

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, cast
@@ -28,12 +29,15 @@ os.environ.update(
         # Письма складываются в память процесса: тесты не ждут SMTP.
         "MAIL_BACKEND": "memory",
         "LLM_API_KEY": "",
+        # Ключ Fernet для секретов подключений: синтетический, только для тестов.
+        "ENCRYPTION_KEYS": "dmVyZGljdC10ZXN0LWVuY3J5cHRpb24ta2V5LTAwMDE=",
         "LOG_FORMAT": "json",
         # http: тестовый клиент не отправляет Secure-cookie, как и браузер по http.
         "PUBLIC_URL": "http://localhost:5180",
     }
 )
 
+import httpx  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
@@ -58,6 +62,17 @@ from verdict.modules.org.models import Locale, Role, User, UserStatus  # noqa: E
 from verdict.modules.org.service import NewCompany  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+# Витрины клиента из deploy/compose.test.yml (этап 2, шаг 3). В CI — сервисы
+# GitHub Actions на своих адресах, поэтому адреса берутся из окружения.
+WAREHOUSE_PG_HOST = os.environ.get("TEST_WAREHOUSE_PG_HOST", "localhost")
+WAREHOUSE_PG_PORT = int(os.environ.get("TEST_WAREHOUSE_PG_PORT", "5436"))
+WAREHOUSE_CH_HOST = os.environ.get("TEST_WAREHOUSE_CH_HOST", "localhost")
+WAREHOUSE_CH_PORT = int(os.environ.get("TEST_WAREHOUSE_CH_PORT", "9124"))
+WAREHOUSE_DATABASE = "shop"
+# Пароль демо-роли: нарочно не равен её имени, иначе проверки «секрет не
+# выходит наружу» ловили бы имя пользователя из ответа.
+WAREHOUSE_PASSWORD = "demo read only 42"
 
 
 def pytest_asyncio_loop_factories(
@@ -116,6 +131,74 @@ def alembic_config(url: str) -> Config:
     # Логгер alembic перенастроил бы корневой логгер посреди прогона.
     config.attributes["configure_logger"] = False
     return config
+
+
+# SQL витрины лежит в репозитории, а не в deploy/ (он в .gitignore): в CI
+# смонтировать его некуда, и тот же файл наливает фикстура ниже.
+WAREHOUSE_SEEDS = Path(__file__).resolve().parent / "warehouse_demo"
+
+
+def _seed_postgres_warehouse() -> None:
+    """Витрина в PostgreSQL клиента, если её ещё нет.
+
+    В compose её наливает init-скрипт контейнера, а в CI (сервис GitHub Actions
+    файлы смонтировать некуда) — этот код. SQL один и тот же.
+    """
+    dsn = (
+        f"host={WAREHOUSE_PG_HOST} port={WAREHOUSE_PG_PORT} "
+        f"dbname={WAREHOUSE_DATABASE} user=shop password=shop"
+    )
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        exists = conn.execute("SELECT to_regclass('shop.orders') IS NOT NULL").fetchone()
+        if exists and exists[0]:
+            return
+        conn.execute((WAREHOUSE_SEEDS / "postgres" / "01-schema.sql").read_text(encoding="utf-8"))
+
+
+def _seed_clickhouse_warehouse() -> None:
+    """То же для ClickHouse: ходим по HTTP, чтобы не тянуть клиент в фикстуры."""
+    base = f"http://{WAREHOUSE_CH_HOST}:{WAREHOUSE_CH_PORT}/"
+    auth = {"user": "shop", "password": "shop"}
+    existing = httpx.post(base, params=auth, content="EXISTS TABLE shop.events", timeout=30)
+    existing.raise_for_status()
+    if existing.text.strip() == "1":
+        return
+    sql = (WAREHOUSE_SEEDS / "clickhouse" / "01-schema.sql").read_text(encoding="utf-8")
+    for statement in (part.strip() for part in sql.split(";")):
+        # Комментарии между запросами ClickHouse по HTTP не принимает отдельным телом.
+        body = "\n".join(
+            line for line in statement.splitlines() if not line.strip().startswith("--")
+        ).strip()
+        if not body:
+            continue
+        response = httpx.post(base, params=auth, content=body, timeout=120)
+        response.raise_for_status()
+
+
+def _with_retries(step: Callable[[], None], *, name: str, timeout: float = 90.0) -> None:
+    """Витрина может быть ещё не готова.
+
+    Официальный образ ClickHouse поднимает сервер, прогоняет init-скрипты и
+    перезапускает его — healthcheck успевает позеленеть до перезапуска, и первый
+    же запрос приходит в закрывающийся сервер.
+    """
+    deadline = time.monotonic() + timeout
+    last: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            step()
+            return
+        except (OSError, httpx.HTTPError, psycopg.Error) as error:
+            last = error
+            time.sleep(1.0)
+    raise RuntimeError(f"{name}: витрина не поднялась за {timeout:.0f} с") from last
+
+
+@pytest.fixture(scope="session", autouse=True)
+def warehouse_demo() -> None:
+    """Витрины клиента для адаптеров (этап 2). Поднимает compose, наливает — этот код."""
+    _with_retries(_seed_postgres_warehouse, name="PostgreSQL клиента")
+    _with_retries(_seed_clickhouse_warehouse, name="ClickHouse клиента")
 
 
 @pytest.fixture(scope="session")

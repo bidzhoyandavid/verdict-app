@@ -21,6 +21,10 @@ class Permission(StrEnum):
     MANAGE_TEAMS = "teams.manage"
     # «Менять контекст компании»
     EDIT_COMPANY_CONTEXT = "company.context.edit"
+    # «Создавать и менять подключения к хранилищу»
+    MANAGE_CONNECTIONS = "connections.manage"
+    # «Подтверждать запрос выше лимита компании» (правило 15.1)
+    CONFIRM_QUERY_COST = "query.confirm"
 
 
 _ALL = frozenset(Role)
@@ -31,6 +35,9 @@ MATRIX: dict[Permission, frozenset[Role]] = {
     Permission.MANAGE_MEMBERS: frozenset({Role.OWNER}),
     Permission.MANAGE_TEAMS: frozenset({Role.OWNER}),
     Permission.EDIT_COMPANY_CONTEXT: frozenset({Role.OWNER, Role.ANALYST}),
+    Permission.MANAGE_CONNECTIONS: frozenset({Role.OWNER, Role.ANALYST}),
+    # Платит за запрос компания, поэтому подтверждает владелец или аналитик.
+    Permission.CONFIRM_QUERY_COST: frozenset({Role.OWNER, Role.ANALYST}),
 }
 
 # Кого можно назначить одобряющим команды: «Брать в работу, одобрять» — аналитик,
