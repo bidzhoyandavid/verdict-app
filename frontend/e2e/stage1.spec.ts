@@ -26,6 +26,13 @@ test.describe('@stage1 основатель → владелец → участ�
     await expect(page.getByRole('navigation', { name: 'Основное меню' })).toBeVisible()
   }
 
+  /** Карточка команды: ждём её заголовок, иначе клики попадают в список участников. */
+  async function openTeam(page: Page, name: string) {
+    await page.getByRole('link', { name }).click()
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+    return page.getByRole('main')
+  }
+
   async function acceptInvite(page: Page, email: string, name: string) {
     const letter = await lastLetter(email)
     await page.goto(pathFrom(letter, '/invite'))
@@ -112,9 +119,9 @@ test.describe('@stage1 основатель → владелец → участ�
   test('владелец назначает аналитика одобряющим в команде «Рост»', async ({ page }) => {
     await signIn(page, owner)
     await page.goto('/settings/members')
-    await page.getByRole('link', { name: 'Рост' }).click()
+    const card = await openTeam(page, 'Рост')
 
-    await page.getByRole('button', { name: 'Изменить' }).click()
+    await card.getByRole('button', { name: 'Изменить' }).click()
     const dialog = page.getByRole('dialog')
     // Приглашённый аналитик уже может одобрять: доступ к роли не ждёт входа.
     await dialog.getByRole('checkbox', { name: analyst }).check()
@@ -129,14 +136,17 @@ test.describe('@stage1 основатель → владелец → участ�
     await acceptInvite(page, analyst, 'Анна Аналитик')
 
     await page.goto('/settings/members')
-    await page.getByRole('link', { name: 'Рост' }).click()
-    await expect(page.getByText('Анна Аналитик')).toBeVisible()
-    await expect(page.getByText('Аналитик · одобряет')).toBeVisible()
+    // Только содержимое страницы: своё имя вошедшего есть и в боковом меню.
+    const card = await openTeam(page, 'Рост')
+    await expect(card.getByText('Анна Аналитик')).toBeVisible()
+    await expect(card.getByText('Аналитик · одобряет')).toBeVisible()
 
     // Аналитик правит контекст компании, но не состав участников (раздел 16).
     await page.goto('/settings/context')
     await expect(page.getByRole('button', { name: 'Сохранить' })).toBeVisible()
     await page.goto('/settings/members')
+    // Сначала дожидаемся самой таблицы: иначе «кнопки нет» верно и на пустой странице.
+    await expect(page.getByRole('table')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Пригласить' })).toHaveCount(0)
   })
 

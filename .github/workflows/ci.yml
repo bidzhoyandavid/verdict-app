@@ -25,13 +25,17 @@ env:
   VERIFY_UP_TO: "1"
   TEST_DATABASE_URL: postgresql://verdict:verdict@localhost:5432/verdict_test
 
+# Образы сервисов тянем не с Docker Hub: у него на общих раннерах GitHub анонимный
+# лимит, из-за которого шаг «Initialize containers» падает с «Docker pull failed»
+# (прогон 11 на 5240fa0). public.ecr.aws — зеркало официальных образов Docker,
+# ghcr.io/axllent/mailpit — второй реестр самого Mailpit; теги те же.
 jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
       postgres: &postgres
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: verdict
           POSTGRES_PASSWORD: verdict
@@ -93,7 +97,7 @@ jobs:
       postgres: *postgres
       # Письма сквозных сценариев: SMTP 1025, веб-интерфейс и API 8025.
       mailpit:
-        image: axllent/mailpit:v1.28.1
+        image: ghcr.io/axllent/mailpit:v1.28.1
         env:
           MP_SMTP_AUTH_ACCEPT_ANY: 1
           MP_SMTP_AUTH_ALLOW_INSECURE: 1
