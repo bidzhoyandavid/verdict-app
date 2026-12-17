@@ -553,10 +553,224 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Metrics */
+        get: operations["list_metrics_api_v1_catalog_metrics_get"];
+        put?: never;
+        /**
+         * Create Metric
+         * @description Завести метрику. Продакт только предлагает: запись ждёт подтверждения.
+         */
+        post: operations["create_metric_api_v1_catalog_metrics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/metrics/{metric_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Metric */
+        get: operations["get_metric_api_v1_catalog_metrics__metric_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Metric
+         * @description Изменить описание. SQL здесь не меняется — для него версии (правило 15.2).
+         */
+        patch: operations["update_metric_api_v1_catalog_metrics__metric_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/catalog/metrics/{metric_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Version
+         * @description Новая версия SQL. Приходит непроверенной, даже если прежнюю подписали.
+         */
+        post: operations["add_version_api_v1_catalog_metrics__metric_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/metrics/{metric_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Metric
+         * @description Принять предложение продакта или ассистента (раздел 16).
+         */
+        post: operations["accept_metric_api_v1_catalog_metrics__metric_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/metrics/{metric_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Metric
+         * @description Мягкое удаление: версии и ссылки одобренных тестов остаются (раздел 14).
+         */
+        post: operations["archive_metric_api_v1_catalog_metrics__metric_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/versions/{version_id}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Check
+         * @description Шаг 1 проверки (S4b-2): разбор и оценка. Выполняет её воркер.
+         *
+         *     Выше лимита компании запрос не уходит в очередь: сначала человек с правом
+         *     подтверждает цену (правило 15.1).
+         */
+        post: operations["start_check_api_v1_catalog_versions__version_id__checks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/checks/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Check
+         * @description Итог проверки: оценка, статус и агрегаты. Строк ответа здесь нет.
+         */
+        get: operations["get_check_api_v1_catalog_checks__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/checks/{run_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Check
+         * @description «Подтверждаю» для запроса выше лимита (правило 15.1): в очередь после этого.
+         */
+        post: operations["confirm_check_api_v1_catalog_checks__run_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/checks/{run_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refuse Check
+         * @description Человек отказался платить: запрос остаётся в журнале отклонённым.
+         */
+        post: operations["refuse_check_api_v1_catalog_checks__run_id__refuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/versions/{version_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Version
+         * @description «Отметить SQL проверенным» — только аналитик и только после проверки.
+         */
+        post: operations["verify_version_api_v1_catalog_versions__version_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * CatalogStatus
+         * @description Жизнь объекта каталога, а не его SQL.
+         *
+         *     `proposed` — предложение продакта, ждёт владельца или аналитика (раздел 16);
+         *     `archived` — мягкое удаление: история и ссылки одобренных тестов целы.
+         * @enum {string}
+         */
+        CatalogStatus: "proposed" | "active" | "archived";
         /** CatalogTableOut */
         CatalogTableOut: {
             /** Schema */
@@ -580,6 +794,29 @@ export interface components {
              * @default
              */
             reason: string;
+        };
+        /**
+         * CheckIn
+         * @description Чем проверять версию на данных (S4b-2).
+         *
+         *     Без периода берётся короткий по умолчанию: проверяется SQL, а не
+         *     считается метрика.
+         */
+        CheckIn: {
+            /** Start */
+            start?: string | null;
+            /** End */
+            end?: string | null;
+            /**
+             * Experiment
+             * @default
+             */
+            experiment: string;
+            /**
+             * Exposure
+             * @default
+             */
+            exposure: string;
         };
         /** CheckOut */
         CheckOut: {
@@ -638,6 +875,65 @@ export interface components {
             error: string;
             /** Catalog */
             catalog?: components["schemas"]["CatalogTableOut"][];
+        };
+        /**
+         * CheckRunOut
+         * @description Проверка на данных: оценка, итог, агрегаты. Строк ответа здесь нет.
+         */
+        CheckRunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["QueryStatus"];
+            /**
+             * Object Type
+             * @default
+             */
+            object_type: string;
+            /** Object Id */
+            object_id?: string | null;
+            /** Estimate Rows */
+            estimate_rows?: number | null;
+            /** Estimate Bytes */
+            estimate_bytes?: number | null;
+            /** Estimate Cost */
+            estimate_cost?: number | null;
+            /**
+             * Over Limit
+             * @default false
+             */
+            over_limit: boolean;
+            /**
+             * Needs Confirmation
+             * @default false
+             */
+            needs_confirmation: boolean;
+            /** Result Rows */
+            result_rows?: number | null;
+            /** Result Shape */
+            result_shape?: {
+                [key: string]: unknown;
+            };
+            /** Result Aggregates */
+            result_aggregates?: {
+                [key: string]: unknown;
+            };
+            /** Elapsed Ms */
+            elapsed_ms?: number | null;
+            /**
+             * Error Code
+             * @default
+             */
+            error_code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
         };
         /**
          * CheckStatus
@@ -934,6 +1230,124 @@ export interface components {
             /** Members */
             members: components["schemas"]["MemberOut"][];
         };
+        /**
+         * MetricCardOut
+         * @description Карточка метрики: то же плюс версии, от новой к старой (S4b).
+         */
+        MetricCardOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Aliases */
+            aliases?: string[];
+            /**
+             * Definition
+             * @default
+             */
+            definition: string;
+            unit: components["schemas"]["MetricUnit"];
+            metric_type: components["schemas"]["MetricType"];
+            direction: components["schemas"]["MetricDirection"];
+            status: components["schemas"]["CatalogStatus"];
+            sql_status: components["schemas"]["SqlStatus"];
+            /**
+             * Version Count
+             * @default 0
+             */
+            version_count: number;
+            /** Created By */
+            created_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Archived At */
+            archived_at?: string | null;
+            /** Versions */
+            versions?: components["schemas"]["VersionOut"][];
+        };
+        /**
+         * MetricDirection
+         * @description «Хорошо — выше или ниже»: без этого вывод теста нельзя прочитать.
+         * @enum {string}
+         */
+        MetricDirection: "up" | "down";
+        /**
+         * MetricIn
+         * @description Поля формы S4b-1, кроме SQL: SQL живёт в версии.
+         */
+        MetricIn: {
+            /** Name */
+            name: string;
+            unit: components["schemas"]["MetricUnit"];
+            metric_type: components["schemas"]["MetricType"];
+            direction: components["schemas"]["MetricDirection"];
+            /**
+             * Definition
+             * @default
+             */
+            definition: string;
+            /** Aliases */
+            aliases?: string[];
+        };
+        /** MetricOut */
+        MetricOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Aliases */
+            aliases?: string[];
+            /**
+             * Definition
+             * @default
+             */
+            definition: string;
+            unit: components["schemas"]["MetricUnit"];
+            metric_type: components["schemas"]["MetricType"];
+            direction: components["schemas"]["MetricDirection"];
+            status: components["schemas"]["CatalogStatus"];
+            sql_status: components["schemas"]["SqlStatus"];
+            /**
+             * Version Count
+             * @default 0
+             */
+            version_count: number;
+            /** Created By */
+            created_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Archived At */
+            archived_at?: string | null;
+        };
+        /**
+         * MetricType
+         * @description Тип метрики: от него зависит критерий и метод на этапах 4 и 7.
+         * @enum {string}
+         */
+        MetricType: "proportion" | "mean" | "ratio";
+        /**
+         * MetricUnit
+         * @description Единица наблюдения: на чём считается метрика (S4b-1).
+         * @enum {string}
+         */
+        MetricUnit: "user" | "session" | "order" | "other";
+        /** MetricsOut */
+        MetricsOut: {
+            /** Metrics */
+            metrics?: components["schemas"]["MetricOut"][];
+        };
         /** PasswordChangeIn */
         PasswordChangeIn: {
             /** Current Password */
@@ -959,6 +1373,12 @@ export interface components {
             name?: string | null;
             locale?: components["schemas"]["Locale"] | null;
         };
+        /**
+         * QueryStatus
+         * @description Жизнь запроса: оценили → (ждём подтверждения) → выполнили.
+         * @enum {string}
+         */
+        QueryStatus: "estimated" | "needs_confirmation" | "confirmed" | "running" | "done" | "failed" | "refused";
         /** Readiness */
         Readiness: {
             /**
@@ -978,6 +1398,30 @@ export interface components {
          * @enum {string}
          */
         Role: "owner" | "analyst" | "product";
+        /**
+         * SqlStatus
+         * @description Статус SQL из S4 — вывод из версий, а не колонка.
+         *
+         *     Хранить его рядом с версиями значило бы держать два источника правды:
+         *     добавили версию — и колонка врёт до следующего сохранения.
+         * @enum {string}
+         */
+        SqlStatus: "no_sql" | "needs_check" | "verified";
+        /**
+         * SqlVersionIn
+         * @description Новая версия эталонного SQL. Диалект нужен, если подключения нет (S4).
+         */
+        SqlVersionIn: {
+            /** Sql */
+            sql: string;
+            /** Connection Id */
+            connection_id?: string | null;
+            /**
+             * Dialect
+             * @default
+             */
+            dialect: string;
+        };
         /** TeamDetailOut */
         TeamDetailOut: {
             /**
@@ -1071,6 +1515,35 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VersionOut */
+        VersionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: number;
+            /** Sql */
+            sql: string;
+            /** Dialect */
+            dialect: string;
+            /** Connection Id */
+            connection_id?: string | null;
+            /** Params */
+            params?: string[];
+            /** Created By */
+            created_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Verified By */
+            verified_by?: string | null;
+            /** Verified At */
+            verified_at?: string | null;
         };
         /** VisibleTableIn */
         VisibleTableIn: {
@@ -2189,6 +2662,392 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LimitsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_metrics_api_v1_catalog_metrics_get: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_metric_api_v1_catalog_metrics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetricIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_metric_api_v1_catalog_metrics__metric_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                metric_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_metric_api_v1_catalog_metrics__metric_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                metric_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetricIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_version_api_v1_catalog_metrics__metric_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                metric_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SqlVersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_metric_api_v1_catalog_metrics__metric_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                metric_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_metric_api_v1_catalog_metrics__metric_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                metric_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricCardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_check_api_v1_catalog_versions__version_id__checks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_check_api_v1_catalog_checks__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_check_api_v1_catalog_checks__run_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refuse_check_api_v1_catalog_checks__run_id__refuse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_version_api_v1_catalog_versions__version_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"];
                 };
             };
             /** @description Validation Error */

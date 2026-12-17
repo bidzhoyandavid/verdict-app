@@ -627,3 +627,16 @@ async def successful_check(
     return await repo.last_successful_run(
         session, company_id=company_id, object_type=object_type, object_id=object_id
     )
+
+
+async def list_active_connections(session: AsyncSession, company_id: uuid.UUID) -> list[Connection]:
+    """Подключения, на которых можно выполнять запросы (S4b, S5b).
+
+    Статус подключения — дело `warehouse`: кто его завёл, тот и знает, какое
+    из них живое. Каталогу остаётся спросить.
+    """
+    return [
+        connection
+        for connection in await list_connections(session, company_id)
+        if connection.status == ConnectionStatus.ACTIVE
+    ]

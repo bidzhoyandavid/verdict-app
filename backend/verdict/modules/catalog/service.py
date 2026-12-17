@@ -30,7 +30,6 @@ from verdict.modules.catalog.models import (
 )
 from verdict.modules.warehouse import service as warehouse
 from verdict.modules.warehouse import template
-from verdict.modules.warehouse.models import Connection, ConnectionStatus
 
 register_messages(
     {
@@ -499,12 +498,3 @@ async def archive(
         details={},
     )
     return item
-
-
-async def connections_for_catalog(session: AsyncSession, company_id: uuid.UUID) -> list[Connection]:
-    """Подключения, на которых можно проверять SQL (S4b, S5b)."""
-    return [
-        connection
-        for connection in await warehouse.list_connections(session, company_id)
-        if connection.status == ConnectionStatus.ACTIVE
-    ]

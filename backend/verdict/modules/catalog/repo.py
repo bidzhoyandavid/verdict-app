@@ -136,3 +136,23 @@ async def next_example_version_number(session: AsyncSession, *, example_id: uuid
         QueryExampleVersion.example_id == example_id
     )
     return int(await session.scalar(stmt) or 0) + 1
+
+
+async def version_summary(
+    session: AsyncSession, *, company_id: uuid.UUID
+) -> dict[uuid.UUID, list[MetricVersion]]:
+    """Версии всех метрик компании одним запросом — для списка S4.
+
+    Список показывает статус SQL каждой метрики, а он считается по версиям:
+    отдельный запрос на строку превратил бы каталог из тридцати метрик в
+    тридцать запросов.
+    """
+    stmt = (
+        select(MetricVersion)
+        .where(MetricVersion.company_id == company_id)
+        .order_by(MetricVersion.number.desc())
+    )
+    found: dict[uuid.UUID, list[MetricVersion]] = {}
+    for version in (await session.scalars(stmt)).all():
+        found.setdefault(version.metric_id, []).append(version)
+    return found

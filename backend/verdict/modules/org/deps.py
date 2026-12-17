@@ -22,3 +22,20 @@ def requires(permission: Permission) -> Callable[[Principal], Principal]:
         return principal
 
     return check
+
+
+def requires_any(*permissions: Permission) -> Callable[[Principal], Principal]:
+    """Доступ, если есть хоть одно право из перечисленных.
+
+    Нужно там, где одно действие разрешено разным ролям по разным строкам
+    раздела 16: метрику заводит владелец или аналитик, а продакт — предлагает.
+    Что именно вышло, решает уже эндпоинт по `can(...)`; роли он не сравнивает.
+    """
+
+    def check(principal: CurrentUser) -> Principal:
+        role = Role(principal.user.role)
+        if not any(can(role, permission) for permission in permissions):
+            raise ForbiddenError()
+        return principal
+
+    return check
