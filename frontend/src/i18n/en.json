@@ -149,5 +149,60 @@
     "add": "Add",
     "removeMember": "Remove",
     "backToMembers": "Back to members"
+  },
+  "connections": {
+    "title": "Data warehouse",
+    "add": "Add connection",
+    "empty": "No connections yet. Verdict reads your data read-only and only from the tables you pick.",
+    "driver": "Driver",
+    "drivers": {
+      "postgres": "PostgreSQL",
+      "clickhouse": "ClickHouse",
+      "bigquery": "BigQuery"
+    },
+    "name": "Name",
+    "host": "Host",
+    "port": "Port",
+    "database": "Database",
+    "dataset": "Dataset",
+    "username": "User",
+    "secret": "Password",
+    "secretKey": "Service account JSON key",
+    "secretKept": "The password is stored. Leave the field empty to keep it.",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "save": "Save",
+    "saveHint": "Only a passed, read-only test can be saved.",
+    "tables": "Visible tables",
+    "tablesNone": "no tables selected",
+    "tablesHint": "Verdict only sees the tables you check. Individual columns can be excluded.",
+    "excludeColumns": "Exclude columns",
+    "revoke": "Revoke access",
+    "revoked": "Access revoked",
+    "active": "Active",
+    "statusLabel": "Status",
+    "testedAt": "Tested",
+    "neverTested": "No passed test",
+    "report": {
+      "ok": "Connected",
+      "failed": "Could not connect",
+      "version": "Server version",
+      "readOnly": "Read-only access",
+      "writable": "The account may write — this connection cannot be saved",
+      "counts": "Schemas: {{schemas}}, tables: {{tables}}",
+      "warnings": "Warnings"
+    },
+    "limits": {
+      "title": "Verdict limits",
+      "hint": "A query above the limit runs only after someone confirms it.",
+      "timeout": "Query timeout, seconds",
+      "resultRows": "Max rows in the answer",
+      "scannedRows": "Max scanned rows",
+      "scannedBytes": "Max scanned bytes",
+      "checkBytes": "Max bytes per check",
+      "save": "Save limits",
+      "saved": "Limits saved"
+    },
+    "tablesCount": "Tables: {{count}}"
   }
 }
