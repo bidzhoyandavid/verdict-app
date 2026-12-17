@@ -1,0 +1,455 @@
+"""Публичный интерфейс модуля tests: тесты, версии плана, переписка.
+
+Другие модули ходят сюда, а не в таблицы тестов (правило модульного монолита).
+Права проверяет вызывающий по матрице раздела 16 — кроме одного: «автор»
+проверяется здесь, потому что это свойство самого теста, а не роли.
+Статус меняется только через `transitions.move`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, register_messages
+from verdict.modules.audit import service as audit
+from verdict.modules.catalog import service as catalog
+from verdict.modules.tests import repo, transitions
+from verdict.modules.tests.models import (
+    COLUMN_OF,
+    BoardColumn,
+    Message,
+    MessageRole,
+    Platform,
+    Test,
+    TestPlanVersion,
+    TestStatus,
+)
+
+register_messages(
+    {
+        "test_name_taken": {
+            "ru": "Тест с таким названием уже есть.",
+            "en": "A test with this name already exists.",
+        },
+        "test_not_author": {
+            "ru": "Вести дизайн теста может только его автор.",
+            "en": "Only the test's author can work on its design.",
+        },
+        "test_form_incomplete": {
+            "ru": "Заполните что меняем, гипотезу и главную метрику.",
+            "en": "Fill in the change, the hypothesis and the primary metric.",
+        },
+        "metric_not_usable": {
+            "ru": "Эту метрику нельзя выбрать главной: она в архиве или ещё предложена.",
+            "en": "This metric cannot be the primary one: it is archived or still proposed.",
+        },
+        "plan_frozen": {
+            "ru": "Эта версия плана заморожена: правка создаёт следующую.",
+            "en": "This plan version is frozen: an edit creates the next one.",
+        },
+        "test_not_in_design": {
+            "ru": "План правят, пока тест в дизайне.",
+            "en": "The plan is edited while the test is in design.",
+        },
+    }
+)
+
+# Обязательные вопросы ассистента (T3): пока на них нет ответов, тест не уходит
+# на проверку. Список живёт в коде, а не в промпте, — модель не может его
+# сократить, а экран показывает ровно то, чего не хватает.
+REQUIRED_ANSWERS: tuple[str, ...] = (
+    "expected_effect",
+    "randomization_unit",
+    "guardrails",
+    "exclusions",
+    "variants",
+)
+
+# Статусы, в которых автор правит дизайн (раздел 5).
+DESIGN_STATUSES = frozenset({TestStatus.DESIGN, TestStatus.DESIGN_RETURNED})
+
+
+@dataclass(frozen=True, slots=True)
+class TestDraft:
+    """Короткая форма S7. Для бэклога обязательно только название и команда."""
+
+    name: str
+    team_id: uuid.UUID
+    change: str = ""
+    hypothesis: str = ""
+    audience: str = ""
+    platform: Platform = Platform.WEB
+    planned_start: date | None = None
+    primary_metric_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PlanDraft:
+    """Содержимое версии плана: поля дизайна, предрасчёт и ответы на вопросы."""
+
+    plan: dict[str, Any] = field(default_factory=dict)
+    estimate: dict[str, Any] = field(default_factory=dict)
+    answers: dict[str, Any] = field(default_factory=dict)
+    metric_version_id: uuid.UUID | None = None
+    example_version_id: uuid.UUID | None = None
+    baseline_run_id: uuid.UUID | None = None
+
+
+async def get_test(session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID) -> Test:
+    test = await repo.get_test(session, company_id=company_id, test_id=test_id)
+    if test is None:
+        raise NotFoundError("test")
+    return test
+
+
+def column_of(test: Test) -> BoardColumn:
+    """Колонка канбана теста (S6): считается по статусу, не хранится."""
+    return COLUMN_OF[TestStatus(test.status)]
+
+
+def waiting_days(test: Test, *, now: datetime | None = None) -> int:
+    """Сколько тест стоит в текущем статусе: карточка S6 краснеет после двух дней."""
+    moment = now or datetime.now(UTC)
+    return max((moment - test.status_changed_at).days, 0)
+
+
+def require_author(test: Test, actor_id: uuid.UUID | None) -> None:
+    """«Отправлять на проверку — автор» (раздел 16); дизайн ведёт тоже автор."""
+    if actor_id is None or test.author_id != actor_id:
+        raise ForbiddenError("test_not_author")
+
+
+def missing_answers(version: TestPlanVersion | None) -> list[str]:
+    """Чего не хватает, чтобы уйти на проверку (T3). Пусто — можно отправлять."""
+    answers = version.answers if version is not None else {}
+    return [name for name in REQUIRED_ANSWERS if not answers.get(name)]
+
+
+async def create_test(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    draft: TestDraft,
+    status: TestStatus = TestStatus.BACKLOG,
+) -> Test:
+    """Создать тест: идею в бэклог (S6) или сразу дизайн по полной форме (S7)."""
+    if await repo.name_taken(session, company_id=company_id, name=draft.name):
+        raise ConflictError("test_name_taken")
+    if draft.primary_metric_id is not None:
+        await _check_metric(session, company_id=company_id, metric_id=draft.primary_metric_id)
+    if status is TestStatus.DESIGN:
+        _check_form(draft)
+
+    test = Test(
+        company_id=company_id,
+        team_id=draft.team_id,
+        name=draft.name,
+        status=status,
+        change=draft.change,
+        hypothesis=draft.hypothesis,
+        audience=draft.audience,
+        platform=draft.platform,
+        planned_start=draft.planned_start,
+        primary_metric_id=draft.primary_metric_id,
+        author_id=actor_id,
+        status_changed_at=datetime.now(UTC),
+    )
+    session.add(test)
+    await session.flush()
+    audit.record(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        action="test.create",
+        object_type="test",
+        object_id=test.id,
+        details={"status": status.value, "team_id": str(draft.team_id)},
+    )
+    return test
+
+
+async def update_form(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    test_id: uuid.UUID,
+    draft: TestDraft,
+) -> Test:
+    """Правка короткой формы: до отправки на проверку её меняет автор."""
+    test = await get_test(session, company_id=company_id, test_id=test_id)
+    require_author(test, actor_id)
+    if TestStatus(test.status) not in DESIGN_STATUSES | {TestStatus.BACKLOG}:
+        raise ConflictError("test_not_in_design")
+    if await repo.name_taken(session, company_id=company_id, name=draft.name, exclude=test.id):
+        raise ConflictError("test_name_taken")
+    if draft.primary_metric_id is not None:
+        await _check_metric(session, company_id=company_id, metric_id=draft.primary_metric_id)
+
+    test.name = draft.name
+    test.team_id = draft.team_id
+    test.change = draft.change
+    test.hypothesis = draft.hypothesis
+    test.audience = draft.audience
+    test.platform = draft.platform
+    test.planned_start = draft.planned_start
+    test.primary_metric_id = draft.primary_metric_id
+    audit.record(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        action="test.update",
+        object_type="test",
+        object_id=test.id,
+        details={},
+    )
+    return test
+
+
+async def start_design(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    test_id: uuid.UUID,
+) -> Test:
+    """«Дальше: уточнения ассистента» (S7): бэклог → дизайн.
+
+    Полная форма обязательна здесь, а не в бэклоге: идея имеет право быть
+    одним названием, а дизайн без метрики ассистенту не с чем начинать.
+    """
+    test = await get_test(session, company_id=company_id, test_id=test_id)
+    require_author(test, actor_id)
+    _check_form(
+        TestDraft(
+            name=test.name,
+            team_id=test.team_id,
+            change=test.change,
+            hypothesis=test.hypothesis,
+            primary_metric_id=test.primary_metric_id,
+        )
+    )
+    return await transitions.move(session, test=test, target=TestStatus.DESIGN, actor_id=actor_id)
+
+
+async def back_to_backlog(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    test_id: uuid.UUID,
+) -> Test:
+    """«Вернуть в бэклог» (S8): версии плана остаются, тест ждёт лучшего времени."""
+    test = await get_test(session, company_id=company_id, test_id=test_id)
+    require_author(test, actor_id)
+    return await transitions.move(session, test=test, target=TestStatus.BACKLOG, actor_id=actor_id)
+
+
+async def archive_test(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    test_id: uuid.UUID,
+) -> Test:
+    """Мягкое удаление (раздел 14): история и журнал целы."""
+    test = await get_test(session, company_id=company_id, test_id=test_id)
+    test.deleted_at = datetime.now(UTC)
+    audit.record(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        action="test.delete",
+        object_type="test",
+        object_id=test.id,
+        details={"status": test.status},
+    )
+    return test
+
+
+async def add_plan_version(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    test_id: uuid.UUID,
+    draft: PlanDraft,
+) -> TestPlanVersion:
+    """Новая версия плана (T9, H1): правка поля — следующий номер, не правка строки."""
+    test = await get_test(session, company_id=company_id, test_id=test_id)
+    if TestStatus(test.status) not in DESIGN_STATUSES:
+        raise ConflictError("test_not_in_design")
+
+    number = await repo.next_plan_number(session, company_id=company_id, test_id=test_id)
+    version = TestPlanVersion(
+        test_id=test_id,
+        company_id=company_id,
+        number=number,
+        plan=draft.plan,
+        estimate=draft.estimate,
+        answers=draft.answers,
+        metric_version_id=draft.metric_version_id,
+        example_version_id=draft.example_version_id,
+        baseline_run_id=draft.baseline_run_id,
+        created_by=actor_id,
+    )
+    session.add(version)
+    await session.flush()
+    audit.record(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        action="test.plan.version",
+        object_type="test_plan_version",
+        object_id=version.id,
+        details={"test_id": str(test_id), "number": number},
+    )
+    return version
+
+
+async def update_plan_fields(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    test_id: uuid.UUID,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None = None,
+    estimate: dict[str, Any] | None = None,
+) -> TestPlanVersion:
+    """Правка полей плана: поверх последней версии создаётся следующая.
+
+    Так работает и экран S8, и инструмент агента `update_plan_field`: одно
+    место, где план меняется, — иначе «версия» перестаёт что-либо значить.
+    """
+    latest = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
+    merged_plan = {**(latest.plan if latest else {}), **fields}
+    merged_answers = {**(latest.answers if latest else {}), **(answers or {})}
+    # Предрасчёт при правке поля устаревает: его пересчитывает шаг 2 этапа.
+    # Передали новый — берём его, не передали — версия приходит без него.
+    return await add_plan_version(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        test_id=test_id,
+        draft=PlanDraft(
+            plan=merged_plan,
+            estimate=estimate or {},
+            answers=merged_answers,
+            metric_version_id=latest.metric_version_id if latest else None,
+            example_version_id=latest.example_version_id if latest else None,
+            baseline_run_id=latest.baseline_run_id if latest else None,
+        ),
+    )
+
+
+async def freeze_plan_version(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    version_id: uuid.UUID,
+) -> TestPlanVersion:
+    """Заморозка версии: её ставит отправка на проверку (этап 5, правило 15.2)."""
+    version = await repo.get_plan_version(session, company_id=company_id, version_id=version_id)
+    if version is None:
+        raise NotFoundError("test_plan_version")
+    if version.frozen_at is not None:
+        raise ConflictError("plan_frozen")
+    version.frozen_at = datetime.now(UTC)
+    audit.record(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        action="test.plan.freeze",
+        object_type="test_plan_version",
+        object_id=version.id,
+        details={"test_id": str(version.test_id), "number": version.number},
+    )
+    return version
+
+
+async def add_message(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    test_id: uuid.UUID,
+    role: MessageRole,
+    text: str,
+    context: dict[str, Any] | None = None,
+    author_id: uuid.UUID | None = None,
+) -> Message:
+    """Сообщение переписки (T10). Автор есть только у сообщения человека."""
+    message = Message(
+        test_id=test_id,
+        company_id=company_id,
+        role=role,
+        text=text,
+        context=context or {},
+        author_id=author_id if role is MessageRole.USER else None,
+    )
+    session.add(message)
+    await session.flush()
+    return message
+
+
+async def list_messages(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[Message]:
+    return await repo.list_messages(session, company_id=company_id, test_id=test_id)
+
+
+async def list_plan_versions(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[TestPlanVersion]:
+    return await repo.list_plan_versions(session, company_id=company_id, test_id=test_id)
+
+
+async def latest_plan_version(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> TestPlanVersion | None:
+    return await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
+
+
+async def list_tests(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    team_ids: Sequence[uuid.UUID] | None = None,
+) -> list[Test]:
+    return await repo.list_tests(
+        session, company_id, team_ids=list(team_ids) if team_ids is not None else None
+    )
+
+
+async def running_tests(
+    session: AsyncSession, *, company_id: uuid.UUID, exclude: uuid.UUID | None = None
+) -> list[Test]:
+    """Для проверки пересечений (T8): кто идёт прямо сейчас."""
+    return await repo.running_tests(session, company_id, exclude=exclude)
+
+
+def _check_form(draft: TestDraft) -> None:
+    if not draft.change or not draft.hypothesis or draft.primary_metric_id is None:
+        raise ConflictError("test_form_incomplete")
+
+
+async def _check_metric(
+    session: AsyncSession, *, company_id: uuid.UUID, metric_id: uuid.UUID
+) -> None:
+    """Главная метрика — только из каталога и только живая (S7).
+
+    Предложенную метрику выбрать нельзя: она ещё не принята аналитиком, и SQL
+    у неё может не быть вовсе. Статус SQL здесь не проверяется — тест можно
+    проектировать, пока аналитик подписывает запрос (предупреждение на S9).
+    """
+    metric = await catalog.get_metric(session, company_id=company_id, metric_id=metric_id)
+    if metric.status != "active":
+        raise ConflictError("metric_not_usable")

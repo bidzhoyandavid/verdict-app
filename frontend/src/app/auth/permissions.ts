@@ -13,6 +13,8 @@ export type Permission =
   | 'catalog.manage'
   | 'catalog.propose'
   | 'catalog.verify'
+  | 'tests.manage'
+  | 'tests.view'
 
 export function usePermission(permission: Permission): boolean {
   const me = useMe()

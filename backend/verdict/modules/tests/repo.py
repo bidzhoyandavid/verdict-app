@@ -1,0 +1,139 @@
+"""Доступ к таблицам тестов. Любой запрос — с фильтром по company_id."""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from verdict.modules.tests.models import Message, Test, TestPlanVersion, TestStatus
+
+
+async def get_test(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> Test | None:
+    stmt = select(Test).where(
+        Test.id == test_id, Test.company_id == company_id, Test.deleted_at.is_(None)
+    )
+    return await session.scalar(stmt)
+
+
+async def list_tests(
+    session: AsyncSession,
+    company_id: uuid.UUID,
+    *,
+    team_ids: list[uuid.UUID] | None = None,
+    statuses: list[TestStatus] | None = None,
+) -> list[Test]:
+    """Тесты для канбана (S6).
+
+    `team_ids` — ограничение видимости: аналитик и продакт видят свои команды,
+    владелец — все (раздел 16). Пустой список означает «ни одной команды», а не
+    «все», поэтому проверяется на None отдельно.
+    """
+    stmt = select(Test).where(Test.company_id == company_id, Test.deleted_at.is_(None))
+    if team_ids is not None:
+        stmt = stmt.where(Test.team_id.in_(team_ids))
+    if statuses is not None:
+        stmt = stmt.where(Test.status.in_(statuses))
+    return list((await session.scalars(stmt.order_by(Test.status_changed_at.desc()))).all())
+
+
+# Имя без префикса test_ намеренно: иначе pytest и ruff считают функцию тестом.
+async def name_taken(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    name: str,
+    exclude: uuid.UUID | None = None,
+) -> bool:
+    """Название в компании уникально: два «Новая кнопка оплаты» не различить."""
+    stmt = select(Test.id).where(
+        Test.company_id == company_id,
+        func.lower(Test.name) == name.lower(),
+        Test.deleted_at.is_(None),
+    )
+    if exclude is not None:
+        stmt = stmt.where(Test.id != exclude)
+    return (await session.scalar(stmt)) is not None
+
+
+async def count_by_status(session: AsyncSession, company_id: uuid.UUID) -> dict[str, int]:
+    """Сколько тестов в каждом статусе: числа в заголовках колонок S6."""
+    stmt = (
+        select(Test.status, func.count())
+        .where(Test.company_id == company_id, Test.deleted_at.is_(None))
+        .group_by(Test.status)
+    )
+    return {status: count for status, count in (await session.execute(stmt)).all()}
+
+
+async def list_plan_versions(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[TestPlanVersion]:
+    """Версии плана от новой к старой: на экране сверху последняя (S8)."""
+    stmt = (
+        select(TestPlanVersion)
+        .where(TestPlanVersion.test_id == test_id, TestPlanVersion.company_id == company_id)
+        .order_by(TestPlanVersion.number.desc())
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def latest_plan_version(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> TestPlanVersion | None:
+    stmt = (
+        select(TestPlanVersion)
+        .where(TestPlanVersion.test_id == test_id, TestPlanVersion.company_id == company_id)
+        .order_by(TestPlanVersion.number.desc())
+        .limit(1)
+    )
+    return await session.scalar(stmt)
+
+
+async def get_plan_version(
+    session: AsyncSession, *, company_id: uuid.UUID, version_id: uuid.UUID
+) -> TestPlanVersion | None:
+    stmt = select(TestPlanVersion).where(
+        TestPlanVersion.id == version_id, TestPlanVersion.company_id == company_id
+    )
+    return await session.scalar(stmt)
+
+
+async def next_plan_number(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> int:
+    stmt = select(func.coalesce(func.max(TestPlanVersion.number), 0)).where(
+        TestPlanVersion.test_id == test_id, TestPlanVersion.company_id == company_id
+    )
+    return int(await session.scalar(stmt) or 0) + 1
+
+
+async def list_messages(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID, limit: int | None = None
+) -> list[Message]:
+    """Переписка по возрастанию времени: так её читает и человек, и цикл агента."""
+    stmt = (
+        select(Message)
+        .where(Message.test_id == test_id, Message.company_id == company_id)
+        .order_by(Message.created_at, Message.id)
+    )
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return list((await session.scalars(stmt)).all())
+
+
+async def running_tests(
+    session: AsyncSession, company_id: uuid.UUID, *, exclude: uuid.UUID | None = None
+) -> list[Test]:
+    """Идущие тесты компании: по ним считаются пересечения (T8, шаг 2)."""
+    stmt = select(Test).where(
+        Test.company_id == company_id,
+        Test.deleted_at.is_(None),
+        Test.status.in_([TestStatus.APPROVED, TestStatus.RUNNING]),
+    )
+    if exclude is not None:
+        stmt = stmt.where(Test.id != exclude)
+    return list((await session.scalars(stmt)).all())
