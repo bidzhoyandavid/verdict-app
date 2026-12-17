@@ -1,0 +1,76 @@
+"""Доступ к таблицам подключений. Любой запрос — с фильтром по company_id."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from verdict.modules.warehouse.models import Connection, QueryLimit, VisibleTable
+
+
+async def get_connection(
+    session: AsyncSession, *, company_id: uuid.UUID, connection_id: uuid.UUID
+) -> Connection | None:
+    stmt = select(Connection).where(
+        Connection.id == connection_id, Connection.company_id == company_id
+    )
+    return await session.scalar(stmt)
+
+
+async def list_connections(session: AsyncSession, company_id: uuid.UUID) -> list[Connection]:
+    stmt = (
+        select(Connection)
+        .where(Connection.company_id == company_id)
+        .order_by(func.lower(Connection.name))
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def name_taken(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    name: str,
+    exclude: uuid.UUID | None = None,
+) -> bool:
+    stmt = select(Connection.id).where(
+        Connection.company_id == company_id, func.lower(Connection.name) == name.lower()
+    )
+    if exclude is not None:
+        stmt = stmt.where(Connection.id != exclude)
+    return (await session.scalar(stmt)) is not None
+
+
+async def list_visible_tables(
+    session: AsyncSession, *, company_id: uuid.UUID, connection_id: uuid.UUID
+) -> list[VisibleTable]:
+    stmt = (
+        select(VisibleTable)
+        .where(VisibleTable.connection_id == connection_id, VisibleTable.company_id == company_id)
+        .order_by(VisibleTable.schema_name, VisibleTable.table_name)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def replace_visible_tables(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    connection_id: uuid.UUID,
+    rows: Sequence[VisibleTable],
+) -> None:
+    """Список видимых таблиц приходит целиком — как состав команды в org."""
+    await session.execute(
+        delete(VisibleTable).where(
+            VisibleTable.connection_id == connection_id, VisibleTable.company_id == company_id
+        )
+    )
+    session.add_all(rows)
+    await session.flush()
+
+
+async def get_limits(session: AsyncSession, company_id: uuid.UUID) -> QueryLimit | None:
+    return await session.get(QueryLimit, company_id)

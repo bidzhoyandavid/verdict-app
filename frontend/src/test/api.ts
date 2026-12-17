@@ -27,7 +27,13 @@ export const ME = {
   role: 'owner',
   locale: 'ru',
   company: { id: '22222222-2222-7222-8222-222222222222', name: 'Acme' },
-  permissions: ['company.view', 'members.manage', 'teams.manage', 'company.context.edit'],
+  permissions: [
+    'company.view',
+    'members.manage',
+    'teams.manage',
+    'company.context.edit',
+    'connections.manage',
+  ],
 }
 
 /**

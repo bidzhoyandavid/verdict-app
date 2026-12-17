@@ -28,6 +28,8 @@ os.environ.update(
         # Письма складываются в память процесса: тесты не ждут SMTP.
         "MAIL_BACKEND": "memory",
         "LLM_API_KEY": "",
+        # Ключ Fernet для секретов подключений: синтетический, только для тестов.
+        "ENCRYPTION_KEYS": "dmVyZGljdC10ZXN0LWVuY3J5cHRpb24ta2V5LTAwMDE=",
         "LOG_FORMAT": "json",
         # http: тестовый клиент не отправляет Secure-cookie, как и браузер по http.
         "PUBLIC_URL": "http://localhost:5180",
