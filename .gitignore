@@ -1,7 +1,6 @@
 # секреты
 .env
 .env.*
-!.env.example
 *.pem
 *.key
 *service-account*.json
@@ -22,6 +21,7 @@ htmlcov/
 node_modules/
 dist/
 .vite/
+*.local
 playwright-report/
 test-results/
 
@@ -33,3 +33,7 @@ Thumbs.db
 !.vscode/extensions.json
 data/
 *.log
+
+# не код приложения — только локально
+docs/
+deploy/

@@ -1,0 +1,5 @@
+# Ложные находки gitleaks: только выдуманные значения в тестах, каждое с причиной.
+# Настоящий секрет сюда не вносится никогда — он меняется (tech-spec 15.6).
+
+# test_secrets_not_in_repr: фиктивный ключ проверяет, что секреты не попадают в repr.
+074485b20e5c30de25cd5d292ce1d84c87acba04:backend/tests/stage_0/test_config.py:generic-api-key:70
