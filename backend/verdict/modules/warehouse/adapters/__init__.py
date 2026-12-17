@@ -15,11 +15,13 @@ from verdict.modules.warehouse.adapters.base import (
     WarehouseError,
     WarehouseTimeout,
 )
+from verdict.modules.warehouse.adapters.bigquery import BigQueryAdapter
 from verdict.modules.warehouse.adapters.clickhouse import ClickHouseAdapter
 from verdict.modules.warehouse.adapters.postgres import PostgresAdapter
 from verdict.modules.warehouse.models import Driver
 
 __all__ = [
+    "BigQueryAdapter",
     "ClickHouseAdapter",
     "Column",
     "Credentials",
@@ -38,11 +40,11 @@ __all__ = [
 
 
 def adapter_for(credentials: Credentials) -> WarehouseAdapter:
-    """Адаптер по драйверу подключения. BigQuery — шаг 4 этапа 2."""
+    """Адаптер по драйверу подключения."""
     match credentials.driver:
         case Driver.POSTGRES:
             return PostgresAdapter(credentials)
         case Driver.CLICKHOUSE:
             return ClickHouseAdapter(credentials)
         case Driver.BIGQUERY:
-            raise NotImplementedError("адаптер BigQuery появится на шаге 4 этапа 2")
+            return BigQueryAdapter(credentials)

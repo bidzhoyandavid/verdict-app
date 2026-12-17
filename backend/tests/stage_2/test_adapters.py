@@ -17,6 +17,7 @@ from tests.conftest import (
     WAREHOUSE_PG_PORT,
 )
 from verdict.modules.warehouse.adapters import (
+    BigQueryAdapter,
     ClickHouseAdapter,
     Credentials,
     Limits,
@@ -235,5 +236,4 @@ def test_adapter_is_chosen_by_driver() -> None:
 
     assert isinstance(adapter_for(credentials(Driver.POSTGRES)), PostgresAdapter)
     assert isinstance(adapter_for(credentials(Driver.CLICKHOUSE)), ClickHouseAdapter)
-    with pytest.raises(NotImplementedError):
-        adapter_for(credentials(Driver.BIGQUERY))
+    assert isinstance(adapter_for(credentials(Driver.BIGQUERY)), BigQueryAdapter)

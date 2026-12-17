@@ -13,6 +13,7 @@ dependencies = [
     "clickhouse-connect>=0.9",
     "cryptography>=48.0.0",
     "fastapi>=0.168.1",
+    "google-cloud-bigquery>=3.40",
     "jinja2>=3.1.6",
     # Точная версия: схема очереди лежит копией в миграции 0001. Обновление
     # procrastinate = новая миграция с его SQL из sql/migrations, не просто bump.
@@ -76,6 +77,12 @@ files = ["verdict", "tests"]
 [[tool.mypy.overrides]]
 module = ["procrastinate.*"]
 follow_untyped_imports = true
+
+# Клиент BigQuery типизирован частично; адаптер оборачивает его узким портом,
+# типы которого проверяются (verdict/modules/warehouse/adapters/bigquery.py).
+[[tool.mypy.overrides]]
+module = ["verdict.modules.warehouse.adapters.bigquery"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

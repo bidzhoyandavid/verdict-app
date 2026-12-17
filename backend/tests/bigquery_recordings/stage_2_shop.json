@@ -1,0 +1,54 @@
+{
+  "project": "verdict-demo",
+  "location": "EU",
+  "permissions": ["bigquery.tables.getData", "bigquery.jobs.create"],
+  "tables": [
+    {
+      "dataset": "shop",
+      "table": "users",
+      "comment": "Покупатели",
+      "columns": [
+        {"name": "id", "type": "INT64", "nullable": false},
+        {"name": "email", "type": "STRING"},
+        {"name": "phone", "type": "STRING"},
+        {"name": "country", "type": "STRING", "comment": "Код страны по ISO 3166-1 alpha-2"}
+      ]
+    },
+    {
+      "dataset": "shop",
+      "table": "orders",
+      "comment": "Заказы",
+      "columns": [
+        {"name": "id", "type": "INT64", "nullable": false},
+        {"name": "user_id", "type": "INT64", "nullable": false},
+        {"name": "amount", "type": "NUMERIC"},
+        {"name": "created_at", "type": "TIMESTAMP"}
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "sql": "SELECT count(*) FROM shop.orders",
+      "bytes_processed": 1048576,
+      "columns": ["f0_"],
+      "rows": [[5000]]
+    },
+    {
+      "sql": "SELECT id FROM shop.orders",
+      "bytes_processed": 20971520,
+      "columns": ["id"],
+      "rows": [[1], [2], [3], [4], [5]]
+    },
+    {
+      "sql": "SELECT * FROM shop.events_raw",
+      "bytes_processed": 549755813888,
+      "columns": ["event_id"],
+      "rows": [[1]]
+    },
+    {
+      "sql": "SELECT count(*) FROM shop.slow",
+      "bytes_processed": 1024,
+      "error": "timeout"
+    }
+  ]
+}
