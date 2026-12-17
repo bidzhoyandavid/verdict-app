@@ -191,6 +191,12 @@ SECTION_16 = {
     # Правило 15.1: «запрос не выполняется без решения человека с правом».
     # Строки в таблице раздела 16 пока нет — добавить при следующей правке ТЗ.
     Permission.CONFIRM_QUERY_COST: {Role.OWNER, Role.ANALYST},
+    # «Создавать и менять метрики, примеры запросов»: владелец и аналитик,
+    # продакт — «Предлагать» (строка появилась в работе на этапе 3).
+    Permission.MANAGE_CATALOG: {Role.OWNER, Role.ANALYST},
+    Permission.PROPOSE_CATALOG: {Role.PRODUCT},
+    # «Отмечать SQL метрики / примера проверенным»: у владельца прочерк.
+    Permission.VERIFY_CATALOG_SQL: {Role.ANALYST},
 }
 
 
@@ -201,8 +207,15 @@ def test_permission_matrix_matches_section_16(role: Role, permission: Permission
 
 
 def test_permissions_for_role() -> None:
-    assert permissions_for(Role.PRODUCT) == [Permission.VIEW_COMPANY_SETTINGS]
-    assert set(permissions_for(Role.OWNER)) == set(Permission)
+    assert permissions_for(Role.PRODUCT) == [
+        Permission.VIEW_COMPANY_SETTINGS,
+        Permission.PROPOSE_CATALOG,
+    ]
+    # У владельца не все права: «проверено» подписывает аналитик (раздел 16).
+    assert set(permissions_for(Role.OWNER)) == set(Permission) - {
+        Permission.PROPOSE_CATALOG,
+        Permission.VERIFY_CATALOG_SQL,
+    }
 
 
 def test_product_cannot_be_approver() -> None:

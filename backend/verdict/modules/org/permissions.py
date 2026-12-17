@@ -25,6 +25,12 @@ class Permission(StrEnum):
     MANAGE_CONNECTIONS = "connections.manage"
     # «Подтверждать запрос выше лимита компании» (правило 15.1)
     CONFIRM_QUERY_COST = "query.confirm"
+    # «Создавать и менять метрики, примеры запросов»
+    MANAGE_CATALOG = "catalog.manage"
+    # Та же строка, колонка «Продакт»: «Предлагать»
+    PROPOSE_CATALOG = "catalog.propose"
+    # «Отмечать SQL метрики / примера проверенным»
+    VERIFY_CATALOG_SQL = "catalog.verify"
 
 
 _ALL = frozenset(Role)
@@ -38,6 +44,12 @@ MATRIX: dict[Permission, frozenset[Role]] = {
     Permission.MANAGE_CONNECTIONS: frozenset({Role.OWNER, Role.ANALYST}),
     # Платит за запрос компания, поэтому подтверждает владелец или аналитик.
     Permission.CONFIRM_QUERY_COST: frozenset({Role.OWNER, Role.ANALYST}),
+    Permission.MANAGE_CATALOG: frozenset({Role.OWNER, Role.ANALYST}),
+    # Продакт только предлагает: подтверждает владелец или аналитик (раздел 16).
+    Permission.PROPOSE_CATALOG: frozenset({Role.PRODUCT}),
+    # «Проверено» — подпись аналитика под данными. У владельца в этой строке
+    # раздела 16 прочерк: владелец-аналитик проходит по роли аналитика.
+    Permission.VERIFY_CATALOG_SQL: frozenset({Role.ANALYST}),
 }
 
 # Кого можно назначить одобряющим команды: «Брать в работу, одобрять» — аналитик,
