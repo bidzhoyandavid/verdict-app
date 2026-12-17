@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
-import { ALL_SECTIONS } from '@/app/routes'
+import { ALL_SECTIONS, REAL_STAGE_3 } from '@/app/routes'
 import { ME, READY, stubApi } from '@/test/api'
 import { renderApp } from '@/test/render'
 
@@ -35,16 +35,19 @@ describe('[stage0] макет и навигация', () => {
     )
   })
 
-  // Настоящие экраны: этапы 1 и 2 (S2, контекст компании, S3) и каталог метрик
-  // этапа 3 (S4) — заглушки остались у разделов следующих этапов.
-  it.each(
-    ALL_SECTIONS.filter((section) => section.stage > 2 && section.path !== '/settings/metrics'),
-  )('раздел $path открывается и говорит, на каком этапе появится', async (section) => {
-    signedIn()
-    renderApp({ path: section.path })
+  // Настоящие экраны: этапы 1 и 2 (S2, контекст компании, S3), каталог метрик и
+  // библиотека запросов этапа 3 (S4, S5) — заглушки остались у разделов дальше.
+  it.each(ALL_SECTIONS.filter((section) => section.stage > 2 && !REAL_STAGE_3.has(section.path)))(
+    'раздел $path открывается и говорит, на каком этапе появится',
+    async (section) => {
+      signedIn()
+      renderApp({ path: section.path })
 
-    expect(await screen.findByText(`Экран появится на этапе ${section.stage}.`)).toBeInTheDocument()
-  })
+      expect(
+        await screen.findByText(`Экран появится на этапе ${section.stage}.`),
+      ).toBeInTheDocument()
+    },
+  )
 
   it('переход по меню меняет экран', async () => {
     signedIn()

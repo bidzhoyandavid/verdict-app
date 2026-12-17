@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
+  type CheckKind,
   useCheckDecision,
   useCheckRun,
   useStartVersionCheck,
@@ -15,21 +16,32 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 /**
- * S4b-2. Проверка на данных в два шага: сначала оценка и сравнение с лимитом
- * компании (правило 15.1), потом выполнение воркером и агрегаты. Строк данных
- * экран не показывает — их нет и в ответе API (ТЗ 9).
+ * S4b-2 и S5b. Проверка на данных в два шага: сначала оценка и сравнение с
+ * лимитом компании (правило 15.1), потом выполнение воркером и агрегаты. Строк
+ * данных экран не показывает — их нет и в ответе API (ТЗ 9).
+ *
+ * Один компонент на метрику и пример: шаги одни и те же, различаются только
+ * пути API, и это разница в одном слове (`kind`), а не в экране.
  */
-export function MetricCheck({ versionId, onClose }: { versionId: string; onClose: () => void }) {
+export function DataCheck({
+  versionId,
+  kind,
+  onClose,
+}: {
+  versionId: string
+  kind: CheckKind
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const [runId, setRunId] = useState<string | null>(null)
   const [experiment, setExperiment] = useState('')
   const [exposure, setExposure] = useState('')
 
-  const start = useStartVersionCheck(versionId)
+  const start = useStartVersionCheck(versionId, kind)
   const run = useCheckRun(runId)
   const confirm = useCheckDecision('confirm')
   const refuse = useCheckDecision('refuse')
-  const verify = useVerifyVersion()
+  const verify = useVerifyVersion(kind)
   const canConfirm = usePermission('connections.manage')
   const canVerify = usePermission('catalog.verify')
 

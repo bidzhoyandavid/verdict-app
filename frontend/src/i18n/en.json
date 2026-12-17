@@ -288,5 +288,36 @@
       "denominator": "Denominator",
       "metric_type": "Metric type"
     }
+  },
+  "queries": {
+    "title": "Query library",
+    "add": "Add an example",
+    "propose": "Propose an example",
+    "search": "Search by name and tables",
+    "nothingFound": "Nothing matched.",
+    "empty": "No examples yet. Add 2–3 queries in your own style — the assistant writes SQL from them.",
+    "showArchived": "Show archived",
+    "newTitle": "New query example",
+    "formHint": "An example teaches the assistant your style: how your tables are named, how windows and filters are written.",
+    "needConnection": "An active connection is required: the dialect and the visible tables come from it.",
+    "name": "Name",
+    "whenToUse": "When to use it",
+    "whenToUseHint": "One line: in which case this query is the right model.",
+    "sql": "SQL",
+    "tablesHint": "The server parses the tables out of the query text — there is no need to list them.",
+    "tables": "Tables",
+    "noTables": "Tables not parsed",
+    "rename": "Rename",
+    "saveVersion": "Save the version",
+    "diff": "Difference from the previous version",
+    "diffWith": "Difference from version {{number}}",
+    "diffFirst": "This is the first version: there is nothing to compare with.",
+    "decline": "Decline",
+    "fromTest": "came from a test",
+    "status": {
+      "proposed": "Proposed",
+      "active": "In use",
+      "archived": "Archived"
+    }
   }
 }

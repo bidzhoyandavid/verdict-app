@@ -21,8 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-
-import { MetricCheck } from './MetricCheck'
+import { DataCheck } from '@/pages/catalog/DataCheck'
 
 export interface MetricDraft {
   id?: string
@@ -286,7 +285,9 @@ function MetricCardView({ metricId }: { metricId: string }) {
         </ul>
       )}
 
-      {checking ? <MetricCheck versionId={checking} onClose={() => setChecking(null)} /> : null}
+      {checking ? (
+        <DataCheck versionId={checking} kind="metric" onClose={() => setChecking(null)} />
+      ) : null}
 
       {canManage ? (
         <form className="space-y-2" onSubmit={saveSql}>
