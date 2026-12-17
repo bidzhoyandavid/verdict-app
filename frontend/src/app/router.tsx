@@ -11,6 +11,7 @@ import { NotFoundPage } from '@/pages/not-found/NotFoundPage'
 import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
 import { CompanyContextPage } from '@/pages/company/CompanyContextPage'
 import { ConnectionsPage } from '@/pages/connections/ConnectionsPage'
+import { MetricsPage } from '@/pages/metrics/MetricsPage'
 import { MembersPage } from '@/pages/members/MembersPage'
 import { TeamPage } from '@/pages/members/TeamPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
@@ -36,7 +37,11 @@ export const routes: RouteObject[] = [
           { path: '/settings/context', element: <CompanyContextPage /> },
           // Экран этапа 2.
           { path: '/settings/connections', element: <ConnectionsPage /> },
-          ...ALL_SECTIONS.filter((section) => section.stage > 2).map((section) => ({
+          // Экран этапа 3.
+          { path: '/settings/metrics', element: <MetricsPage /> },
+          ...ALL_SECTIONS.filter(
+            (section) => section.stage > 2 && section.path !== '/settings/metrics',
+          ).map((section) => ({
             path: section.path,
             element: <PlaceholderPage section={section} />,
           })),

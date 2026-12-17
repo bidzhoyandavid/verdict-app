@@ -35,19 +35,16 @@ describe('[stage0] макет и навигация', () => {
     )
   })
 
-  // Экраны этапов 1 и 2 уже настоящие (S2, контекст компании, S3) — заглушки
-  // остались у разделов следующих этапов.
-  it.each(ALL_SECTIONS.filter((section) => section.stage > 2))(
-    'раздел $path открывается и говорит, на каком этапе появится',
-    async (section) => {
-      signedIn()
-      renderApp({ path: section.path })
+  // Настоящие экраны: этапы 1 и 2 (S2, контекст компании, S3) и каталог метрик
+  // этапа 3 (S4) — заглушки остались у разделов следующих этапов.
+  it.each(
+    ALL_SECTIONS.filter((section) => section.stage > 2 && section.path !== '/settings/metrics'),
+  )('раздел $path открывается и говорит, на каком этапе появится', async (section) => {
+    signedIn()
+    renderApp({ path: section.path })
 
-      expect(
-        await screen.findByText(`Экран появится на этапе ${section.stage}.`),
-      ).toBeInTheDocument()
-    },
-  )
+    expect(await screen.findByText(`Экран появится на этапе ${section.stage}.`)).toBeInTheDocument()
+  })
 
   it('переход по меню меняет экран', async () => {
     signedIn()

@@ -235,3 +235,65 @@ export const WAREHOUSE_ROUTES: Record<string, Handler> = {
     body: { tables: [{ schema: 'shop', table: 'orders', excluded_columns: [] }] },
   },
 }
+
+export const RUN_ID = '88888888-8888-7888-8888-888888888888'
+
+export const VERSION = {
+  id: '99999999-9999-7999-8999-999999999999',
+  number: 1,
+  sql: 'SELECT count(*) AS units FROM shop.orders WHERE created_at >= {start} AND created_at < {end}',
+  dialect: 'postgres',
+  connection_id: CONNECTION.id,
+  params: ['start', 'end'],
+  created_by: ME.id,
+  created_at: '2026-12-17T10:00:00Z',
+  verified_by: null,
+  verified_at: null,
+}
+
+export const METRIC = {
+  id: 'aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa',
+  name: 'Конверсия в заказ',
+  aliases: ['CR'],
+  definition: 'Доля пользователей, сделавших заказ',
+  unit: 'user',
+  metric_type: 'proportion',
+  direction: 'up',
+  status: 'active',
+  sql_status: 'needs_check',
+  version_count: 1,
+  created_by: ME.id,
+  created_at: '2026-12-17T10:00:00Z',
+  archived_at: null,
+}
+
+export const METRIC_CARD = {
+  ...METRIC,
+  versions: [VERSION],
+  /** Вошедший владелец — чтобы тест мог подменить ему права одной строкой. */
+  me: { ...ME, permissions: [...ME.permissions, 'catalog.manage'] },
+}
+
+/** Вошедший владелец, одна метрика и подключение — основа тестов S4 и S4b. */
+export const CATALOG_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/auth/me': { status: 200, body: METRIC_CARD.me },
+  'GET /api/v1/warehouse/connections': { status: 200, body: { connections: [CONNECTION] } },
+  'GET /api/v1/catalog/metrics?include_archived=false': {
+    status: 200,
+    body: { metrics: [METRIC] },
+  },
+  [`GET /api/v1/catalog/metrics/${METRIC.id}`]: { status: 200, body: METRIC_CARD },
+}
+
+/** Тот же набор, но вошедший — продакт: он предлагает, а не меняет (раздел 16). */
+export const PRODUCT_CATALOG_ROUTES: Record<string, Handler> = {
+  ...CATALOG_ROUTES,
+  'GET /api/v1/auth/me': {
+    status: 200,
+    body: { ...ME, role: 'product', permissions: ['company.view', 'catalog.propose'] },
+  },
+  'POST /api/v1/catalog/metrics': {
+    status: 201,
+    body: { ...METRIC_CARD, status: 'proposed' },
+  },
+}
