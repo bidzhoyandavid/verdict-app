@@ -8,7 +8,13 @@ from collections.abc import Sequence
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verdict.modules.warehouse.models import Connection, QueryLimit, QueryRun, VisibleTable
+from verdict.modules.warehouse.models import (
+    Connection,
+    ConnectionCheckRun,
+    QueryLimit,
+    QueryRun,
+    VisibleTable,
+)
 
 
 async def get_connection(
@@ -102,3 +108,31 @@ async def list_runs(
         .limit(limit)
     )
     return list((await session.scalars(stmt)).all())
+
+
+async def get_check(
+    session: AsyncSession, *, company_id: uuid.UUID, check_id: uuid.UUID
+) -> ConnectionCheckRun | None:
+    stmt = select(ConnectionCheckRun).where(
+        ConnectionCheckRun.id == check_id, ConnectionCheckRun.company_id == company_id
+    )
+    return await session.scalar(stmt)
+
+
+async def get_check_any_company(
+    session: AsyncSession, *, check_id: uuid.UUID
+) -> ConnectionCheckRun | None:
+    """Для воркера: компанию он берёт из самой записи."""
+    return await session.get(ConnectionCheckRun, check_id)
+
+
+async def count_visible_tables(
+    session: AsyncSession, *, company_id: uuid.UUID
+) -> dict[uuid.UUID, int]:
+    """Сколько таблиц видно у каждого подключения — для списка на S3 одним запросом."""
+    stmt = (
+        select(VisibleTable.connection_id, func.count())
+        .where(VisibleTable.company_id == company_id)
+        .group_by(VisibleTable.connection_id)
+    )
+    return {row[0]: row[1] for row in (await session.execute(stmt)).all()}

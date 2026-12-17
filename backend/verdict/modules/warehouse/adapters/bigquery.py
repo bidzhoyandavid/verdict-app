@@ -130,6 +130,11 @@ class BigQueryAdapter:
     async def describe(self, schema: str, table: str) -> TableSchema:
         return await self._client.describe(schema, table)
 
+    async def catalog(self) -> list[TableSchema]:
+        """Схемы таблиц. В BigQuery одного запроса за всё нет: идём по таблицам."""
+        tables = await self._client.list_tables()
+        return [await self._client.describe(table.schema, table.name) for table in tables]
+
     async def estimate(self, sql: str, limits: Limits) -> Estimate:
         dry = await self._client.dry_run(sql, maximum_bytes_billed=limits.max_scanned_bytes)
         return Estimate(

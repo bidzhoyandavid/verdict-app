@@ -26,8 +26,11 @@ from verdict.modules.warehouse.adapters import (
     adapter_for,
 )
 from verdict.modules.warehouse.adapters import Limits as AdapterLimits
+from verdict.modules.warehouse.adapters import WarehouseError as WarehouseAdapterError
 from verdict.modules.warehouse.models import (
+    CheckStatus,
     Connection,
+    ConnectionCheckRun,
     ConnectionStatus,
     Driver,
     QueryLimit,
@@ -135,6 +138,128 @@ def _check_savable(check: ConnectionCheck) -> None:
         raise WarehouseError("connection_not_tested")
     if not check.read_only:
         raise WarehouseError("connection_writable")
+
+
+async def start_check(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    draft: ConnectionDraft,
+    secret: str,
+    settings: Settings,
+    connection_id: uuid.UUID | None = None,
+) -> ConnectionCheckRun:
+    """Запустить «Тест подключения» (S3). Соединяется воркер, не api.
+
+    Секрет шифруется сразу: до сохранения подключения он живёт в этой строке,
+    а наружу не отдаётся ни в каком виде.
+    """
+    if not secret and connection_id is None:
+        raise WarehouseError("secret_required")
+    if connection_id is not None and not secret:
+        # Правка без нового пароля: берём прежний секрет подключения.
+        existing = await _active(session, company_id=company_id, connection_id=connection_id)
+        secret = read_secret(existing, settings)
+
+    check = ConnectionCheckRun(
+        company_id=company_id,
+        actor_id=actor_id,
+        connection_id=connection_id,
+        status=CheckStatus.PENDING,
+        driver=draft.driver,
+        host=draft.host.strip(),
+        port=draft.port if draft.port is not None else DEFAULT_PORTS[draft.driver],
+        database=draft.database.strip(),
+        username=draft.username.strip(),
+        secret_encrypted=cipher(settings).encrypt(secret),
+        options=dict(draft.options),
+    )
+    session.add(check)
+    await session.flush()
+    return check
+
+
+async def get_check(
+    session: AsyncSession, *, company_id: uuid.UUID, check_id: uuid.UUID
+) -> ConnectionCheckRun:
+    check = await repo.get_check(session, company_id=company_id, check_id=check_id)
+    if check is None:
+        raise NotFoundError()
+    return check
+
+
+async def run_check(
+    session: AsyncSession, *, check_id: uuid.UUID, settings: Settings
+) -> ConnectionCheckRun:
+    """Выполнить тест: соединиться, спросить права и прочитать каталог. Воркер."""
+    check = await repo.get_check_any_company(session, check_id=check_id)
+    if check is None:
+        raise NotFoundError()
+
+    credentials = Credentials(
+        driver=Driver(check.driver),
+        host=check.host,
+        port=check.port,
+        database=check.database,
+        username=check.username,
+        secret=cipher(settings).decrypt(check.secret_encrypted),
+        options=dict(check.options),
+    )
+    adapter = adapter_for(credentials)
+    probe = await adapter.probe()
+    catalog: list[dict[str, Any]] = []
+    if probe.ok:
+        try:
+            catalog = [
+                {
+                    "schema": table.schema,
+                    "table": table.name,
+                    "comment": table.comment,
+                    "columns": [
+                        {"name": column.name, "type": column.type, "comment": column.comment}
+                        for column in table.columns
+                    ],
+                }
+                for table in await adapter.catalog()
+            ]
+        except WarehouseAdapterError as error:
+            probe = Probe(ok=False, read_only=False, error=error.code)
+
+    check.status = CheckStatus.DONE if probe.ok else CheckStatus.FAILED
+    check.report = {**check_from_probe(probe).as_report(), "error": probe.error, "catalog": catalog}
+    check.finished_at = datetime.now(UTC)
+    await session.flush()
+    return check
+
+
+def check_of(check: ConnectionCheckRun) -> ConnectionCheck:
+    """Итог теста из записи — в то, что принимает сохранение подключения."""
+    report = check.report
+    return ConnectionCheck(
+        ok=bool(report.get("ok")),
+        read_only=bool(report.get("read_only")),
+        server_version=str(report.get("server_version", "")),
+        schemas=int(report.get("schemas", 0)),
+        tables=int(report.get("tables", 0)),
+        warnings=[str(message) for message in report.get("warnings", [])],
+    )
+
+
+def draft_of(check: ConnectionCheckRun, *, name: str) -> ConnectionDraft:
+    return ConnectionDraft(
+        name=name,
+        driver=Driver(check.driver),
+        host=check.host,
+        port=check.port,
+        database=check.database,
+        username=check.username,
+        options=dict(check.options),
+    )
+
+
+def secret_of(check: ConnectionCheckRun, settings: Settings) -> str:
+    return cipher(settings).decrypt(check.secret_encrypted)
 
 
 async def create_connection(
@@ -397,6 +522,8 @@ async def set_visible_tables(
 async def visible_tables(
     session: AsyncSession, *, company_id: uuid.UUID, connection_id: uuid.UUID
 ) -> list[VisibleTable]:
+    # Сперва подключение: у чужого список не «пустой», а 404.
+    await get_connection(session, company_id=company_id, connection_id=connection_id)
     return await repo.list_visible_tables(
         session, company_id=company_id, connection_id=connection_id
     )
@@ -455,3 +582,11 @@ async def set_limits(
         },
     )
     return current
+
+
+async def check_later(check: ConnectionCheckRun) -> None:
+    """Поставить тест в очередь. Только после commit: иначе воркер не найдёт строку."""
+    # Импорт здесь: tasks импортирует service, иначе круг.
+    from verdict.modules.warehouse.tasks import test_connection
+
+    await test_connection.defer_async(check_id=str(check.id))

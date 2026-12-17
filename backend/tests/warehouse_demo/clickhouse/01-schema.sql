@@ -30,6 +30,6 @@ FROM numbers(50000);
 -- а не только нашему разбору SQL (правило 15.1, tech-spec 4).
 -- readonly = 2: читать можно, писать нельзя, менять настройки сеанса можно.
 -- При readonly = 1 база запретила бы и `max_execution_time`, то есть наши лимиты.
-CREATE USER IF NOT EXISTS verdict_ro IDENTIFIED WITH plaintext_password BY 'verdict_ro'
+CREATE USER IF NOT EXISTS verdict_ro IDENTIFIED WITH plaintext_password BY 'demo read only 42'
     SETTINGS readonly = 2;
 GRANT SELECT ON shop.* TO verdict_ro;

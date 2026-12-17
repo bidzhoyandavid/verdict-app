@@ -12,7 +12,7 @@ import uuid
 import structlog
 
 from verdict.config import get_settings
-from verdict.modules.warehouse import runner
+from verdict.modules.warehouse import runner, service
 from verdict.worker import app, worker_sessions
 
 log = structlog.get_logger(__name__)
@@ -34,3 +34,16 @@ async def run_query(query_run_id: str) -> str:
         elapsed_ms=executed.run.elapsed_ms,
     )
     return str(executed.run.status)
+
+
+@app.task(name="warehouse.test_connection", queue="warehouse")
+async def test_connection(check_id: str) -> str:
+    """«Тест подключения» с экрана S3: соединение, права, каталог таблиц."""
+    async with worker_sessions()() as session:
+        check = await service.run_check(
+            session, check_id=uuid.UUID(check_id), settings=get_settings()
+        )
+        status = str(check.status)
+        await session.commit()
+    log.info("connection_check_finished", check_id=check_id, status=status)
+    return status

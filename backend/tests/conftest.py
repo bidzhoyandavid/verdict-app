@@ -70,6 +70,9 @@ WAREHOUSE_PG_PORT = int(os.environ.get("TEST_WAREHOUSE_PG_PORT", "5436"))
 WAREHOUSE_CH_HOST = os.environ.get("TEST_WAREHOUSE_CH_HOST", "localhost")
 WAREHOUSE_CH_PORT = int(os.environ.get("TEST_WAREHOUSE_CH_PORT", "9124"))
 WAREHOUSE_DATABASE = "shop"
+# Пароль демо-роли: нарочно не равен её имени, иначе проверки «секрет не
+# выходит наружу» ловили бы имя пользователя из ответа.
+WAREHOUSE_PASSWORD = "demo read only 42"
 
 
 def pytest_asyncio_loop_factories(

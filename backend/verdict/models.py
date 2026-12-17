@@ -11,6 +11,7 @@ from verdict.modules.notify.models import Notification
 from verdict.modules.org.models import Company, Team, TeamApprover, TeamMember, User
 from verdict.modules.warehouse.models import (
     Connection,
+    ConnectionCheckRun,
     QueryLimit,
     QueryRun,
     VisibleTable,
@@ -22,6 +23,7 @@ __all__ = [
     "Base",
     "Company",
     "Connection",
+    "ConnectionCheckRun",
     "Credential",
     "EmailToken",
     "LLMCall",

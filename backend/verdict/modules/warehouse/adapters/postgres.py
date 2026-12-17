@@ -197,6 +197,35 @@ class PostgresAdapter:
             ),
         )
 
+    async def catalog(self) -> list[TableSchema]:
+        """Все видимые пользователю таблицы с колонками — одним запросом.
+
+        Экран S3 выбирает по нему видимые таблицы и колонки, ассистент получает
+        из него схему (D5). Отдельный `describe` на таблицу был бы сотней
+        запросов на витрину средних размеров.
+        """
+        async with self._connect() as conn:
+            rows = await _fetch(
+                conn,
+                """
+                SELECT c.relnamespace::regnamespace::text AS schema_name,
+                       c.relname,
+                       coalesce(obj_description(c.oid), ''),
+                       a.attname,
+                       format_type(a.atttypid, a.atttypmod),
+                       NOT a.attnotnull,
+                       coalesce(col_description(a.attrelid, a.attnum), '')
+                FROM pg_class c
+                JOIN pg_attribute a ON a.attrelid = c.oid
+                WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+                  AND c.relnamespace::regnamespace::text <> ALL(%s)
+                  AND a.attnum > 0 AND NOT a.attisdropped
+                ORDER BY 1, 2, a.attnum
+                """,
+                (list(SYSTEM_SCHEMAS),),
+            )
+        return _group_columns(rows)
+
     async def estimate(self, sql: str, limits: Limits) -> Estimate:
         async with self._connect(limits) as conn:
             rows = await _fetch(conn, f"EXPLAIN (FORMAT JSON) {sql}")
@@ -264,3 +293,24 @@ def _connect_error(error: psycopg.OperationalError) -> WarehouseError:
     if "password" in text or "authentication" in text or "role" in text:
         return WarehouseError("warehouse_auth_failed")
     return WarehouseError("warehouse_unreachable")
+
+
+def _group_columns(rows: list[tuple[Any, ...]]) -> list[TableSchema]:
+    """Строки «таблица + колонка» — в таблицы с колонками, порядок сохраняется."""
+    tables: dict[tuple[str, str], tuple[str, list[Column]]] = {}
+    for schema, table, comment, name, type_, nullable, column_comment in rows:
+        key = (str(schema), str(table))
+        if key not in tables:
+            tables[key] = (str(comment), [])
+        tables[key][1].append(
+            Column(
+                name=str(name),
+                type=str(type_),
+                nullable=bool(nullable),
+                comment=str(column_comment),
+            )
+        )
+    return [
+        TableSchema(schema=schema, name=table, comment=comment, columns=tuple(columns))
+        for (schema, table), (comment, columns) in tables.items()
+    ]

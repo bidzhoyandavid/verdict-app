@@ -56,7 +56,7 @@ FROM generate_series(1, 2000) AS n;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'verdict_ro') THEN
-        CREATE USER verdict_ro WITH PASSWORD 'verdict_ro';
+        CREATE USER verdict_ro WITH PASSWORD 'demo read only 42';
     END IF;
 END
 $$;

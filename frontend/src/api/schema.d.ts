@@ -421,10 +421,156 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warehouse/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Connections */
+        get: operations["list_connections_api_v1_warehouse_connections_get"];
+        put?: never;
+        /**
+         * Create Connection
+         * @description Сохранить подключение по успешному тесту (правило 15.2).
+         */
+        post: operations["create_connection_api_v1_warehouse_connections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Connection */
+        get: operations["get_connection_api_v1_warehouse_connections__connection_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Connection */
+        patch: operations["update_connection_api_v1_warehouse_connections__connection_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/warehouse/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Check
+         * @description «Тест подключения»: задача воркеру. Ответ — 202 и id, результат — по GET.
+         */
+        post: operations["start_check_api_v1_warehouse_checks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/checks/{check_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Check */
+        get: operations["get_check_api_v1_warehouse_checks__check_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/connections/{connection_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Connection
+         * @description Отозвать доступ: секрет стирается, запросы по подключению больше не идут.
+         */
+        post: operations["revoke_connection_api_v1_warehouse_connections__connection_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/connections/{connection_id}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Visible Tables */
+        get: operations["visible_tables_api_v1_warehouse_connections__connection_id__tables_get"];
+        /** Set Visible Tables */
+        put: operations["set_visible_tables_api_v1_warehouse_connections__connection_id__tables_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouse/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Limits */
+        get: operations["get_limits_api_v1_warehouse_limits_get"];
+        /** Set Limits */
+        put: operations["set_limits_api_v1_warehouse_limits_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CatalogTableOut */
+        CatalogTableOut: {
+            /** Schema */
+            schema: string;
+            /** Table */
+            table: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Columns */
+            columns?: components["schemas"]["ColumnOut"][];
+        };
         /** Check */
         Check: {
             /** Ok */
@@ -434,6 +580,82 @@ export interface components {
              * @default
              */
             reason: string;
+        };
+        /** CheckOut */
+        CheckOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["CheckStatus"];
+            driver: components["schemas"]["Driver"];
+            report: components["schemas"]["CheckReportOut"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /**
+         * CheckReportOut
+         * @description Что показывает экран после теста: итог, предупреждения и каталог таблиц.
+         */
+        CheckReportOut: {
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /**
+             * Read Only
+             * @default false
+             */
+            read_only: boolean;
+            /**
+             * Server Version
+             * @default
+             */
+            server_version: string;
+            /**
+             * Schemas
+             * @default 0
+             */
+            schemas: number;
+            /**
+             * Tables
+             * @default 0
+             */
+            tables: number;
+            /** Warnings */
+            warnings?: string[];
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /** Catalog */
+            catalog?: components["schemas"]["CatalogTableOut"][];
+        };
+        /**
+         * CheckStatus
+         * @description «Тест подключения» идёт в воркере: api ставит задачу и ждёт результата.
+         * @enum {string}
+         */
+        CheckStatus: "pending" | "done" | "failed";
+        /** ColumnOut */
+        ColumnOut: {
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
         };
         /**
          * CompanyContext
@@ -451,6 +673,108 @@ export interface components {
              */
             data_notes: string;
         };
+        /**
+         * ConnectionIn
+         * @description Поля формы подключения. Пароль или ключ — в `secret`.
+         */
+        ConnectionIn: {
+            driver: components["schemas"]["Driver"];
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /** Port */
+            port?: number | null;
+            /**
+             * Database
+             * @default
+             */
+            database: string;
+            /**
+             * Username
+             * @default
+             */
+            username: string;
+            /**
+             * Secret
+             * @default
+             */
+            secret: string;
+            /** Options */
+            options?: {
+                [key: string]: string;
+            };
+        };
+        /** ConnectionOut */
+        ConnectionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            driver: components["schemas"]["Driver"];
+            /** Host */
+            host: string;
+            /** Port */
+            port: number | null;
+            /** Database */
+            database: string;
+            /** Username */
+            username: string;
+            /** Status */
+            status: string;
+            /** Options */
+            options?: {
+                [key: string]: string;
+            };
+            /** Tested At */
+            tested_at?: string | null;
+            /**
+             * Test Ok
+             * @default false
+             */
+            test_ok: boolean;
+            test_report?: components["schemas"]["CheckReportOut"];
+            /**
+             * Visible Tables
+             * @default 0
+             */
+            visible_tables: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * ConnectionSaveIn
+         * @description Сохранение подключения: имя и успешный тест.
+         *
+         *     Поля соединения берутся из самого теста — сохранить можно только то, что
+         *     проверено (правило 15.2), поэтому второй раз их не присылают.
+         */
+        ConnectionSaveIn: {
+            /** Name */
+            name: string;
+            /**
+             * Check Id
+             * Format: uuid
+             */
+            check_id: string;
+        };
+        /** ConnectionsOut */
+        ConnectionsOut: {
+            /** Connections */
+            connections: components["schemas"]["ConnectionOut"][];
+        };
+        /**
+         * Driver
+         * @enum {string}
+         */
+        Driver: "postgres" | "clickhouse" | "bigquery";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -512,6 +836,35 @@ export interface components {
         InviteTokenIn: {
             /** Token */
             token: string;
+        };
+        /**
+         * LimitsIn
+         * @description Лимиты компании на запрос (S3, правило 15.1).
+         */
+        LimitsIn: {
+            /** Timeout Seconds */
+            timeout_seconds: number;
+            /** Max Result Rows */
+            max_result_rows: number;
+            /** Max Scanned Rows */
+            max_scanned_rows: number;
+            /** Max Scanned Bytes */
+            max_scanned_bytes: number;
+            /** Max Check Bytes */
+            max_check_bytes: number;
+        };
+        /** LimitsOut */
+        LimitsOut: {
+            /** Timeout Seconds */
+            timeout_seconds: number;
+            /** Max Result Rows */
+            max_result_rows: number;
+            /** Max Scanned Rows */
+            max_scanned_rows: number;
+            /** Max Scanned Bytes */
+            max_scanned_bytes: number;
+            /** Max Check Bytes */
+            max_check_bytes: number;
         };
         /**
          * Locale
@@ -718,6 +1071,28 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VisibleTableIn */
+        VisibleTableIn: {
+            /** Schema */
+            schema: string;
+            /** Table */
+            table: string;
+            /** Excluded Columns */
+            excluded_columns?: string[];
+        };
+        /**
+         * VisibleTablesIn
+         * @description Список видимых таблиц целиком: что не прислали — больше не видно.
+         */
+        VisibleTablesIn: {
+            /** Tables */
+            tables: components["schemas"]["VisibleTableIn"][];
+        };
+        /** VisibleTablesOut */
+        VisibleTablesOut: {
+            /** Tables */
+            tables: components["schemas"]["VisibleTableIn"][];
         };
         /** CompanyOut */
         verdict__modules__auth__schemas__CompanyOut: {
@@ -1480,6 +1855,341 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_connections_api_v1_warehouse_connections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionsOut"];
+                };
+            };
+        };
+    };
+    create_connection_api_v1_warehouse_connections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionSaveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_connection_api_v1_warehouse_connections__connection_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_connection_api_v1_warehouse_connections__connection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionSaveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_check_api_v1_warehouse_checks_post: {
+        parameters: {
+            query?: {
+                connection_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_check_api_v1_warehouse_checks__check_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                check_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_connection_api_v1_warehouse_connections__connection_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visible_tables_api_v1_warehouse_connections__connection_id__tables_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisibleTablesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_visible_tables_api_v1_warehouse_connections__connection_id__tables_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisibleTablesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisibleTablesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_limits_api_v1_warehouse_limits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitsOut"];
+                };
+            };
+        };
+    };
+    set_limits_api_v1_warehouse_limits_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitsOut"];
+                };
             };
             /** @description Validation Error */
             422: {

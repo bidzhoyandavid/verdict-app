@@ -55,6 +55,14 @@ class QuerySource(StrEnum):
     ANALYSIS = "analysis"
 
 
+class CheckStatus(StrEnum):
+    """«Тест подключения» идёт в воркере: api ставит задачу и ждёт результата."""
+
+    PENDING = "pending"
+    DONE = "done"
+    FAILED = "failed"
+
+
 class ConnectionStatus(StrEnum):
     ACTIVE = "active"
     # Доступ отозван (D7): секрет стёрт, запросы запрещены, история остаётся.
@@ -256,4 +264,55 @@ class QueryRun(IdMixin, Base):
             ondelete="SET NULL",
         ),
         Index("ix_query_run_company_created", "company_id", "created_at"),
+    )
+
+
+class ConnectionCheckRun(IdMixin, Base):
+    """Запуск «Теста подключения» (S3, D3).
+
+    Введённое на экране живёт здесь до сохранения подключения: секрет сразу
+    зашифрован, наружу не возвращается, а соединяется с хранилищем воркер —
+    api наружу не ходит (tech-spec 4). В `report` — итог теста и каталог
+    таблиц с колонками: по нему экран даёт выбрать видимые таблицы.
+    """
+
+    __tablename__ = "warehouse_connection_check"
+
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("company.id"))
+    actor_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Подключение, которое правят; при заведении нового — пусто.
+    connection_id: Mapped[uuid.UUID | None] = mapped_column()
+    status: Mapped[str] = mapped_column(String(20), default=CheckStatus.PENDING)
+
+    driver: Mapped[str] = mapped_column(String(20))
+    host: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    port: Mapped[int | None] = mapped_column(Integer)
+    database: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    username: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    secret_encrypted: Mapped[str] = mapped_column(Text, default="", server_default="")
+    options: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+    report: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(_check_in("driver", Driver), name="driver"),
+        CheckConstraint(_check_in("status", CheckStatus), name="status"),
+        UniqueConstraint("id", "company_id", name="uq_warehouse_connection_check_id_company"),
+        ForeignKeyConstraint(
+            ["connection_id", "company_id"],
+            ["warehouse_connection.id", "warehouse_connection.company_id"],
+            name="fk_warehouse_connection_check_connection",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["actor_id", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_warehouse_connection_check_actor",
+            ondelete="SET NULL",
+        ),
+        Index("ix_warehouse_connection_check_company", "company_id", "created_at"),
     )

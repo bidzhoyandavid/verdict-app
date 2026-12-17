@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.conftest import (
     WAREHOUSE_DATABASE,
+    WAREHOUSE_PASSWORD,
     WAREHOUSE_PG_HOST,
     WAREHOUSE_PG_PORT,
     MakeCompany,
@@ -54,7 +55,7 @@ async def warehouse_connection(
             database=WAREHOUSE_DATABASE,
             username="verdict_ro",
         ),
-        secret="verdict_ro",
+        secret=WAREHOUSE_PASSWORD,
         check=PASSED,
         settings=settings,
     )

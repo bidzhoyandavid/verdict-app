@@ -203,6 +203,39 @@ class ClickHouseAdapter:
             ),
         )
 
+    async def catalog(self) -> list[TableSchema]:
+        """Таблицы с колонками одним запросом — для S3 и схемы ассистента (D5)."""
+        async with self._session() as client:
+            rows = await _rows(
+                client,
+                """
+                SELECT c.database, c.table, t.comment, c.name, c.type, c.comment
+                FROM system.columns AS c
+                INNER JOIN system.tables AS t
+                    ON t.database = c.database AND t.name = c.table
+                WHERE c.database NOT IN %(skip)s
+                ORDER BY c.database, c.table, c.position
+                """,
+                {"skip": list(SYSTEM_DATABASES)},
+            )
+        tables: dict[tuple[str, str], tuple[str, list[Column]]] = {}
+        for database, table, table_comment, name, type_, column_comment in rows:
+            key = (str(database), str(table))
+            if key not in tables:
+                tables[key] = (str(table_comment), [])
+            tables[key][1].append(
+                Column(
+                    name=str(name),
+                    type=str(type_),
+                    nullable=str(type_).startswith("Nullable("),
+                    comment=str(column_comment),
+                )
+            )
+        return [
+            TableSchema(schema=schema, name=table, comment=comment, columns=tuple(columns))
+            for (schema, table), (comment, columns) in tables.items()
+        ]
+
     async def estimate(self, sql: str, limits: Limits) -> Estimate:
         async with self._session(limits) as client:
             rows = await _rows(client, f"EXPLAIN ESTIMATE {sql}")

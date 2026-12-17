@@ -13,6 +13,7 @@ from tests.conftest import (
     WAREHOUSE_CH_HOST,
     WAREHOUSE_CH_PORT,
     WAREHOUSE_DATABASE,
+    WAREHOUSE_PASSWORD,
     WAREHOUSE_PG_HOST,
     WAREHOUSE_PG_PORT,
 )
@@ -33,7 +34,7 @@ pytestmark = pytest.mark.stage_2
 LIMITS = Limits(timeout_seconds=10, max_result_rows=100)
 
 
-def pg(*, username: str = "verdict_ro", secret: str = "verdict_ro") -> PostgresAdapter:
+def pg(*, username: str = "verdict_ro", secret: str = WAREHOUSE_PASSWORD) -> PostgresAdapter:
     return PostgresAdapter(
         Credentials(
             driver=Driver.POSTGRES,
@@ -46,7 +47,7 @@ def pg(*, username: str = "verdict_ro", secret: str = "verdict_ro") -> PostgresA
     )
 
 
-def ch(*, username: str = "verdict_ro", secret: str = "verdict_ro") -> ClickHouseAdapter:
+def ch(*, username: str = "verdict_ro", secret: str = WAREHOUSE_PASSWORD) -> ClickHouseAdapter:
     return ClickHouseAdapter(
         Credentials(
             driver=Driver.CLICKHOUSE,
@@ -100,7 +101,7 @@ async def test_pg_probe_fails_when_unreachable() -> None:
             port=1,
             database="shop",
             username="verdict_ro",
-            secret="verdict_ro",
+            secret=WAREHOUSE_PASSWORD,
         ),
         connect_timeout=2,
     )

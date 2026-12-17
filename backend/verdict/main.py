@@ -23,6 +23,7 @@ from verdict.core.sentry import init_sentry
 from verdict.modules.auth.router import router as auth_router
 from verdict.modules.org.router import router as org_router
 from verdict.modules.system.router import router as system_router
+from verdict.modules.warehouse.router import router as warehouse_router
 from verdict.worker import app as queue_app
 
 log = structlog.get_logger(__name__)
@@ -92,4 +93,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(system_router)
     app.include_router(auth_router, prefix=API_PREFIX)
     app.include_router(org_router, prefix=API_PREFIX)
+    app.include_router(warehouse_router, prefix=API_PREFIX)
     return app
