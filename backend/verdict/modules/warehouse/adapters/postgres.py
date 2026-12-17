@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -226,9 +226,11 @@ class PostgresAdapter:
             )
         return _group_columns(rows)
 
-    async def estimate(self, sql: str, limits: Limits) -> Estimate:
+    async def estimate(
+        self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
+    ) -> Estimate:
         async with self._connect(limits) as conn:
-            rows = await _fetch(conn, f"EXPLAIN (FORMAT JSON) {sql}")
+            rows = await _fetch(conn, f"EXPLAIN (FORMAT JSON) {sql}", dict(params or {}) or None)
         plan = rows[0][0]
         if isinstance(plan, str):
             plan = json.loads(plan)
@@ -239,12 +241,15 @@ class PostgresAdapter:
             details={"node": root.get("Node Type", ""), "plan": plan},
         )
 
-    async def execute(self, sql: str, limits: Limits) -> QueryResult:
+    async def execute(
+        self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
+    ) -> QueryResult:
         started = time.monotonic()
         async with self._connect(limits) as conn, conn.cursor() as cursor:
             try:
-                # SQL уже проверен sqlguard: параметризовать его нечем.
-                await cursor.execute(sql)
+                # Значения шаблона связывает psycopg (%(name)s): в текст запроса
+                # они не попадают, поэтому инъекции через них нет.
+                await cursor.execute(sql, dict(params or {}) or None)
                 rows = await cursor.fetchmany(limits.max_result_rows + 1)
             except psycopg.errors.QueryCanceled as error:
                 raise WarehouseTimeout({"timeout_seconds": limits.timeout_seconds}) from error
@@ -264,7 +269,9 @@ class PostgresAdapter:
 
 
 async def _fetch(
-    conn: psycopg.AsyncConnection[Any], query: str, params: tuple[Any, ...] | None = None
+    conn: psycopg.AsyncConnection[Any],
+    query: str,
+    params: tuple[Any, ...] | dict[str, Any] | None = None,
 ) -> list[tuple[Any, ...]]:
     async with conn.cursor() as cursor:
         try:

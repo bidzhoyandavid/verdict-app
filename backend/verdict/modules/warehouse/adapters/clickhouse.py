@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -236,9 +236,11 @@ class ClickHouseAdapter:
             for (schema, table), (comment, columns) in tables.items()
         ]
 
-    async def estimate(self, sql: str, limits: Limits) -> Estimate:
+    async def estimate(
+        self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
+    ) -> Estimate:
         async with self._session(limits) as client:
-            rows = await _rows(client, f"EXPLAIN ESTIMATE {sql}")
+            rows = await _rows(client, f"EXPLAIN ESTIMATE {sql}", dict(params or {}) or None)
         # Колонки: database, table, parts, rows, marks.
         # Пустой ответ — запрос читает только метаданные (например, count() целиком):
         # сканировать нечего, и это честный ноль, а не «оценить не смогли».
@@ -260,11 +262,15 @@ class ClickHouseAdapter:
             },
         )
 
-    async def execute(self, sql: str, limits: Limits) -> QueryResult:
+    async def execute(
+        self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
+    ) -> QueryResult:
         started = time.monotonic()
         async with self._session(limits) as client:
             try:
-                result = await client.query(sql)
+                # Типизированные местозаполнители ClickHouse ({start:DateTime}):
+                # значение подставляет сервер, а не наш f-string.
+                result = await client.query(sql, parameters=dict(params or {}) or None)
             except DatabaseError as error:
                 raise _query_error(error) from error
         rows = list(result.result_rows)

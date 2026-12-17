@@ -29,6 +29,7 @@ from verdict.modules.catalog.models import (
     SqlStatus,
 )
 from verdict.modules.warehouse import service as warehouse
+from verdict.modules.warehouse import template
 from verdict.modules.warehouse.models import Connection, ConnectionStatus
 
 register_messages(
@@ -228,12 +229,15 @@ async def add_metric_version(
     actor_id: uuid.UUID | None,
     metric_id: uuid.UUID,
     draft: SqlDraft,
-    params: Sequence[str] = (),
 ) -> MetricVersion:
     """Новая версия эталонного SQL (правило 15.2).
 
     Прежняя версия не трогается: на неё ссылаются одобренные планы тестов.
     Новая приходит непроверенной, даже если прежнюю проверял аналитик.
+
+    Параметры шаблона определяет разбор (`warehouse/template.py`), а не автор
+    формы: опечатка в `{strat}` — отказ здесь, при сохранении, а не через
+    неделю при проверке на данных.
     """
     metric = await get_metric(session, company_id=company_id, metric_id=metric_id)
     _require_live(metric)
@@ -245,6 +249,7 @@ async def add_metric_version(
     if existing and existing[0].sql == sql:
         raise ConflictError("sql_unchanged")
 
+    params = template.find_params(sql)
     dialect, connection_id = await _dialect_of(session, company_id=company_id, draft=draft)
     version = MetricVersion(
         metric_id=metric.id,
@@ -292,7 +297,6 @@ async def create_example(
     when_to_use: str,
     sql: str,
     tables: Sequence[str] = (),
-    params: Sequence[str] = (),
     proposed: bool = False,
     origin: dict[str, Any] | None = None,
 ) -> tuple[QueryExample, QueryExampleVersion]:
@@ -302,6 +306,7 @@ async def create_example(
         raise ConflictError("example_title_taken")
     if not sql.strip():
         raise ConflictError("sql_required")
+    params = template.find_params(sql)
 
     connection = await warehouse.get_connection(
         session, company_id=company_id, connection_id=connection_id
@@ -388,7 +393,6 @@ async def add_example_version(
     when_to_use: str,
     sql: str,
     tables: Sequence[str] = (),
-    params: Sequence[str] = (),
 ) -> QueryExampleVersion:
     """Новая версия примера: S5b показывает разницу со старой, старая цела."""
     example = await get_example(session, company_id=company_id, example_id=example_id)
@@ -402,6 +406,7 @@ async def add_example_version(
     )
     if existing and existing[0].sql == clean_sql and existing[0].when_to_use == when_to_use.strip():
         raise ConflictError("sql_unchanged")
+    params = template.find_params(clean_sql)
 
     connection = await warehouse.get_connection(
         session, company_id=company_id, connection_id=example.connection_id
@@ -450,7 +455,11 @@ async def accept(
     actor_id: uuid.UUID | None,
     item: Metric | QueryExample,
 ) -> Metric | QueryExample:
-    """Принять предложение продакта или ассистента: «предложен» → «проверен»."""
+    """Принять предложение продакта или ассистента: «предложен» → «активен».
+
+    «Проверен» — про SQL версии, а не про саму запись: его ставит аналитик
+    после проверки на данных (шаг 3).
+    """
     if item.status != CatalogStatus.PROPOSED:
         raise ConflictError("catalog_not_proposed")
     item.status = CatalogStatus.ACTIVE

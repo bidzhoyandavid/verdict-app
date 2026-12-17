@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -76,11 +77,16 @@ class BigQueryRecording(BaseModel):
 
 
 class RecordedBigQueryClient:
-    """Порт `BigQueryClient` поверх записи. Хранит заданные запросы в `asked`."""
+    """Порт `BigQueryClient` поверх записи.
+
+    Заданные запросы — в `asked`, связанные значения шаблона — в `bound`.
+    """
 
     def __init__(self, recording: BigQueryRecording) -> None:
         self._recording = recording
         self.asked: list[str] = []
+        # Чем связывали параметры: тест проверяет, что значения ушли мимо текста.
+        self.bound: list[dict[str, Any]] = []
 
     async def project(self) -> Project:
         return Project(
@@ -114,17 +120,31 @@ class RecordedBigQueryClient:
                 )
         raise WarehouseError("not_found")
 
-    async def dry_run(self, sql: str, *, maximum_bytes_billed: int | None) -> DryRun:
+    async def dry_run(
+        self,
+        sql: str,
+        *,
+        maximum_bytes_billed: int | None,
+        params: Mapping[str, Any] | None = None,
+    ) -> DryRun:
         recorded = self._find(sql)
+        self.bound.append(dict(params or {}))
         self._raise_if_error(recorded)
         # Dry run денег не стоит и лимитом не ограничен: он и нужен, чтобы
         # сравнить байты с лимитом до выполнения (правило 15.1).
         return DryRun(bytes_processed=recorded.bytes_processed, cache_hit=recorded.cache_hit)
 
     async def run(
-        self, sql: str, *, maximum_bytes_billed: int | None, timeout_seconds: int, max_rows: int
+        self,
+        sql: str,
+        *,
+        maximum_bytes_billed: int | None,
+        timeout_seconds: int,
+        max_rows: int,
+        params: Mapping[str, Any] | None = None,
     ) -> Rows:
         recorded = self._find(sql)
+        self.bound.append(dict(params or {}))
         self._raise_if_error(recorded)
         if maximum_bytes_billed is not None and recorded.bytes_processed > maximum_bytes_billed:
             # Так отвечает и настоящий BigQuery: запрос не выполняется вовсе.

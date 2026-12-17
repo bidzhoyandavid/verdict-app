@@ -214,6 +214,10 @@ class QueryRun(IdMixin, Base):
     source: Mapped[str] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(20))
     sql: Mapped[str] = mapped_column(Text)
+    # Значения шаблона, связанные драйвером ({start}, {end}, {experiment}…).
+    # Это границы периода и идентификатор теста, а не строки данных: по ним
+    # потом видно, что именно считали, иначе текст запроса в журнале немой.
+    params: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     # Кто запустил и кто подтвердил дорогой запрос — разные люди (правило 15.1).
     actor_id: Mapped[uuid.UUID | None] = mapped_column()
     confirmed_by: Mapped[uuid.UUID | None] = mapped_column()

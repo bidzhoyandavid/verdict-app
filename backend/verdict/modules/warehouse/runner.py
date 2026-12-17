@@ -3,6 +3,9 @@
 Любой запрос к хранилищу клиента — из ассистента, каталога метрик или анализа —
 проходит один и тот же порядок:
 
+0. шаблон (`template.py`) — подстановка `{start}`, `{end}`, `{experiment}`,
+   `{exposure}`: значения уходят параметрами драйвера, таблица назначений —
+   идентификатором, неизвестный параметр отклоняется до соединения с базой;
 1. `sqlguard` — только чтение и только видимые таблицы, до соединения с базой;
 2. оценка до выполнения (`EXPLAIN`, `EXPLAIN ESTIMATE`, dry run);
 3. сравнение с лимитами компании: выше — запрос ждёт человека с правом;
@@ -16,8 +19,10 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +40,7 @@ from verdict.modules.warehouse.models import (
     QueryStatus,
 )
 from verdict.modules.warehouse.sqlguard import SqlGuardError, VisibleTable, check
+from verdict.modules.warehouse.template import TemplateError, decode, encode, render
 
 register_messages(
     {
@@ -128,8 +134,12 @@ async def plan(
     sql: str,
     source: QuerySource,
     settings: Settings,
+    values: Mapping[str, Any] | None = None,
 ) -> Verdict:
     """Проверить, оценить и решить: выполнять или ждать человека.
+
+    `values` — значения шаблона: границы периода, идентификатор теста, таблица
+    назначений. Без них шаблонный SQL до хранилища не доходит.
 
     Отклонённый разбором запрос тоже попадает в журнал — иначе видно только то,
     что выполнилось. Commit — за вызывающим.
@@ -154,8 +164,22 @@ async def plan(
     if not visible:
         return _refuse(session, run, code="no_visible_tables")
     try:
-        checked = check(
+        rendered = render(
             sql,
+            driver=Driver(connection.driver),
+            values=values or {},
+            default_schema=default_schema(connection),
+        )
+    except TemplateError as error:
+        return _refuse(session, run, code=error.code, detail=str(error.details))
+    run.params = encode(rendered.params)
+
+    try:
+        # Разбирается текст с литералами: `%(start)s` не разберёт ни один
+        # диалект, а таблицы, колонки и функции от способа передачи значения
+        # не зависят.
+        checked = check(
+            rendered.sql_for_guard,
             driver=Driver(connection.driver),
             visible=[
                 VisibleTable.of(row.schema_name, row.table_name, row.excluded_columns)
@@ -166,10 +190,14 @@ async def plan(
     except SqlGuardError as error:
         return _refuse(session, run, code=error.code, detail=str(error.details))
 
-    run.sql = checked.sql
+    # В журнал и в хранилище уходит текст с местозаполнителями драйвера:
+    # значения в нём не склеены, а связываются при выполнении.
+    run.sql = rendered.sql.strip().rstrip(";").strip() if rendered.params else checked.sql
     adapter = service.adapter_for_connection(connection, settings)
     try:
-        estimate = await adapter.estimate(checked.sql, service.limits_for(limits))
+        estimate = await adapter.estimate(
+            run.sql, service.limits_for(limits), rendered.params or None
+        )
     except WarehouseError as error:
         return _refuse(session, run, code=error.code, detail=str(error.details))
 
@@ -296,7 +324,17 @@ async def execute(session: AsyncSession, *, run_id: uuid.UUID, settings: Setting
 
     adapter = service.adapter_for_connection(connection, settings)
     try:
-        result = await adapter.execute(run.sql, service.limits_for(limits))
+        params = decode(run.params)
+    except TemplateError as error:
+        run.status = QueryStatus.FAILED
+        run.error_code = error.code
+        run.error_detail = str(error.details)
+        run.finished_at = datetime.now(UTC)
+        await session.flush()
+        return Executed(run=run, result=None)
+
+    try:
+        result = await adapter.execute(run.sql, service.limits_for(limits), params or None)
     except WarehouseError as error:
         run.status = QueryStatus.FAILED
         run.error_code = error.code
