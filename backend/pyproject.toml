@@ -78,6 +78,13 @@ files = ["verdict", "tests"]
 module = ["procrastinate.*"]
 follow_untyped_imports = true
 
+# abex — наша же библиотека, но без py.typed: типы её функций описаны в
+# docstring и проверяются её тестами, а обёртка `analysis/power.py` узкая и
+# типизирована целиком.
+[[tool.mypy.overrides]]
+module = ["abex.*"]
+ignore_missing_imports = true
+
 # Клиент BigQuery типизирован частично; адаптер оборачивает его узким портом,
 # типы которого проверяются (verdict/modules/warehouse/adapters/bigquery.py).
 [[tool.mypy.overrides]]

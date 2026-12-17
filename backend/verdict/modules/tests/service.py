@@ -17,9 +17,10 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, register_messages
+from verdict.modules.analysis import power
 from verdict.modules.audit import service as audit
 from verdict.modules.catalog import service as catalog
-from verdict.modules.tests import repo, transitions
+from verdict.modules.tests import overlaps, repo, transitions
 from verdict.modules.tests.models import (
     COLUMN_OF,
     BoardColumn,
@@ -439,6 +440,46 @@ async def running_tests(
 def _check_form(draft: TestDraft) -> None:
     if not draft.change or not draft.hypothesis or draft.primary_metric_id is None:
         raise ConflictError("test_form_incomplete")
+
+
+async def estimate_for_test(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    test_id: uuid.UUID,
+    baseline: power.Baseline,
+    effect: float,
+    effect_kind: power.EffectKind = power.EffectKind.RELATIVE,
+    design: power.Design | None = None,
+) -> power.Estimate:
+    """Предрасчёт для теста (T7): тип метрики берётся из каталога, а не из плана.
+
+    Иначе продакт мог бы выбрать «долю» для метрики-среднего, и формула молча
+    посчитала бы не то. Базовые значения приходят из агрегатов запроса (шаг 5)
+    или вводятся руками, когда подключения нет (особое состояние S8).
+    """
+    test = await get_test(session, company_id=company_id, test_id=test_id)
+    if test.primary_metric_id is None:
+        raise ConflictError("test_form_incomplete")
+    metric = await catalog.get_metric(
+        session, company_id=company_id, metric_id=test.primary_metric_id
+    )
+    return power.estimate(
+        metric_type=metric.metric_type,
+        baseline=baseline,
+        effect=effect,
+        effect_kind=effect_kind,
+        design=design,
+    )
+
+
+async def find_overlaps(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[overlaps.Overlap]:
+    """Пересечения с идущими тестами компании (T8). Предупреждение, не запрет."""
+    test = await get_test(session, company_id=company_id, test_id=test_id)
+    running = await repo.running_tests(session, company_id, exclude=test_id)
+    return overlaps.find(test, running)
 
 
 async def _check_metric(
