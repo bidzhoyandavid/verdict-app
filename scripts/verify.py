@@ -33,6 +33,8 @@ COMPOSE_TEST = ROOT / "deploy" / "compose.test.yml"
 COMPOSE_TEST_DB = "postgresql://verdict:verdict@localhost:5434/verdict_test"
 # Окружение проверок из deploy/compose.test.yml: Mailpit на сдвинутых портах.
 COMPOSE_TEST_MAIL = {"E2E_SMTP_PORT": "1026", "E2E_MAILPIT_URL": "http://127.0.0.1:8026"}
+# Витрины клиента оттуда же (этап 2): адаптеры ходят в них по этим портам.
+COMPOSE_TEST_WAREHOUSE = {"TEST_WAREHOUSE_PG_PORT": "5436", "TEST_WAREHOUSE_CH_PORT": "9124"}
 LAST_STAGE = 10
 
 
@@ -78,12 +80,12 @@ def _timed(name: str, step: Callable[[], tuple[bool, str]]) -> StepResult:
     return StepResult(name, ok, time.perf_counter() - started, note)
 
 
-def backend_tests(up_to: int, database_url: str) -> tuple[bool, str]:
+def backend_tests(up_to: int, database_url: str, env: dict[str, str]) -> tuple[bool, str]:
     markers = " or ".join(f"stage_{n}" for n in range(up_to + 1))
     code, out = _run(
         [_exe("uv"), "run", "pytest", "-m", markers, "-q", "-p", "no:cacheprovider"],
         BACKEND,
-        {"TEST_DATABASE_URL": database_url, "PYTHONUTF8": "1"},
+        {"TEST_DATABASE_URL": database_url, "PYTHONUTF8": "1", **env},
     )
     summary = next(
         (line for line in reversed(out.splitlines()) if " in " in line and "=" not in line), ""
@@ -275,6 +277,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     database_url = args.database_url or COMPOSE_TEST_DB
     # Своё окружение — свой Mailpit; с чужой базой адреса приходят из окружения (CI).
     mail_env = dict(COMPOSE_TEST_MAIL) if own_env else {}
+    warehouse_env = dict(COMPOSE_TEST_WAREHOUSE) if own_env else {}
 
     if own_env:
         if not COMPOSE_TEST.exists():
@@ -292,7 +295,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         results.append(
             _timed(
                 "Бэкенд: pytest stage_0…N (в т. ч. миграции вверх/вниз)",
-                lambda: backend_tests(args.up_to, database_url),
+                lambda: backend_tests(args.up_to, database_url, warehouse_env),
             )
         )
         results.append(_timed("Фронт: у всех тестов есть [stageN]", frontend_tags))

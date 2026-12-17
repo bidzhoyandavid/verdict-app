@@ -19,6 +19,13 @@ from verdict.core.crypto import cipher
 from verdict.core.errors import AppError, ConflictError, NotFoundError, register_messages
 from verdict.modules.audit import service as audit
 from verdict.modules.warehouse import repo
+from verdict.modules.warehouse.adapters import (
+    Credentials,
+    Probe,
+    WarehouseAdapter,
+    adapter_for,
+)
+from verdict.modules.warehouse.adapters import Limits as AdapterLimits
 from verdict.modules.warehouse.models import (
     Connection,
     ConnectionStatus,
@@ -290,6 +297,44 @@ async def _active(
     if connection.status == ConnectionStatus.REVOKED:
         raise ConflictError("connection_revoked")
     return connection
+
+
+def credentials_for(connection: Connection, settings: Settings) -> Credentials:
+    """Чем соединяться с хранилищем. Зовётся в воркере: здесь секрет расшифровывается."""
+    return Credentials(
+        driver=Driver(connection.driver),
+        host=connection.host,
+        port=connection.port,
+        database=connection.database,
+        username=connection.username,
+        secret=read_secret(connection, settings),
+        options=dict(connection.options),
+    )
+
+
+def adapter_for_connection(connection: Connection, settings: Settings) -> WarehouseAdapter:
+    return adapter_for(credentials_for(connection, settings))
+
+
+def limits_for(limits: QueryLimit) -> AdapterLimits:
+    """Лимиты компании в том виде, в котором их понимает адаптер."""
+    return AdapterLimits(
+        timeout_seconds=limits.timeout_seconds,
+        max_result_rows=limits.max_result_rows,
+        max_scanned_bytes=limits.max_scanned_bytes,
+    )
+
+
+def check_from_probe(probe: Probe) -> ConnectionCheck:
+    """Итог «Теста подключения» адаптера — в то, что сохраняет подключение."""
+    return ConnectionCheck(
+        ok=probe.ok,
+        read_only=probe.read_only,
+        server_version=probe.server_version,
+        schemas=probe.schemas,
+        tables=probe.tables,
+        warnings=list(probe.warnings),
+    )
 
 
 def read_secret(connection: Connection, settings: Settings) -> str:

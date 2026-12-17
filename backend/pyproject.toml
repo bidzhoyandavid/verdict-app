@@ -5,10 +5,12 @@ description = "Verdict: AI assistant for A/B tests"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abex[viz]",
+    "aiohttp>=3.14",
     "aiosmtplib>=5.0.0",
     "alembic>=1.20.1",
     "argon2-cffi>=25",
     # Fernet: шифрование секретов подключений (tech-spec 4).
+    "clickhouse-connect>=0.9",
     "cryptography>=48.0.0",
     "fastapi>=0.168.1",
     "jinja2>=3.1.6",
