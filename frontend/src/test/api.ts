@@ -235,3 +235,127 @@ export const WAREHOUSE_ROUTES: Record<string, Handler> = {
     body: { tables: [{ schema: 'shop', table: 'orders', excluded_columns: [] }] },
   },
 }
+
+export const RUN_ID = '88888888-8888-7888-8888-888888888888'
+
+export const VERSION = {
+  id: '99999999-9999-7999-8999-999999999999',
+  number: 1,
+  sql: 'SELECT count(*) AS units FROM shop.orders WHERE created_at >= {start} AND created_at < {end}',
+  dialect: 'postgres',
+  connection_id: CONNECTION.id,
+  params: ['start', 'end'],
+  created_by: ME.id,
+  created_at: '2026-12-17T10:00:00Z',
+  verified_by: null,
+  verified_at: null,
+}
+
+export const METRIC = {
+  id: 'aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa',
+  name: 'Конверсия в заказ',
+  aliases: ['CR'],
+  definition: 'Доля пользователей, сделавших заказ',
+  unit: 'user',
+  metric_type: 'proportion',
+  direction: 'up',
+  status: 'active',
+  sql_status: 'needs_check',
+  version_count: 1,
+  created_by: ME.id,
+  created_at: '2026-12-17T10:00:00Z',
+  archived_at: null,
+}
+
+export const METRIC_CARD = {
+  ...METRIC,
+  versions: [VERSION],
+  /** Вошедший владелец — чтобы тест мог подменить ему права одной строкой. */
+  me: { ...ME, permissions: [...ME.permissions, 'catalog.manage'] },
+}
+
+/** Вошедший владелец, одна метрика и подключение — основа тестов S4 и S4b. */
+export const CATALOG_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/auth/me': { status: 200, body: METRIC_CARD.me },
+  'GET /api/v1/warehouse/connections': { status: 200, body: { connections: [CONNECTION] } },
+  'GET /api/v1/catalog/metrics?include_archived=false': {
+    status: 200,
+    body: { metrics: [METRIC] },
+  },
+  [`GET /api/v1/catalog/metrics/${METRIC.id}`]: { status: 200, body: METRIC_CARD },
+}
+
+/** Тот же набор, но вошедший — продакт: он предлагает, а не меняет (раздел 16). */
+export const PRODUCT_CATALOG_ROUTES: Record<string, Handler> = {
+  ...CATALOG_ROUTES,
+  'GET /api/v1/auth/me': {
+    status: 200,
+    body: { ...ME, role: 'product', permissions: ['company.view', 'catalog.propose'] },
+  },
+  'POST /api/v1/catalog/metrics': {
+    status: 201,
+    body: { ...METRIC_CARD, status: 'proposed' },
+  },
+}
+
+export const EXAMPLE_VERSION = {
+  id: 'bbbbbbbb-bbbb-7bbb-8bbb-bbbbbbbbbbbb',
+  number: 2,
+  when_to_use: 'Когда нужна конверсия по дням',
+  sql: 'SELECT date, count(*) FROM shop.orders GROUP BY date',
+  dialect: 'postgres',
+  connection_id: CONNECTION.id,
+  tables: ['shop.orders'],
+  params: [],
+  created_by: ME.id,
+  created_at: '2026-12-17T10:00:00Z',
+  verified_by: null,
+  verified_at: null,
+}
+
+export const EXAMPLE = {
+  id: 'cccccccc-cccc-7ccc-8ccc-cccccccccccc',
+  title: 'Заказы по дням',
+  status: 'active',
+  sql_status: 'needs_check',
+  version_count: 2,
+  tables: ['shop.orders'],
+  origin: {},
+  created_by: ME.id,
+  created_at: '2026-12-17T10:00:00Z',
+  archived_at: null,
+}
+
+export const EXAMPLE_CARD = {
+  ...EXAMPLE,
+  versions: [
+    EXAMPLE_VERSION,
+    { ...EXAMPLE_VERSION, id: 'dddddddd-dddd-7ddd-8ddd-dddddddddddd', number: 1 },
+  ],
+}
+
+export const EXAMPLE_DIFF = {
+  version_id: EXAMPLE_VERSION.id,
+  version_number: 2,
+  compared_to_id: 'dddddddd-dddd-7ddd-8ddd-dddddddddddd',
+  compared_to_number: 1,
+  sql_diff: ['- GROUP BY 1', '+ GROUP BY date'],
+  when_to_use_diff: [],
+  tables_added: [],
+  tables_removed: [],
+}
+
+/** Вошедший владелец, один пример и подключение — основа тестов S5 и S5b. */
+export const EXAMPLES_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/auth/me': { status: 200, body: METRIC_CARD.me },
+  'GET /api/v1/warehouse/connections': { status: 200, body: { connections: [CONNECTION] } },
+  'GET /api/v1/catalog/examples?include_archived=false': {
+    status: 200,
+    body: { examples: [EXAMPLE] },
+  },
+  [`GET /api/v1/catalog/examples/${EXAMPLE.id}`]: { status: 200, body: EXAMPLE_CARD },
+  [`GET /api/v1/catalog/examples/${EXAMPLE.id}/versions/${EXAMPLE_VERSION.id}/diff`]: {
+    status: 200,
+    body: EXAMPLE_DIFF,
+  },
+}

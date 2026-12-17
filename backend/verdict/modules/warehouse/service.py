@@ -34,6 +34,7 @@ from verdict.modules.warehouse.models import (
     ConnectionStatus,
     Driver,
     QueryLimit,
+    QueryRun,
     VisibleTable,
 )
 
@@ -595,3 +596,65 @@ async def check_later(check: ConnectionCheckRun) -> None:
     from verdict.modules.warehouse.tasks import test_connection
 
     await test_connection.defer_async(check_id=str(check.id))
+
+
+async def record_aggregates(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    run_id: uuid.UUID,
+    aggregates: dict[str, Any],
+) -> QueryRun:
+    """Записать агрегаты ответа, посчитанные доменным модулем.
+
+    Сам `warehouse` не знает, что такое «значение метрики»: он знает запрос,
+    оценку и факт. Считает агрегаты тот, чей это объект (`catalog`,
+    `analysis`), и кладёт их сюда — в журнал, а не в свою таблицу, потому что
+    журнал и отвечает на вопрос «что получили» (раздел 14).
+    """
+    run = await repo.get_run(session, company_id=company_id, run_id=run_id)
+    if run is None:
+        raise NotFoundError()
+    run.result_aggregates = aggregates
+    await session.flush()
+    return run
+
+
+async def successful_check(
+    session: AsyncSession, *, company_id: uuid.UUID, object_type: str, object_id: uuid.UUID
+) -> QueryRun | None:
+    """Последняя удачная проверка объекта на данных, если она была."""
+    return await repo.last_successful_run(
+        session, company_id=company_id, object_type=object_type, object_id=object_id
+    )
+
+
+async def list_active_connections(session: AsyncSession, company_id: uuid.UUID) -> list[Connection]:
+    """Подключения, на которых можно выполнять запросы (S4b, S5b).
+
+    Статус подключения — дело `warehouse`: кто его завёл, тот и знает, какое
+    из них живое. Каталогу остаётся спросить.
+    """
+    return [
+        connection
+        for connection in await list_connections(session, company_id)
+        if connection.status == ConnectionStatus.ACTIVE
+    ]
+
+
+# Схема по умолчанию для таблиц, написанных без схемы.
+_DEFAULT_SCHEMA: dict[Driver, str] = {
+    Driver.POSTGRES: "public",
+    Driver.CLICKHOUSE: "",  # база подключения
+    Driver.BIGQUERY: "",  # датасет из свойств драйвера
+}
+
+
+def default_schema_of(connection: Connection) -> str:
+    """Куда относить таблицы, написанные без схемы: `public`, база, датасет."""
+    driver = Driver(connection.driver)
+    if driver is Driver.POSTGRES:
+        return _DEFAULT_SCHEMA[driver]
+    if driver is Driver.CLICKHOUSE:
+        return connection.database
+    return str(connection.options.get("dataset", "")) or connection.database

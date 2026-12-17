@@ -5,3 +5,5 @@ src/components/ui
 # Сгенерировано из OpenAPI (scripts/api_types.py) — форматирует генератор.
 src/api/schema.d.ts
 tools
+test-results
+playwright-report

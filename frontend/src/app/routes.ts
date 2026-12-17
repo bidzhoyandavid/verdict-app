@@ -34,4 +34,7 @@ export const SETTINGS_SECTIONS: Section[] = [
 
 export const ALL_SECTIONS = [...MAIN_SECTIONS, ...SETTINGS_SECTIONS]
 
+/** Разделы этапа 3 с настоящим экраном: у остальных пока заглушка. */
+export const REAL_STAGE_3 = new Set(['/settings/metrics', '/settings/queries'])
+
 export const HOME_PATH = '/tests'

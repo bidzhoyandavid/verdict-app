@@ -13,6 +13,7 @@ from verdict.modules.warehouse.models import (
     ConnectionCheckRun,
     QueryLimit,
     QueryRun,
+    QueryStatus,
     VisibleTable,
 )
 
@@ -136,3 +137,21 @@ async def count_visible_tables(
         .group_by(VisibleTable.connection_id)
     )
     return {row[0]: row[1] for row in (await session.execute(stmt)).all()}
+
+
+async def last_successful_run(
+    session: AsyncSession, *, company_id: uuid.UUID, object_type: str, object_id: uuid.UUID
+) -> QueryRun | None:
+    """Последняя удачная проверка объекта каталога (раздел 14, правило 15.2)."""
+    stmt = (
+        select(QueryRun)
+        .where(
+            QueryRun.company_id == company_id,
+            QueryRun.object_type == object_type,
+            QueryRun.object_id == object_id,
+            QueryRun.status == QueryStatus.DONE,
+        )
+        .order_by(QueryRun.created_at.desc())
+        .limit(1)
+    )
+    return await session.scalar(stmt)

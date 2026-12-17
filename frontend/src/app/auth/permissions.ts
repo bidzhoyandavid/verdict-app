@@ -5,7 +5,14 @@ import { useMe } from '@/api/auth'
  * Фронт только прячет кнопки: запрет всё равно проверяет сервер.
  */
 export type Permission =
-  'company.view' | 'members.manage' | 'teams.manage' | 'company.context.edit' | 'connections.manage'
+  | 'company.view'
+  | 'members.manage'
+  | 'teams.manage'
+  | 'company.context.edit'
+  | 'connections.manage'
+  | 'catalog.manage'
+  | 'catalog.propose'
+  | 'catalog.verify'
 
 export function usePermission(permission: Permission): boolean {
   const me = useMe()

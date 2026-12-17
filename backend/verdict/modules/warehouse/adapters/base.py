@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -128,7 +129,11 @@ class Probe:
 
 
 class WarehouseAdapter(Protocol):
-    """Один интерфейс на три СУБД: PostgreSQL, ClickHouse, BigQuery."""
+    """Один интерфейс на три СУБД: PostgreSQL, ClickHouse, BigQuery.
+
+    `params` — значения шаблона (`warehouse/template.py`). Адаптер связывает их
+    средствами драйвера: в текст запроса значение не попадает никогда.
+    """
 
     async def probe(self) -> Probe: ...
 
@@ -138,6 +143,10 @@ class WarehouseAdapter(Protocol):
 
     async def catalog(self) -> list[TableSchema]: ...
 
-    async def estimate(self, sql: str, limits: Limits) -> Estimate: ...
+    async def estimate(
+        self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
+    ) -> Estimate: ...
 
-    async def execute(self, sql: str, limits: Limits) -> QueryResult: ...
+    async def execute(
+        self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
+    ) -> QueryResult: ...

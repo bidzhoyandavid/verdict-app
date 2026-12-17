@@ -2,7 +2,7 @@ import { Navigate, type RouteObject } from 'react-router'
 
 import { RequireAuth } from '@/app/auth/RequireAuth'
 import { AppLayout } from '@/app/layout/AppLayout'
-import { ALL_SECTIONS, HOME_PATH } from '@/app/routes'
+import { ALL_SECTIONS, HOME_PATH, REAL_STAGE_3 } from '@/app/routes'
 import { AcceptInvitePage } from '@/pages/auth/AcceptInvitePage'
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
@@ -11,6 +11,8 @@ import { NotFoundPage } from '@/pages/not-found/NotFoundPage'
 import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
 import { CompanyContextPage } from '@/pages/company/CompanyContextPage'
 import { ConnectionsPage } from '@/pages/connections/ConnectionsPage'
+import { MetricsPage } from '@/pages/metrics/MetricsPage'
+import { QueriesPage } from '@/pages/queries/QueriesPage'
 import { MembersPage } from '@/pages/members/MembersPage'
 import { TeamPage } from '@/pages/members/TeamPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
@@ -36,7 +38,12 @@ export const routes: RouteObject[] = [
           { path: '/settings/context', element: <CompanyContextPage /> },
           // Экран этапа 2.
           { path: '/settings/connections', element: <ConnectionsPage /> },
-          ...ALL_SECTIONS.filter((section) => section.stage > 2).map((section) => ({
+          // Экран этапа 3.
+          { path: '/settings/metrics', element: <MetricsPage /> },
+          { path: '/settings/queries', element: <QueriesPage /> },
+          ...ALL_SECTIONS.filter(
+            (section) => section.stage > 2 && !REAL_STAGE_3.has(section.path),
+          ).map((section) => ({
             path: section.path,
             element: <PlaceholderPage section={section} />,
           })),

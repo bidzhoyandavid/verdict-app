@@ -15,9 +15,10 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Any, Protocol
 
 from verdict.modules.warehouse.adapters.base import (
@@ -82,10 +83,22 @@ class BigQueryClient(Protocol):
 
     async def describe(self, dataset: str, table: str) -> TableSchema: ...
 
-    async def dry_run(self, sql: str, *, maximum_bytes_billed: int | None) -> DryRun: ...
+    async def dry_run(
+        self,
+        sql: str,
+        *,
+        maximum_bytes_billed: int | None,
+        params: Mapping[str, Any] | None = None,
+    ) -> DryRun: ...
 
     async def run(
-        self, sql: str, *, maximum_bytes_billed: int | None, timeout_seconds: int, max_rows: int
+        self,
+        sql: str,
+        *,
+        maximum_bytes_billed: int | None,
+        timeout_seconds: int,
+        max_rows: int,
+        params: Mapping[str, Any] | None = None,
     ) -> Rows: ...
 
 
@@ -135,8 +148,12 @@ class BigQueryAdapter:
         tables = await self._client.list_tables()
         return [await self._client.describe(table.schema, table.name) for table in tables]
 
-    async def estimate(self, sql: str, limits: Limits) -> Estimate:
-        dry = await self._client.dry_run(sql, maximum_bytes_billed=limits.max_scanned_bytes)
+    async def estimate(
+        self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
+    ) -> Estimate:
+        dry = await self._client.dry_run(
+            sql, maximum_bytes_billed=limits.max_scanned_bytes, params=params
+        )
         return Estimate(
             bytes_scanned=dry.bytes_processed,
             details={
@@ -146,13 +163,16 @@ class BigQueryAdapter:
             },
         )
 
-    async def execute(self, sql: str, limits: Limits) -> QueryResult:
+    async def execute(
+        self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
+    ) -> QueryResult:
         started = time.monotonic()
         result = await self._client.run(
             sql,
             maximum_bytes_billed=limits.max_scanned_bytes,
             timeout_seconds=limits.timeout_seconds,
             max_rows=limits.max_result_rows + 1,
+            params=params,
         )
         rows = result.rows
         return QueryResult(
@@ -248,13 +268,22 @@ class GoogleBigQueryClient:
 
         return await asyncio.to_thread(call)
 
-    async def dry_run(self, sql: str, *, maximum_bytes_billed: int | None) -> DryRun:
+    async def dry_run(
+        self,
+        sql: str,
+        *,
+        maximum_bytes_billed: int | None,
+        params: Mapping[str, Any] | None = None,
+    ) -> DryRun:
         def call() -> DryRun:
             from google.cloud import bigquery
 
             client = self._bigquery()
             config = bigquery.QueryJobConfig(
-                dry_run=True, use_query_cache=False, maximum_bytes_billed=maximum_bytes_billed
+                dry_run=True,
+                use_query_cache=False,
+                maximum_bytes_billed=maximum_bytes_billed,
+                query_parameters=_query_parameters(params),
             )
             with _api_errors():
                 job = client.query(sql, job_config=config)
@@ -263,13 +292,22 @@ class GoogleBigQueryClient:
         return await asyncio.to_thread(call)
 
     async def run(
-        self, sql: str, *, maximum_bytes_billed: int | None, timeout_seconds: int, max_rows: int
+        self,
+        sql: str,
+        *,
+        maximum_bytes_billed: int | None,
+        timeout_seconds: int,
+        max_rows: int,
+        params: Mapping[str, Any] | None = None,
     ) -> Rows:
         def call() -> Rows:
             from google.cloud import bigquery
 
             client = self._bigquery()
-            config = bigquery.QueryJobConfig(maximum_bytes_billed=maximum_bytes_billed)
+            config = bigquery.QueryJobConfig(
+                maximum_bytes_billed=maximum_bytes_billed,
+                query_parameters=_query_parameters(params),
+            )
             with _api_errors():
                 job = client.query(sql, job_config=config)
                 iterator = job.result(timeout=timeout_seconds, max_results=max_rows)
@@ -283,6 +321,24 @@ class GoogleBigQueryClient:
             )
 
         return await asyncio.to_thread(call)
+
+
+def _query_parameters(params: Mapping[str, Any] | None) -> list[Any]:
+    """Значения шаблона — именованными параметрами задания (@start, @experiment).
+
+    Тип задаётся по самому значению: `template.py` разрешает только дату,
+    время и короткую строку, поэтому угадывать нечего.
+    """
+    if not params:
+        return []
+    from google.cloud import bigquery
+
+    kinds = {date: "DATE", datetime: "TIMESTAMP", int: "INT64", float: "FLOAT64"}
+    built: list[Any] = []
+    for name, value in params.items():
+        kind = next((sql_type for py, sql_type in kinds.items() if type(value) is py), "STRING")
+        built.append(bigquery.ScalarQueryParameter(name, kind, value))
+    return built
 
 
 def _test_permissions(client: Any) -> list[str]:
