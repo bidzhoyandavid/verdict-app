@@ -62,7 +62,8 @@ def upgrade() -> None:
             name=op.f("ck_query_run_source"),
         ),
         sa.CheckConstraint(
-            "status IN ('estimated', 'needs_confirmation', 'confirmed', 'running', 'done', 'failed', 'refused')",
+            "status IN ('estimated', 'needs_confirmation', 'confirmed', 'running',"
+            " 'done', 'failed', 'refused')",
             name=op.f("ck_query_run_status"),
         ),
         sa.CheckConstraint(
