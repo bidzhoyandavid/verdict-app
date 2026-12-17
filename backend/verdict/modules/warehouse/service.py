@@ -640,3 +640,21 @@ async def list_active_connections(session: AsyncSession, company_id: uuid.UUID) 
         for connection in await list_connections(session, company_id)
         if connection.status == ConnectionStatus.ACTIVE
     ]
+
+
+# Схема по умолчанию для таблиц, написанных без схемы.
+_DEFAULT_SCHEMA: dict[Driver, str] = {
+    Driver.POSTGRES: "public",
+    Driver.CLICKHOUSE: "",  # база подключения
+    Driver.BIGQUERY: "",  # датасет из свойств драйвера
+}
+
+
+def default_schema_of(connection: Connection) -> str:
+    """Куда относить таблицы, написанные без схемы: `public`, база, датасет."""
+    driver = Driver(connection.driver)
+    if driver is Driver.POSTGRES:
+        return _DEFAULT_SCHEMA[driver]
+    if driver is Driver.CLICKHOUSE:
+        return connection.database
+    return str(connection.options.get("dataset", "")) or connection.database

@@ -403,13 +403,13 @@ async def test_example_is_created_with_its_first_version(
         connection_id=connection.id,
         when_to_use="Когда нужно сопоставить события с назначением в вариант",
         sql="SELECT user_id, variant FROM shop.assignments",
-        tables=["shop.assignments"],
     )
     await db.commit()
 
     assert version.number == 1
     assert version.dialect == connection.driver
     assert example.status == CatalogStatus.ACTIVE
+    # Таблицы определил разбор запроса, а не автор формы (шаг 5).
     assert version.tables == ["shop.assignments"]
 
 

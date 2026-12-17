@@ -156,3 +156,18 @@ async def version_summary(
     for version in (await session.scalars(stmt)).all():
         found.setdefault(version.metric_id, []).append(version)
     return found
+
+
+async def example_version_summary(
+    session: AsyncSession, *, company_id: uuid.UUID
+) -> dict[uuid.UUID, list[QueryExampleVersion]]:
+    """Версии всех примеров компании одним запросом — для списка S5."""
+    stmt = (
+        select(QueryExampleVersion)
+        .where(QueryExampleVersion.company_id == company_id)
+        .order_by(QueryExampleVersion.number.desc())
+    )
+    found: dict[uuid.UUID, list[QueryExampleVersion]] = {}
+    for version in (await session.scalars(stmt)).all():
+        found.setdefault(version.example_id, []).append(version)
+    return found

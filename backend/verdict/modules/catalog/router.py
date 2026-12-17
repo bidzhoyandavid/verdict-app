@@ -16,14 +16,29 @@ from verdict.modules.auth.deps import AppSettings, DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.catalog import check as catalog_check
 from verdict.modules.catalog import repo, service, tasks
-from verdict.modules.catalog.models import Metric, MetricVersion
+from verdict.modules.catalog.models import (
+    Metric,
+    MetricVersion,
+    QueryExample,
+    QueryExampleVersion,
+)
 from verdict.modules.catalog.schemas import (
     CheckIn,
     CheckRunOut,
+    DeclineIn,
+    DiffOut,
+    ExampleCardOut,
+    ExampleIn,
+    ExampleOut,
+    ExamplesOut,
+    ExampleVersionIn,
+    ExampleVersionOut,
     MetricCardOut,
     MetricIn,
     MetricOut,
     MetricsOut,
+    ProposeExampleIn,
+    RenameIn,
     SqlVersionIn,
     VersionOut,
 )
@@ -317,3 +332,269 @@ async def verify_version(
     )
     await session.commit()
     return _version_out(version)
+
+
+# --- библиотека примеров запросов (S5, S5b) ------------------------------------------
+
+
+def _example_version_out(version: QueryExampleVersion) -> ExampleVersionOut:
+    return ExampleVersionOut(
+        id=version.id,
+        number=version.number,
+        when_to_use=version.when_to_use,
+        sql=version.sql,
+        dialect=version.dialect,
+        tables=list(version.tables or []),
+        params=list(version.params or []),
+        created_by=version.created_by,
+        created_at=version.created_at,
+        verified_by=version.verified_by,
+        verified_at=version.verified_at,
+    )
+
+
+def _example_out(example: QueryExample, versions: list[QueryExampleVersion]) -> ExampleOut:
+    return ExampleOut(
+        id=example.id,
+        title=example.title,
+        connection_id=example.connection_id,
+        status=example.status,
+        sql_status=service.sql_status(versions),
+        origin=example.origin or {},
+        version_count=len(versions),
+        tables=list(versions[0].tables or []) if versions else [],
+        created_by=example.created_by,
+        created_at=example.created_at,
+        archived_at=example.archived_at,
+    )
+
+
+def _example_card_out(example: QueryExample, versions: list[QueryExampleVersion]) -> ExampleCardOut:
+    return ExampleCardOut(
+        **_example_out(example, versions).model_dump(),
+        versions=[_example_version_out(version) for version in versions],
+    )
+
+
+async def _example_card(
+    session: DbSession, company_id: uuid.UUID, example: QueryExample
+) -> ExampleCardOut:
+    versions = await repo.list_example_versions(
+        session, company_id=company_id, example_id=example.id
+    )
+    return _example_card_out(example, versions)
+
+
+@router.get("/examples", response_model=ExamplesOut)
+async def list_examples(
+    session: DbSession, principal: ViewCatalog, include_archived: bool = False
+) -> ExamplesOut:
+    company_id = principal.user.company_id
+    examples = await repo.list_examples(session, company_id, include_archived=include_archived)
+    versions = await repo.example_version_summary(session, company_id=company_id)
+    return ExamplesOut(
+        examples=[_example_out(example, versions.get(example.id, [])) for example in examples]
+    )
+
+
+@router.post("/examples", response_model=ExampleCardOut, status_code=status.HTTP_201_CREATED)
+async def create_example(
+    payload: ExampleIn, session: DbSession, principal: EditCatalog
+) -> ExampleCardOut:
+    """Пример заводится вместе с первой версией: пример без SQL бессмыслен."""
+    proposed = not can(Role(principal.user.role), Permission.MANAGE_CATALOG)
+    example, _ = await service.create_example(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        title=payload.title,
+        connection_id=payload.connection_id,
+        when_to_use=payload.when_to_use,
+        sql=payload.sql,
+        proposed=proposed,
+    )
+    await session.commit()
+    return await _example_card(session, principal.user.company_id, example)
+
+
+@router.post(
+    "/examples/proposals", response_model=ExampleCardOut, status_code=status.HTTP_201_CREATED
+)
+async def propose_example(
+    payload: ProposeExampleIn, session: DbSession, principal: ViewCatalog
+) -> ExampleCardOut:
+    """Точка входа M4: исправленный в тесте запрос — в библиотеку, как предложение.
+
+    Право здесь мягче остальных нарочно: предлагать может любой, кто работает с
+    тестом, а решают владелец или аналитик (раздел 16). Запись приходит со
+    статусом «предложен» и сама ничего не меняет.
+    """
+    example, _ = await service.propose_example(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        title=payload.title,
+        connection_id=payload.connection_id,
+        when_to_use=payload.when_to_use,
+        sql=payload.sql,
+        origin=dict(payload.origin),
+    )
+    await session.commit()
+    return await _example_card(session, principal.user.company_id, example)
+
+
+@router.get("/examples/{example_id}", response_model=ExampleCardOut)
+async def get_example(
+    example_id: uuid.UUID, session: DbSession, principal: ViewCatalog
+) -> ExampleCardOut:
+    company_id = principal.user.company_id
+    example = await service.get_example(session, company_id=company_id, example_id=example_id)
+    return await _example_card(session, company_id, example)
+
+
+@router.patch("/examples/{example_id}", response_model=ExampleCardOut)
+async def rename_example(
+    example_id: uuid.UUID, payload: RenameIn, session: DbSession, principal: ManageCatalog
+) -> ExampleCardOut:
+    """Переименовать. SQL и «когда использовать» меняются версией (правило 15.2)."""
+    example = await service.rename_example(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        example_id=example_id,
+        title=payload.title,
+    )
+    await session.commit()
+    return await _example_card(session, principal.user.company_id, example)
+
+
+@router.post(
+    "/examples/{example_id}/versions",
+    response_model=ExampleVersionOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_example_version(
+    example_id: uuid.UUID,
+    payload: ExampleVersionIn,
+    session: DbSession,
+    principal: ManageCatalog,
+) -> ExampleVersionOut:
+    """Новая версия: прежняя цела, одобренные тесты остаются на своей (правило 15.2)."""
+    version = await service.add_example_version(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        example_id=example_id,
+        when_to_use=payload.when_to_use,
+        sql=payload.sql,
+    )
+    await session.commit()
+    return _example_version_out(version)
+
+
+@router.get("/examples/{example_id}/versions/{version_id}/diff", response_model=DiffOut)
+async def diff_example_version(
+    example_id: uuid.UUID, version_id: uuid.UUID, session: DbSession, principal: ViewCatalog
+) -> DiffOut:
+    """Разница с предыдущей версией (S5b). Считает её сервер: diff — не дело экрана."""
+    company_id = principal.user.company_id
+    await service.get_example(session, company_id=company_id, example_id=example_id)
+    versions = await repo.list_example_versions(
+        session, company_id=company_id, example_id=example_id
+    )
+    diff = service.version_diff(versions, version_id=version_id)
+    return DiffOut(
+        version_id=diff.version_id,
+        number=diff.number,
+        compared_to=diff.compared_to,
+        compared_to_number=diff.compared_to_number,
+        sql_diff=diff.sql_diff,
+        when_to_use_diff=diff.when_to_use_diff,
+    )
+
+
+@router.post("/examples/{example_id}/accept", response_model=ExampleCardOut)
+async def accept_example(
+    example_id: uuid.UUID, session: DbSession, principal: ManageCatalog
+) -> ExampleCardOut:
+    company_id = principal.user.company_id
+    example = await service.get_example(session, company_id=company_id, example_id=example_id)
+    await service.accept(session, company_id=company_id, actor_id=principal.user.id, item=example)
+    await session.commit()
+    return await _example_card(session, company_id, example)
+
+
+@router.post("/examples/{example_id}/decline", response_model=ExampleCardOut)
+async def decline_example(
+    example_id: uuid.UUID, payload: DeclineIn, session: DbSession, principal: ManageCatalog
+) -> ExampleCardOut:
+    """Отклонённое предложение уходит в архив, а не исчезает: это след работы."""
+    company_id = principal.user.company_id
+    example = await service.get_example(session, company_id=company_id, example_id=example_id)
+    await service.decline(
+        session,
+        company_id=company_id,
+        actor_id=principal.user.id,
+        item=example,
+        reason=payload.reason,
+    )
+    await session.commit()
+    return await _example_card(session, company_id, example)
+
+
+@router.post("/examples/{example_id}/archive", response_model=ExampleCardOut)
+async def archive_example(
+    example_id: uuid.UUID, session: DbSession, principal: ManageCatalog
+) -> ExampleCardOut:
+    company_id = principal.user.company_id
+    example = await service.get_example(session, company_id=company_id, example_id=example_id)
+    await service.archive(session, company_id=company_id, actor_id=principal.user.id, item=example)
+    await session.commit()
+    return await _example_card(session, company_id, example)
+
+
+@router.post(
+    "/example-versions/{version_id}/checks",
+    response_model=CheckRunOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_example_check(
+    version_id: uuid.UUID,
+    payload: CheckIn,
+    session: DbSession,
+    principal: ManageCatalog,
+    settings: AppSettings,
+) -> CheckRunOut:
+    """Проверка примера на данных (S5b): тот же путь, что у метрики."""
+    verdict = await catalog_check.check_example_version(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        version_id=version_id,
+        request=catalog_check.CheckRequest(
+            start=payload.start,
+            end=payload.end,
+            experiment=payload.experiment,
+            exposure=payload.exposure,
+        ),
+        settings=settings,
+    )
+    await session.commit()
+    if verdict.may_run and verdict.run.status == QueryStatus.ESTIMATED:
+        await tasks.check_later(verdict.run.id)
+    return _run_out(verdict.run, needs_confirmation=verdict.needs_confirmation)
+
+
+@router.post("/example-versions/{version_id}/verify", response_model=ExampleVersionOut)
+async def verify_example_version(
+    version_id: uuid.UUID, session: DbSession, principal: VerifySql
+) -> ExampleVersionOut:
+    """«Отметить проверенным» для примера — тоже только аналитик (раздел 16)."""
+    version = await catalog_check.verify_example_version(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        version_id=version_id,
+    )
+    await session.commit()
+    return _example_version_out(version)

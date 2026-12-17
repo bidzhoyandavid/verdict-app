@@ -191,6 +191,31 @@ def check(
     `default_schema` — куда относить таблицы без схемы (`public` в PostgreSQL,
     база подключения в ClickHouse, датасет в BigQuery).
     """
+    tree, checked = _scan(sql, driver=driver, default_schema=default_schema)
+    _reject_hidden(tree, tables=checked.tables, visible=visible)
+    return checked
+
+
+def read_only(sql: str, *, driver: Driver, default_schema: str = "") -> CheckedQuery:
+    """Разобрать запрос и убедиться, что это чтение. Видимость таблиц не трогает.
+
+    Нужно там, где таблицы определяются разбором, а не сверяются со списком:
+    пример запроса сохраняют и без привязки к видимым таблицам конкретного
+    подключения — `{exposure}` выбирают только при проверке. Видимость всё
+    равно проверит `check` перед выполнением.
+    """
+    return _scan(sql, driver=driver, default_schema=default_schema)[1]
+
+
+def _scan(sql: str, *, driver: Driver, default_schema: str) -> tuple[exp.Expression, CheckedQuery]:
+    tree = _parse(sql, driver=driver)
+    _reject_writes(tree)
+    _reject_functions(tree)
+    tables = _tables(tree, default_schema=default_schema)
+    return tree, CheckedQuery(sql=sql.strip().rstrip(";").strip(), tables=tables)
+
+
+def _parse(sql: str, *, driver: Driver) -> exp.Expression:
     text = sql.strip().rstrip(";").strip()
     if not text:
         raise SqlGuardError("sql_empty")
@@ -208,12 +233,7 @@ def check(
     tree = statements[0]
     if not isinstance(tree, exp.Select | exp.Union | exp.Subquery):
         raise SqlGuardError("sql_not_select")
-
-    _reject_writes(tree)
-    _reject_functions(tree)
-    tables = _tables(tree, default_schema=default_schema)
-    _reject_hidden(tree, tables=tables, visible=visible)
-    return CheckedQuery(sql=text, tables=tables)
+    return tree
 
 
 def _reject_writes(tree: exp.Expression) -> None:

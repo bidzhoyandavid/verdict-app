@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import difflib
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -29,7 +30,8 @@ from verdict.modules.catalog.models import (
     SqlStatus,
 )
 from verdict.modules.warehouse import service as warehouse
-from verdict.modules.warehouse import template
+from verdict.modules.warehouse import sqlguard, template
+from verdict.modules.warehouse.models import Driver
 
 register_messages(
     {
@@ -283,6 +285,35 @@ async def get_metric_version(
     return version
 
 
+# Подставное имя для `{exposure}` при разборе: таблицу назначений выбирают
+# только при проверке, а разобрать запрос нужно уже при сохранении.
+EXPOSURE_PLACEHOLDER = "verdict_exposure_placeholder"
+
+
+def detected_tables(sql: str, *, driver: Driver, default_schema: str = "") -> list[str]:
+    """Таблицы примера — из разбора запроса, а не из рук автора (S5b).
+
+    Разбирается текст с подставленными значениями: `{start}` не разберёт ни
+    один диалект. Видимость таблиц здесь не проверяется — `{exposure}` ещё не
+    выбран, а перед выполнением её всё равно проверит `sqlguard.check`.
+    """
+    values: dict[str, Any] = {
+        "start": datetime.now(UTC),
+        "end": datetime.now(UTC),
+        "experiment": "sample",
+        "exposure": EXPOSURE_PLACEHOLDER,
+    }
+    rendered = template.render(sql, driver=driver, values=values, default_schema=default_schema)
+    checked = sqlguard.read_only(
+        rendered.sql_for_guard, driver=driver, default_schema=default_schema
+    )
+    return [
+        f"{table.schema}.{table.name}".strip(".")
+        for table in checked.tables
+        if table.name != EXPOSURE_PLACEHOLDER
+    ]
+
+
 # --- примеры запросов (M3, M4) -------------------------------------------------------
 
 
@@ -295,7 +326,6 @@ async def create_example(
     connection_id: uuid.UUID,
     when_to_use: str,
     sql: str,
-    tables: Sequence[str] = (),
     proposed: bool = False,
     origin: dict[str, Any] | None = None,
 ) -> tuple[QueryExample, QueryExampleVersion]:
@@ -327,7 +357,11 @@ async def create_example(
         when_to_use=when_to_use.strip(),
         sql=sql.strip(),
         dialect=connection.driver,
-        tables=list(tables),
+        tables=detected_tables(
+            sql,
+            driver=Driver(connection.driver),
+            default_schema=warehouse.default_schema_of(connection),
+        ),
         params=list(params),
         created_by=actor_id,
     )
@@ -391,7 +425,6 @@ async def add_example_version(
     example_id: uuid.UUID,
     when_to_use: str,
     sql: str,
-    tables: Sequence[str] = (),
 ) -> QueryExampleVersion:
     """Новая версия примера: S5b показывает разницу со старой, старая цела."""
     example = await get_example(session, company_id=company_id, example_id=example_id)
@@ -417,7 +450,11 @@ async def add_example_version(
         when_to_use=when_to_use.strip(),
         sql=clean_sql,
         dialect=connection.driver,
-        tables=list(tables),
+        tables=detected_tables(
+            clean_sql,
+            driver=Driver(connection.driver),
+            default_schema=warehouse.default_schema_of(connection),
+        ),
         params=list(params),
         created_by=actor_id,
     )
@@ -498,3 +535,113 @@ async def archive(
         details={},
     )
     return item
+
+
+async def decline(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    item: Metric | QueryExample,
+    reason: str = "",
+) -> Metric | QueryExample:
+    """Отклонить предложение (S5: «Принять» / «Отклонить»).
+
+    Отклонённое уходит в архив, а не удаляется: предложение ассистента из
+    исправлений в тесте (M4) — след работы, и видеть его потом полезнее, чем
+    получить то же предложение снова.
+    """
+    if item.status != CatalogStatus.PROPOSED:
+        raise ConflictError("catalog_not_proposed")
+    item.status = CatalogStatus.ARCHIVED
+    item.archived_at = datetime.now(UTC)
+    await session.flush()
+    audit.record(
+        session,
+        action="catalog.proposal.declined",
+        object_type=item.__tablename__,
+        object_id=item.id,
+        company_id=company_id,
+        actor_id=actor_id,
+        details={"reason": reason[:500]},
+    )
+    return item
+
+
+async def propose_example(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    title: str,
+    connection_id: uuid.UUID,
+    when_to_use: str,
+    sql: str,
+    origin: dict[str, Any] | None = None,
+) -> tuple[QueryExample, QueryExampleVersion]:
+    """Точка входа M4: «сохранить исправленный запрос в библиотеку».
+
+    Зовут её этапы 5 и 7 — из исправлений аналитика в тесте. На этапе 3 звать
+    нечему, поэтому здесь только сама точка и её API: запись приходит со
+    статусом «предложен» и ждёт владельца или аналитика (раздел 16).
+
+    `origin` — откуда пришло предложение: id теста, шага, запроса. Без него
+    принимающий не поймёт, что именно исправляли.
+    """
+    return await create_example(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        title=title,
+        connection_id=connection_id,
+        when_to_use=when_to_use,
+        sql=sql,
+        proposed=True,
+        origin=origin,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class VersionDiff:
+    """Разница двух версий примера. Схема API строится из неё, не наоборот."""
+
+    version_id: uuid.UUID
+    number: int
+    compared_to: uuid.UUID | None
+    compared_to_number: int | None
+    sql_diff: list[str]
+    when_to_use_diff: list[str]
+
+
+def version_diff(versions: Sequence[QueryExampleVersion], *, version_id: uuid.UUID) -> VersionDiff:
+    """Разница версии с предыдущей (S5b).
+
+    Считает сервер, а не экран: разницу читают и люди, и журнал, и она должна
+    быть одна и та же. Версии приходят от новой к старой.
+    """
+    ordered = sorted(versions, key=lambda version: version.number)
+    current = next((version for version in ordered if version.id == version_id), None)
+    if current is None:
+        raise NotFoundError()
+    previous = next(
+        (version for version in reversed(ordered) if version.number < current.number), None
+    )
+    return VersionDiff(
+        version_id=current.id,
+        number=current.number,
+        compared_to=previous.id if previous else None,
+        compared_to_number=previous.number if previous else None,
+        sql_diff=_diff_lines(previous.sql if previous else "", current.sql),
+        when_to_use_diff=_diff_lines(previous.when_to_use if previous else "", current.when_to_use),
+    )
+
+
+def _diff_lines(before: str, after: str) -> list[str]:
+    """Единый diff без заголовков файлов: показывать нечего, кроме строк."""
+    if before == after:
+        return []
+    return [
+        line
+        for line in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=2)
+        if not line.startswith(("---", "+++"))
+    ]

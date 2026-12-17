@@ -63,13 +63,6 @@ register_messages(
     }
 )
 
-# Схема по умолчанию для таблиц, написанных без схемы.
-DEFAULT_SCHEMA: dict[Driver, str] = {
-    Driver.POSTGRES: "public",
-    Driver.CLICKHOUSE: "",  # база подключения, подставляется ниже
-    Driver.BIGQUERY: "",  # датасет из свойств драйвера
-}
-
 
 class QueryRefused(AppError):
     status_code = 422
@@ -100,12 +93,8 @@ class Verdict:
 
 
 def default_schema(connection: Connection) -> str:
-    driver = Driver(connection.driver)
-    if driver is Driver.POSTGRES:
-        return DEFAULT_SCHEMA[driver]
-    if driver is Driver.CLICKHOUSE:
-        return connection.database
-    return str(connection.options.get("dataset", "")) or connection.database
+    """Схему по умолчанию знает `service`: это свойство подключения, не запроса."""
+    return service.default_schema_of(connection)
 
 
 def over_limit(
