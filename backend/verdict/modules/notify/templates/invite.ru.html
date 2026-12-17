@@ -1,0 +1,16 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>
+    {% if inviter_name %}{{ inviter_name }} приглашает вас{% else %}Вас приглашают{% endif %}
+    в&nbsp;Verdict — компания «{{ company_name }}», роль&nbsp;— {{ role_name }}.
+  </p>
+  {% if team_names %}<p>Команды: {{ team_names | join(', ') }}.</p>{% endif %}
+  {% with label = 'Создать аккаунт' %}{% include "_button.html" %}{% endwith %}
+  <p>Ссылка действует {{ expires_days }} дн. Если кнопка не работает, откройте адрес:<br>
+    <a href="{{ link }}" style="color:#1b1f24">{{ link }}</a></p>
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что ваш адрес указали при приглашении в Verdict.
+  Если вы никого не ждали, просто не переходите по ссылке.
+{% endblock %}

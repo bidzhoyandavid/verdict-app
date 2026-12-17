@@ -1,0 +1,47 @@
+"""Матрица прав — раздел 16 ТЗ. Единственный источник для бэкенда и фронта.
+
+Здесь — права по роли. Права, зависящие от отношения к объекту («автор»,
+«одобряющий команды, не автор»), проверяются функциями рядом, когда появятся
+их объекты (этапы 4–8). Строки раздела 16 добавляются на этапе, где появляется
+действие; тест прав генерируется из этой матрицы.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from verdict.modules.org.models import Role
+
+
+class Permission(StrEnum):
+    VIEW_COMPANY_SETTINGS = "company.view"
+    # «Приглашать, менять роли, отключать участников»
+    MANAGE_MEMBERS = "members.manage"
+    # «Создавать и менять команды, назначать одобряющих»
+    MANAGE_TEAMS = "teams.manage"
+    # «Менять контекст компании»
+    EDIT_COMPANY_CONTEXT = "company.context.edit"
+
+
+_ALL = frozenset(Role)
+
+MATRIX: dict[Permission, frozenset[Role]] = {
+    # Настройки компании видят все; редактируют — по строкам ниже (screens-spec 0.1).
+    Permission.VIEW_COMPANY_SETTINGS: _ALL,
+    Permission.MANAGE_MEMBERS: frozenset({Role.OWNER}),
+    Permission.MANAGE_TEAMS: frozenset({Role.OWNER}),
+    Permission.EDIT_COMPANY_CONTEXT: frozenset({Role.OWNER, Role.ANALYST}),
+}
+
+# Кого можно назначить одобряющим команды: «Брать в работу, одобрять» — аналитик,
+# и владелец, если он одобряющий (раздел 16).
+APPROVER_ROLES = frozenset({Role.OWNER, Role.ANALYST})
+
+
+def can(role: Role | str, permission: Permission) -> bool:
+    return Role(role) in MATRIX[permission]
+
+
+def permissions_for(role: Role | str) -> list[Permission]:
+    """Права роли — для ответа /me: фронт по ним прячет кнопки."""
+    return [permission for permission in Permission if can(role, permission)]

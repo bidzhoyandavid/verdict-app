@@ -24,12 +24,15 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
 COMPOSE_TEST = ROOT / "deploy" / "compose.test.yml"
 COMPOSE_TEST_DB = "postgresql://verdict:verdict@localhost:5434/verdict_test"
+# Окружение проверок из deploy/compose.test.yml: Mailpit на сдвинутых портах.
+COMPOSE_TEST_MAIL = {"E2E_SMTP_PORT": "1026", "E2E_MAILPIT_URL": "http://127.0.0.1:8026"}
 LAST_STAGE = 10
 
 
@@ -107,9 +110,125 @@ def frontend_tags() -> tuple[bool, str]:
 
 def frontend_tests(up_to: int) -> tuple[bool, str]:
     pattern = r"\[stage(" + "|".join(str(n) for n in range(up_to + 1)) + r")\]"
-    code, out = _run([_exe("pnpm"), "exec", "vitest", "run", "-t", pattern], FRONTEND)
+    # vitest — через node, а не pnpm: на Windows pnpm — это .cmd, и cmd.exe режет
+    # аргумент по `|` из шаблона, как конвейер.
+    vitest = FRONTEND / "node_modules" / "vitest" / "vitest.mjs"
+    code, out = _run([_exe("node"), str(vitest), "run", "-t", pattern], FRONTEND)
     summary = next((line for line in out.splitlines() if line.strip().startswith("Tests")), "")
     return code == 0, " ".join(summary.split())
+
+
+# Проверки целостности: каждая должна вернуть ноль строк. Внешние ключи база держит
+# сама, поэтому здесь — то, чего ключом не выразить: роли, состав команд, следы писем.
+INTEGRITY_CHECKS: tuple[tuple[str, str], ...] = (
+    (
+        # Владелец сразу после заведения компании ещё `invited` — это нормально;
+        # нарушение — когда владельцев не осталось вовсе или все отключены.
+        "компания без владельца",
+        """
+        select c.id from company c
+        where c.status = 'active' and not exists (
+            select 1 from users u
+            where u.company_id = c.id and u.role = 'owner'
+              and u.status <> 'disabled' and u.disabled_at is null
+        )
+        """,
+    ),
+    (
+        "участник команды из другой компании",
+        """
+        select tm.team_id, tm.user_id from team_member tm
+        join team t on t.id = tm.team_id
+        join users u on u.id = tm.user_id
+        where tm.company_id <> t.company_id or u.company_id <> t.company_id
+        """,
+    ),
+    (
+        "одобряющий не состоит в команде",
+        """
+        select ta.team_id, ta.user_id from team_approver ta
+        where not exists (
+            select 1 from team_member tm
+            where tm.team_id = ta.team_id and tm.user_id = ta.user_id
+        )
+        """,
+    ),
+    (
+        "одобряющий без права одобрять (продакт или отключённый)",
+        """
+        select ta.team_id, ta.user_id from team_approver ta
+        join users u on u.id = ta.user_id
+        where u.role = 'product' or u.disabled_at is not null
+        """,
+    ),
+    (
+        "сессия или токен без пользователя",
+        """
+        select s.id, null::uuid as token_id from auth_session s
+        where not exists (select 1 from users u where u.id = s.user_id)
+        union all
+        select null::uuid, e.id from email_token e
+        where not exists (select 1 from users u where u.id = e.user_id)
+        """,
+    ),
+    (
+        "письмо отправлено без отметки времени",
+        "select id from notification where status = 'sent' and sent_at is null",
+    ),
+    (
+        "письмо и его токен из разных компаний",
+        """
+        select n.id from notification n
+        join email_token e on e.id = n.email_token_id
+        where e.company_id <> n.company_id or e.user_id <> n.user_id
+        """,
+    ),
+)
+
+
+def db_integrity(database_url: str) -> tuple[bool, str]:
+    import psycopg
+
+    broken: list[str] = []
+    try:
+        with psycopg.connect(database_url) as connection, connection.cursor() as cursor:
+            for name, sql in INTEGRITY_CHECKS:
+                cursor.execute(sql)
+                rows = cursor.fetchall()
+                if rows:
+                    broken.append(f"{name}: {len(rows)}")
+                    print(f"целостность нарушена — {name}: {rows[:5]}")
+    except psycopg.Error as error:
+        return False, str(error).splitlines()[0]
+    if broken:
+        return False, "; ".join(broken)
+    return True, f"{len(INTEGRITY_CHECKS)} проверок, нарушений нет"
+
+
+def e2e_url(database_url: str) -> str:
+    """Своя база для сквозных: pytest работает в verdict_test и чистит её за собой."""
+    parts = urlsplit(database_url)
+    return urlunsplit(parts._replace(path="/verdict"))
+
+
+def e2e_tests(up_to: int, database_url: str, mail_env: dict[str, str]) -> tuple[bool, str]:
+    # Превью отдаёт собранный фронт, поэтому сборка — часть шага.
+    code, _ = _run([_exe("pnpm"), "build"], FRONTEND, quiet=True)
+    if code != 0:
+        return False, "сборка фронта не прошла"
+
+    grep = "|".join(f"@stage{n}" for n in range(up_to + 1))
+    # Playwright — через node, а не pnpm: на Windows pnpm — это .cmd, и cmd.exe
+    # принял бы `|` из шаблона за конвейер (как и с vitest выше).
+    cli = FRONTEND / "node_modules" / "@playwright" / "test" / "cli.js"
+    code, out = _run(
+        [_exe("node"), str(cli), "test", "--grep", grep],
+        FRONTEND,
+        {"E2E_DATABASE_URL": database_url, "CI": "1", **mail_env},
+    )
+    tail = (line.strip() for line in reversed(out.splitlines()))
+    summary = next((line for line in tail if " passed" in line or " failed" in line), "")
+    return code == 0, summary
 
 
 def compose(*args: str) -> int:
@@ -154,6 +273,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     results: list[StepResult] = []
     own_env = args.database_url is None
     database_url = args.database_url or COMPOSE_TEST_DB
+    # Своё окружение — свой Mailpit; с чужой базой адреса приходят из окружения (CI).
+    mail_env = dict(COMPOSE_TEST_MAIL) if own_env else {}
 
     if own_env:
         if not COMPOSE_TEST.exists():
@@ -176,9 +297,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         results.append(_timed("Фронт: у всех тестов есть [stageN]", frontend_tags))
         results.append(_timed("Фронт: Vitest [stage0…N]", lambda: frontend_tests(args.up_to)))
-        # Шаги ТЗ 17.1, которых на этапе 0 ещё нет: показываем, чтобы их отсутствие было видно.
-        results.append(StepResult("Сквозные сценарии (Playwright)", None, 0, "с этапа 1"))
-        results.append(StepResult("Целостность базы", None, 0, "с этапа 1"))
+        if args.up_to >= 1:
+            # Сквозные тесты сами поднимают API, воркер и собранный фронт; им нужен
+            # Mailpit (письма) и собранная сборка фронта.
+            results.append(
+                _timed(
+                    "Сквозные сценарии (Playwright)",
+                    lambda: e2e_tests(args.up_to, e2e_url(database_url), mail_env),
+                )
+            )
+            results.append(_timed("Целостность базы", lambda: db_integrity(e2e_url(database_url))))
+        else:
+            # Шаги ТЗ 17.1, которых на этапе 0 ещё нет: показываем, чтобы их отсутствие было видно.
+            results.append(StepResult("Сквозные сценарии (Playwright)", None, 0, "с этапа 1"))
+            results.append(StepResult("Целостность базы", None, 0, "с этапа 1"))
     finally:
         if own_env and not args.keep:
             compose("down", "-v")

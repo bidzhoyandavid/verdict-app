@@ -1,0 +1,9 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+{% if inviter_name %}{{ inviter_name }} invites you{% else %}You have been invited{% endif %} to Verdict — company "{{ company_name }}", role: {{ role_name }}.
+{% if team_names %}Teams: {{ team_names | join(', ') }}.
+{% endif %}
+Create your account using this link (valid for {{ expires_days }} days):
+{{ link }}
+
+If you were not expecting it, simply do not follow the link.

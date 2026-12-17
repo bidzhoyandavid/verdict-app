@@ -1,6 +1,7 @@
 # CI (tech-spec 15.3). Пуш в любую ветку — линтеры, типы и тесты бэкенда и фронта.
 # PR в main — то же + verify --up-to N (контрольные наборы этапов) + поиск секретов.
-# Сборка образов — с появлением прод-образов (этап 10), E2E — с этапа 1.
+# Сборка образов — с появлением прод-образов (этап 10). Сквозные сценарии входят
+# в verify (ТЗ 15.5), поэтому отдельного job для них нет: браузер и Mailpit — здесь.
 name: CI
 
 on:
@@ -21,16 +22,20 @@ env:
   PNPM_VERSION: "12.29.0"
   NODE_VERSION: "24"
   # Последний сделанный этап: verify прогоняет наборы 0…VERIFY_UP_TO.
-  VERIFY_UP_TO: "0"
+  VERIFY_UP_TO: "1"
   TEST_DATABASE_URL: postgresql://verdict:verdict@localhost:5432/verdict_test
 
+# Образы сервисов тянем не с Docker Hub: у него на общих раннерах GitHub анонимный
+# лимит, из-за которого шаг «Initialize containers» падает с «Docker pull failed»
+# (прогон 11 на 5240fa0). public.ecr.aws — зеркало официальных образов Docker,
+# ghcr.io/axllent/mailpit — второй реестр самого Mailpit; теги те же.
 jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
       postgres: &postgres
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: verdict
           POSTGRES_PASSWORD: verdict
@@ -87,9 +92,16 @@ jobs:
   verify:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres: *postgres
+      # Письма сквозных сценариев: SMTP 1025, веб-интерфейс и API 8025.
+      mailpit:
+        image: ghcr.io/axllent/mailpit:v1.28.1
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: 1
+          MP_SMTP_AUTH_ALLOW_INSECURE: 1
+        ports: ["1025:1025", "8025:8025"]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
@@ -107,6 +119,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - run: uv sync --frozen --project backend
       - run: pnpm install --frozen-lockfile --dir frontend
+      - name: Браузер для сквозных сценариев
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: frontend
       - name: verify --up-to ${{ env.VERIFY_UP_TO }}
         run: >-
           uv run --project backend python scripts/verify.py

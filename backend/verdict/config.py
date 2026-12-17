@@ -54,10 +54,14 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_base_url: str = ""
 
+    # memory — письма складываются в память процесса (тесты); smtp — настоящая
+    # отправка, в dev её ловит Mailpit.
+    mail_backend: Literal["smtp", "memory"] = "smtp"
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_user: str = ""
     smtp_password: SecretStr = SecretStr("")
+    smtp_starttls: bool = False
     mail_from: str = "Verdict <no-reply@verdict.local>"
 
     files_backend: Literal["local", "s3"] = "local"
@@ -72,6 +76,12 @@ class Settings(BaseSettings):
     log_format: Literal["json", "console"] = "json"
 
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5180"])
+
+    # Вход (tech-spec 7). Сессия продлевается, пока ей пользуются; брошенная
+    # истекает через session_ttl_hours.
+    session_ttl_hours: int = Field(default=24 * 14, ge=1)
+    invite_ttl_days: int = Field(default=7, ge=1)
+    reset_ttl_minutes: int = Field(default=60, ge=5)
 
     @field_validator("database_url")
     @classmethod
@@ -95,6 +105,11 @@ class Settings(BaseSettings):
         if weak:
             raise ValueError(f"APP_ENV=prod с заглушками вместо секретов: {', '.join(weak)}")
         return self
+
+    @property
+    def cookie_secure(self) -> bool:
+        # По http (локальная разработка) браузер не вернёт Secure-cookie.
+        return self.public_url.startswith("https://")
 
     @property
     def sqlalchemy_url(self) -> str:

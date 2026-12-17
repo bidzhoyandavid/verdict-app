@@ -32,5 +32,122 @@
   "notFound": {
     "title": "Page not found",
     "back": "Back to tests"
+  },
+  "common": {
+    "loading": "Loading…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "edit": "Edit"
+  },
+  "roles": {
+    "owner": "Owner",
+    "analyst": "Analyst",
+    "product": "Product manager"
+  },
+  "auth": {
+    "backToLogin": "Back to sign in",
+    "linkMissing": "The link is incomplete. Open it from the email in full.",
+    "fields": {
+      "email": "Email",
+      "password": "Password",
+      "newPassword": "New password",
+      "repeatPassword": "Repeat password",
+      "passwordRule": "At least 10 characters with letters and digits.",
+      "passwordsDiffer": "Passwords do not match.",
+      "name": "Name",
+      "locale": "Language"
+    },
+    "login": {
+      "title": "Sign in",
+      "subtitle": "Verdict — an assistant for A/B tests.",
+      "submit": "Sign in",
+      "forgot": "Forgot your password?"
+    },
+    "forgot": {
+      "title": "Password recovery",
+      "subtitle": "We will send a link to set a new password.",
+      "submit": "Send the link",
+      "sent": "If this address is in Verdict, the email with the link is on its way."
+    },
+    "reset": {
+      "title": "New password",
+      "subtitle": "Changing it signs you out on every device.",
+      "submit": "Save and sign in"
+    },
+    "invite": {
+      "title": "Invitation",
+      "byPerson": "{{person}} invites you to «{{company}}».",
+      "byCompany": "You have been invited to «{{company}}».",
+      "role": "Role",
+      "teams": "Teams",
+      "submit": "Create account and sign in"
+    }
+  },
+  "profile": {
+    "title": "Profile",
+    "account": "Account",
+    "password": "Password",
+    "currentPassword": "Current password",
+    "changePassword": "Change password",
+    "passwordChanged": "Password changed. Other devices have been signed out.",
+    "saved": "Saved.",
+    "logout": "Sign out",
+    "logoutAll": "Sign out everywhere"
+  },
+  "context": {
+    "subtitle": "The assistant relies on this at every step of a test.",
+    "business": "What the company does",
+    "businessHint": "Product, market, how you make money.",
+    "dataNotes": "Data notes",
+    "dataNotesHint": "Where things live, known skews, what not to look at.",
+    "readOnly": "Only an owner or an analyst can edit the context."
+  },
+  "members": {
+    "title": "Members",
+    "name": "Name and email",
+    "role": "Role",
+    "teams": "Teams",
+    "state": "Status",
+    "actions": "Actions",
+    "resend": "Send again",
+    "revoke": "Revoke",
+    "disable": "Disable",
+    "enable": "Enable",
+    "states": {
+      "active": "Active",
+      "invited": "Invitation sent",
+      "invite_expired": "Invitation expired",
+      "disabled": "Access closed"
+    },
+    "invite": {
+      "title": "Invite",
+      "subtitle": "Everyone gets an email with a link valid for 7 days.",
+      "emails": "Emails",
+      "emailsHint": "One per line or separated by commas.",
+      "letterLocale": "Email language",
+      "submit": "Send"
+    }
+  },
+  "teams": {
+    "title": "Teams",
+    "create": "+ Team",
+    "edit": "Edit team",
+    "name": "Name",
+    "description": "Description",
+    "descriptionHint": "Goes to the assistant as the team's context.",
+    "approvers": "Approvers",
+    "approversHint": "Only an owner or an analyst can approve. Without approvers the team's tests cannot be sent for review.",
+    "memberCount": "{{count}} members",
+    "approverCount": "{{count}} approvers",
+    "empty": "No teams yet.",
+    "emptyHint": "Create the first team.",
+    "noMembers": "Nobody in this team yet.",
+    "approves": "approves",
+    "addMember": "Add a member",
+    "choosePerson": "Choose a person",
+    "add": "Add",
+    "removeMember": "Remove",
+    "backToMembers": "Back to members"
   }
 }

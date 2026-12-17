@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 import pytest
@@ -25,18 +25,37 @@ os.environ.update(
         # Пустые значения перекрывают .env разработчика: тесты не ходят наружу.
         "SENTRY_DSN": "",
         "LLM_PROVIDER": "fake",
+        # Письма складываются в память процесса: тесты не ждут SMTP.
+        "MAIL_BACKEND": "memory",
         "LLM_API_KEY": "",
         "LOG_FORMAT": "json",
+        # http: тестовый клиент не отправляет Secure-cookie, как и браузер по http.
+        "PUBLIC_URL": "http://localhost:5180",
     }
 )
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine  # noqa: E402
+from sqlalchemy.ext.asyncio import (  # noqa: E402
+    AsyncConnection,
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from verdict.config import Settings, get_settings  # noqa: E402
+from verdict.core.db import get_session  # noqa: E402
+from verdict.core.ids import new_id  # noqa: E402
 from verdict.main import create_app  # noqa: E402
+from verdict.modules.auth import repo as auth_repo  # noqa: E402
+from verdict.modules.auth.deps import CSRF_COOKIE, CSRF_HEADER  # noqa: E402
+from verdict.modules.auth.security import hash_password  # noqa: E402
+from verdict.modules.notify.mailer import MemoryMailer, memory_mailer  # noqa: E402
+from verdict.modules.org import service as org  # noqa: E402
+from verdict.modules.org.models import Locale, Role, User, UserStatus  # noqa: E402
+from verdict.modules.org.service import NewCompany  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -151,3 +170,110 @@ async def client(app: Any) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as http:
         yield http
+
+
+MakeCompany = Callable[..., Awaitable[NewCompany]]
+
+
+@pytest.fixture
+def make_company(db: AsyncSession) -> MakeCompany:
+    """Компания с владельцем (приглашён) в тестовой транзакции. Имена и почты уникальны."""
+
+    async def factory(name: str | None = None, owner_email: str | None = None) -> NewCompany:
+        suffix = new_id().hex[-12:]
+        created = await org.create_company(
+            db,
+            name=name or f"Company {suffix}",
+            owner_email=owner_email or f"owner-{suffix}@example.com",
+            owner_name="Owner",
+        )
+        await db.commit()
+        return created
+
+    return factory
+
+
+@pytest.fixture
+def sessions(db: AsyncSession) -> async_sessionmaker[AsyncSession]:
+    """Фабрика сессий для кода, который сам открывает транзакции (журнал модели, CLI).
+
+    Сессии — на соединении тестовой транзакции: их commit фиксирует только
+    savepoint, а откат после теста убирает всё.
+    """
+    return async_sessionmaker(
+        bind=cast(AsyncConnection, db.bind),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+
+
+@pytest.fixture
+async def api(app: Any, sessions: async_sessionmaker[AsyncSession]) -> AsyncIterator[AsyncClient]:
+    """Клиент API, который видит данные теста: запросы идут в его транзакции.
+
+    Каждый запрос получает свою сессию, как в проде, но на соединении теста —
+    после теста всё откатывается. Cookie клиент хранит между запросами.
+    """
+
+    async def test_session() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = test_session
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as http:
+            yield http
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+
+
+def csrf(http: AsyncClient) -> dict[str, str]:
+    """Заголовок CSRF, как его ставит фронт: значение из cookie."""
+    return {CSRF_HEADER: http.cookies.get(CSRF_COOKIE) or ""}
+
+
+# Тестовый пароль: подходит под правило S1b и не похож на ключ (gitleaks).
+PASSWORD = "plain test words 42"
+
+MakeUser = Callable[..., Awaitable[User]]
+
+
+@pytest.fixture
+def make_user(db: AsyncSession, make_company: MakeCompany) -> MakeUser:
+    """Активный пользователь с паролем. Без company_id — владелец новой компании."""
+
+    async def factory(
+        *,
+        company_id: Any = None,
+        role: Role = Role.OWNER,
+        password: str = PASSWORD,
+        locale: Locale = Locale.RU,
+        email: str | None = None,
+    ) -> User:
+        if company_id is None:
+            user = (await make_company(owner_email=email)).owner
+        else:
+            user = User(
+                company_id=company_id,
+                email=email or f"user-{new_id().hex[-12:]}@example.com",
+                name="Member",
+                role=role,
+                status=UserStatus.INVITED,
+            )
+            db.add(user)
+            await db.flush()
+        org.activate_user(db, user, name=user.name or "Member", locale=locale)
+        await auth_repo.set_password_hash(db, user.id, await hash_password(password))
+        await db.commit()
+        return user
+
+    return factory
+
+
+@pytest.fixture
+def mailer() -> Iterator[MemoryMailer]:
+    """Перехватчик писем. Чистится до и после теста: он один на процесс."""
+    memory_mailer.clear()
+    yield memory_mailer
+    memory_mailer.clear()

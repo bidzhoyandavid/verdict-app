@@ -1,0 +1,9 @@
+{
+  "name": "verdict-openapi-types",
+  "private": true,
+  "description": "Генератор типов фронта из OpenAPI. Отдельный пакет: openapi-typescript требует TypeScript 5, приложение живёт на 7.",
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "^5.9.3"
+  }
+}

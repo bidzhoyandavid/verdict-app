@@ -6,13 +6,14 @@ tech-spec 15.1: фиктивный провайдер падает, если в 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
+from tests.conftest import MakeCompany
 from verdict.config import Settings
 from verdict.core.ids import new_id
 from verdict.modules.llm import service as llm
@@ -49,17 +50,6 @@ def ask(text: str = "Какие колонки в orders?") -> LLMRequest:
 
 def answer(text: str = "Готово.") -> LLMResponse:
     return LLMResponse(model="fake-model", content=[TextBlock(text=text)])
-
-
-@pytest.fixture
-def sessions(db: AsyncSession) -> async_sessionmaker[AsyncSession]:
-    # Журнал пишет своей транзакцией. В тесте — на соединении тестовой транзакции:
-    # его commit фиксирует только savepoint, а откат после теста убирает всё.
-    return async_sessionmaker(
-        bind=cast(AsyncConnection, db.bind),
-        expire_on_commit=False,
-        join_transaction_mode="create_savepoint",
-    )
 
 
 # --- фиктивный провайдер -------------------------------------------------------
@@ -217,9 +207,9 @@ def test_short_forbidden_values_are_rejected() -> None:
 
 
 async def test_client_journals_successful_call(
-    db: AsyncSession, sessions: async_sessionmaker[AsyncSession]
+    db: AsyncSession, sessions: async_sessionmaker[AsyncSession], make_company: MakeCompany
 ) -> None:
-    company, test = new_id(), new_id()
+    company, test = (await make_company()).company.id, new_id()
     reply = LLMResponse(
         model="fake-model-2",
         stop_reason="tool_use",
@@ -250,9 +240,9 @@ async def test_client_journals_successful_call(
 
 
 async def test_client_journals_provider_error_and_reraises(
-    db: AsyncSession, sessions: async_sessionmaker[AsyncSession]
+    db: AsyncSession, sessions: async_sessionmaker[AsyncSession], make_company: MakeCompany
 ) -> None:
-    company = new_id()
+    company = (await make_company()).company.id
     provider = FakeProvider([LLMError(LLMErrorCode.OUT_OF_CREDIT, "credit balance is too low")])
     client = LLMClient(provider, sessions)
 
@@ -267,9 +257,9 @@ async def test_client_journals_provider_error_and_reraises(
 
 
 async def test_journal_is_isolated_by_company(
-    db: AsyncSession, sessions: async_sessionmaker[AsyncSession]
+    db: AsyncSession, sessions: async_sessionmaker[AsyncSession], make_company: MakeCompany
 ) -> None:
-    company_a, company_b = new_id(), new_id()
+    company_a, company_b = (await make_company()).company.id, (await make_company()).company.id
     client = LLMClient(FakeProvider([answer("A"), answer("B"), answer("-")]), sessions)
 
     await client.complete(ask(), context=CallContext(purpose="assistant", company_id=company_a))

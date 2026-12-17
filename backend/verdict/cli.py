@@ -2,6 +2,8 @@
 
     verdict api [--host 0.0.0.0] [--port 8000] [--reload]
     verdict worker [--queue system ...]
+    verdict company create --name … --owner-email … --owner-name … [--locale ru]
+    verdict company disable|enable --name …
 
 Почему не голые `uvicorn` и `procrastinate worker`: на Windows оба поднимают
 Proactor-цикл, а асинхронный psycopg работает только на Selector. Здесь цикл
@@ -22,6 +24,7 @@ import uvicorn
 from verdict.config import get_settings
 from verdict.core.logging import configure_logging
 from verdict.core.sentry import init_sentry
+from verdict.modules.org.models import CompanyStatus, Locale
 
 
 def _run(main: Callable[[], Coroutine[Any, Any, None]]) -> None:
@@ -82,11 +85,50 @@ def main(argv: Sequence[str] | None = None) -> None:
     worker = commands.add_parser("worker", help="воркер очереди задач")
     worker.add_argument("--queue", action="append", dest="queues", help="очередь; по умолчанию все")
 
+    company = commands.add_parser("company", help="компании (администратор Verdict)")
+    company_commands = company.add_subparsers(dest="company_command", required=True)
+    create = company_commands.add_parser("create", help="завести компанию и владельца")
+    create.add_argument("--name", required=True)
+    create.add_argument("--owner-email", required=True)
+    create.add_argument("--owner-name", required=True)
+    create.add_argument("--locale", choices=[locale.value for locale in Locale], default="ru")
+    for action, text in (("disable", "закрыть доступ компании"), ("enable", "вернуть доступ")):
+        company_commands.add_parser(action, help=text).add_argument("--name", required=True)
+
     args = parser.parse_args(argv)
     if args.command == "api":
         run_api(args.host, args.port, reload=args.reload)
     elif args.command == "worker":
         run_worker(args.queues)
+    elif args.command == "company":
+        sys.exit(run_company(args))
+
+
+def run_company(args: argparse.Namespace) -> int:
+    from verdict import admin
+
+    codes: list[int] = []
+
+    async def main() -> None:
+        if args.company_command == "create":
+            codes.append(
+                await admin.run_create(
+                    name=args.name,
+                    owner_email=args.owner_email,
+                    owner_name=args.owner_name,
+                    locale=Locale(args.locale),
+                )
+            )
+        else:
+            status = (
+                CompanyStatus.DISABLED
+                if args.company_command == "disable"
+                else CompanyStatus.ACTIVE
+            )
+            codes.append(await admin.run_set_status(name=args.name, status=status))
+
+    _run(main)
+    return codes[0]
 
 
 if __name__ == "__main__":

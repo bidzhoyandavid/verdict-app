@@ -5,6 +5,7 @@ import { NavLink } from 'react-router'
 import { MAIN_SECTIONS, SETTINGS_SECTIONS, type Section } from '@/app/routes'
 
 import { LanguageSwitch } from './LanguageSwitch'
+import { ProfileMenu } from './ProfileMenu'
 import { SystemStatus } from './SystemStatus'
 
 function NavItem({ section }: { section: Section }) {
@@ -58,6 +59,7 @@ export function Sidebar() {
       </nav>
 
       <div className="space-y-3 border-t border-sidebar-border px-5 py-4">
+        <ProfileMenu />
         <LanguageSwitch />
         <SystemStatus />
       </div>

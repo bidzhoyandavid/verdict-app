@@ -5,8 +5,11 @@ description = "Verdict: AI assistant for A/B tests"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "abex[viz]",
+    "aiosmtplib>=5.0.0",
     "alembic>=1.20.1",
+    "argon2-cffi>=25",
     "fastapi>=0.168.1",
+    "jinja2>=3.1.6",
     # Точная версия: схема очереди лежит копией в миграции 0001. Обновление
     # procrastinate = новая миграция с его SQL из sql/migrations, не просто bump.
     "procrastinate==3.12.0",

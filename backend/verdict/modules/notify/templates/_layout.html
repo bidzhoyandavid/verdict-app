@@ -1,0 +1,22 @@
+{#- Общая рамка письма: без внешних картинок и скриптов — почтовики их режут. -#}
+<!doctype html>
+<html lang="{{ locale }}">
+  <body style="margin:0;background:#f6f7f9;font-family:Arial,Helvetica,sans-serif;color:#1b1f24">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 0">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="520" cellpadding="0" cellspacing="0"
+                 style="background:#ffffff;border-radius:12px;padding:32px;text-align:left">
+            <tr><td style="font-size:18px;font-weight:bold;padding-bottom:16px">Verdict</td></tr>
+            <tr><td style="font-size:15px;line-height:1.55">{% block content %}{% endblock %}</td></tr>
+            <tr>
+              <td style="padding-top:24px;font-size:12px;color:#6b7280;line-height:1.5">
+                {% block footer %}{% endblock %}
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

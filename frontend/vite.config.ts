@@ -11,6 +11,12 @@ const API = process.env.VERDICT_API_URL ?? 'http://127.0.0.1:8000'
 // В Docker на Windows события файлов с диска хоста в контейнер не доходят — только опрос.
 const POLL = process.env.VITE_WATCH_POLLING === 'true'
 
+const PROXY = {
+  '/api': API,
+  '/health': API,
+  '/ready': API,
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -20,10 +26,12 @@ export default defineConfig({
     port: 5180,
     strictPort: true,
     watch: POLL ? { usePolling: true, interval: 300 } : undefined,
-    proxy: {
-      '/api': API,
-      '/health': API,
-      '/ready': API,
-    },
+    proxy: PROXY,
+  },
+  // Сквозные тесты ходят в собранный фронт: превью проксирует API так же, как dev.
+  preview: {
+    port: 4180,
+    strictPort: true,
+    proxy: PROXY,
   },
 })

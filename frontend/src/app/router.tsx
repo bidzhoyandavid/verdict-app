@@ -1,21 +1,45 @@
 import { Navigate, type RouteObject } from 'react-router'
 
+import { RequireAuth } from '@/app/auth/RequireAuth'
 import { AppLayout } from '@/app/layout/AppLayout'
 import { ALL_SECTIONS, HOME_PATH } from '@/app/routes'
+import { AcceptInvitePage } from '@/pages/auth/AcceptInvitePage'
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
+import { LoginPage } from '@/pages/auth/LoginPage'
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { NotFoundPage } from '@/pages/not-found/NotFoundPage'
 import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
+import { CompanyContextPage } from '@/pages/company/CompanyContextPage'
+import { MembersPage } from '@/pages/members/MembersPage'
+import { TeamPage } from '@/pages/members/TeamPage'
+import { ProfilePage } from '@/pages/profile/ProfilePage'
 
 // Маршруты без привязки к типу роутера: браузер в приложении, память — в тестах.
 export const routes: RouteObject[] = [
+  // До входа: вход, приглашение и сброс пароля. Регистрации без приглашения нет.
+  { path: '/login', element: <LoginPage /> },
+  { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/invite', element: <AcceptInvitePage /> },
   {
-    element: <AppLayout />,
+    element: <RequireAuth />,
     children: [
-      { index: true, element: <Navigate to={HOME_PATH} replace /> },
-      ...ALL_SECTIONS.map((section) => ({
-        path: section.path,
-        element: <PlaceholderPage section={section} />,
-      })),
-      { path: '*', element: <NotFoundPage /> },
+      {
+        element: <AppLayout />,
+        children: [
+          { index: true, element: <Navigate to={HOME_PATH} replace /> },
+          { path: '/profile', element: <ProfilePage /> },
+          // Готовые экраны этапа 1; остальные разделы — заглушки с номером этапа.
+          { path: '/settings/members', element: <MembersPage /> },
+          { path: '/settings/teams/:teamId', element: <TeamPage /> },
+          { path: '/settings/context', element: <CompanyContextPage /> },
+          ...ALL_SECTIONS.filter((section) => section.stage > 1).map((section) => ({
+            path: section.path,
+            element: <PlaceholderPage section={section} />,
+          })),
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
 ]

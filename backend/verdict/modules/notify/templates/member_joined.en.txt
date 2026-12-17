@@ -1,0 +1,5 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+{{ member_name }} ({{ member_email }}) accepted the invitation and signed in to Verdict — company "{{ company_name }}", role: {{ role_name }}.
+
+Company members: {{ link }}

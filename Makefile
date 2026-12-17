@@ -2,12 +2,12 @@
 # `up` — всё в Docker; `api`, `worker`, `web` — те же процессы на хосте (для отладчика).
 
 COMPOSE_DEV := docker compose -f deploy/compose.dev.yml
-UP_TO ?= 0
+UP_TO ?= 1
 BACKEND := cd backend &&
 FRONTEND := cd frontend &&
 
 .PHONY: verify up down logs ps db-up migrate install lint lint-backend lint-frontend \
-	test test-backend test-frontend api worker web
+	test test-backend test-frontend test-e2e api worker web
 
 # Поднимает своё чистое окружение (deploy/compose.test.yml) и убирает его после.
 verify:
@@ -56,6 +56,12 @@ test-backend: db-up
 
 test-frontend:
 	$(FRONTEND) pnpm test
+
+# Сквозные сценарии поднимают API, воркер и собранный фронт сами; нужны база и
+# Mailpit из dev-стека (`make up`) — адреса задаются в .env разработчика.
+test-e2e:
+	$(FRONTEND) pnpm build
+	$(FRONTEND) pnpm test:e2e
 
 api: migrate
 	$(BACKEND) uv run verdict api

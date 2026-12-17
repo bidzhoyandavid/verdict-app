@@ -1,10 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 
+import { useLocaleFromProfile } from '@/app/auth/useLocaleFromProfile'
+
 import { Sidebar } from './Sidebar'
 
 export function AppLayout() {
   const { t } = useTranslation()
+  useLocaleFromProfile()
   return (
     <div className="flex h-dvh">
       <a
