@@ -135,11 +135,17 @@ async def plan(
     source: QuerySource,
     settings: Settings,
     values: Mapping[str, Any] | None = None,
+    object_type: str = "",
+    object_id: uuid.UUID | None = None,
 ) -> Verdict:
     """Проверить, оценить и решить: выполнять или ждать человека.
 
     `values` — значения шаблона: границы периода, идентификатор теста, таблица
     назначений. Без них шаблонный SQL до хранилища не доходит.
+
+    `object_type` и `object_id` — что проверяли (раздел 14): версия метрики,
+    версия примера, позже — тест. По этой ссылке каталог узнаёт, была ли у
+    версии удачная проверка, прежде чем дать отметить её проверенной.
 
     Отклонённый разбором запрос тоже попадает в журнал — иначе видно только то,
     что выполнилось. Commit — за вызывающим.
@@ -159,6 +165,8 @@ async def plan(
         status=QueryStatus.REFUSED,
         sql=sql.strip(),
         actor_id=actor_id,
+        object_type=object_type,
+        object_id=object_id,
     )
 
     if not visible:
@@ -347,6 +355,27 @@ async def execute(session: AsyncSession, *, run_id: uuid.UUID, settings: Setting
     run.result_rows = len(result.rows)
     run.result_truncated = result.truncated
     run.elapsed_ms = int(result.elapsed_seconds * 1000)
+    run.result_shape = shape_of(result)
     run.finished_at = datetime.now(UTC)
     await session.flush()
     return Executed(run=run, result=result)
+
+
+def shape_of(result: QueryResult) -> dict[str, Any]:
+    """Структура ответа: имена колонок и типы значений, без самих значений.
+
+    Тип берётся из первой строки — хранилища отдают его по-разному, а экрану
+    и ассистенту нужно одно: что это, число или текст (ТЗ 9).
+    """
+    first = result.rows[0] if result.rows else ()
+    return {
+        "columns": [
+            {
+                "name": name,
+                "type": type(first[index]).__name__ if index < len(first) else "unknown",
+            }
+            for index, name in enumerate(result.columns)
+        ],
+        "rows": len(result.rows),
+        "truncated": result.truncated,
+    }

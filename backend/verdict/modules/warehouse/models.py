@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -231,8 +232,19 @@ class QueryRun(IdMixin, Base):
     )
     over_limit: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
+    # Что проверяли: версия метрики, версия примера, позже — тест (раздел 14).
+    # Пара, а не внешний ключ: объекты разных таблиц, и журнал переживает их.
+    object_type: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    object_id: Mapped[uuid.UUID | None] = mapped_column()
+
     result_rows: Mapped[int | None] = mapped_column(Integer)
     result_truncated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Структура ответа: имена и типы колонок. Значений здесь нет (ТЗ 9).
+    result_shape: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # Агрегаты, которые посчитал код: число единиц, значение метрики, пропуски.
+    result_aggregates: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
     elapsed_ms: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str] = mapped_column(String(60), default="", server_default="")
     error_detail: Mapped[str] = mapped_column(Text, default="", server_default="")
@@ -248,6 +260,14 @@ class QueryRun(IdMixin, Base):
         # Подтверждение — это и кто, и когда: половинчатой записи не бывает.
         CheckConstraint(
             "(confirmed_by IS NULL) = (confirmed_at IS NULL)", name="confirmed_both_or_none"
+        ),
+        # Ссылка без типа и тип без ссылки одинаково бесполезны.
+        CheckConstraint("(object_type = '') = (object_id IS NULL)", name="object_both_or_none"),
+        Index(
+            "ix_query_run_object",
+            "object_type",
+            "object_id",
+            postgresql_where=text("object_id IS NOT NULL"),
         ),
         ForeignKeyConstraint(
             ["connection_id", "company_id"],

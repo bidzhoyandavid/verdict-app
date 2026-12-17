@@ -34,6 +34,7 @@ from verdict.modules.warehouse.models import (
     ConnectionStatus,
     Driver,
     QueryLimit,
+    QueryRun,
     VisibleTable,
 )
 
@@ -595,3 +596,34 @@ async def check_later(check: ConnectionCheckRun) -> None:
     from verdict.modules.warehouse.tasks import test_connection
 
     await test_connection.defer_async(check_id=str(check.id))
+
+
+async def record_aggregates(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    run_id: uuid.UUID,
+    aggregates: dict[str, Any],
+) -> QueryRun:
+    """Записать агрегаты ответа, посчитанные доменным модулем.
+
+    Сам `warehouse` не знает, что такое «значение метрики»: он знает запрос,
+    оценку и факт. Считает агрегаты тот, чей это объект (`catalog`,
+    `analysis`), и кладёт их сюда — в журнал, а не в свою таблицу, потому что
+    журнал и отвечает на вопрос «что получили» (раздел 14).
+    """
+    run = await repo.get_run(session, company_id=company_id, run_id=run_id)
+    if run is None:
+        raise NotFoundError()
+    run.result_aggregates = aggregates
+    await session.flush()
+    return run
+
+
+async def successful_check(
+    session: AsyncSession, *, company_id: uuid.UUID, object_type: str, object_id: uuid.UUID
+) -> QueryRun | None:
+    """Последняя удачная проверка объекта на данных, если она была."""
+    return await repo.last_successful_run(
+        session, company_id=company_id, object_type=object_type, object_id=object_id
+    )
