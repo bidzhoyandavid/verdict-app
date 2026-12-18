@@ -25,11 +25,14 @@ export function ChatPanel({
   testId,
   canWrite,
   proposalsFor,
+  empty = proposalsFor ? 'emptyReview' : 'empty',
 }: {
   testId: string
   canWrite: boolean
   /** Версия плана, к которой можно применить предложение ассистента (S9). */
   proposalsFor?: string
+  /** Подсказка пустого чата: о чём здесь говорят. */
+  empty?: 'empty' | 'emptyReview' | 'emptyTask'
 }) {
   const { t } = useTranslation()
   const me = useMe()
@@ -72,9 +75,7 @@ export function ChatPanel({
 
         <ul className="space-y-3" aria-label={t('tests.chat.title')}>
           {messages.length === 0 ? (
-            <li className="text-sm text-muted-foreground">
-              {t(proposalsFor ? 'tests.chat.emptyReview' : 'tests.chat.empty')}
-            </li>
+            <li className="text-sm text-muted-foreground">{t(`tests.chat.${empty}`)}</li>
           ) : null}
           {messages.map((message) => {
             const proposal = proposalOf(message)

@@ -328,3 +328,42 @@ export function useSaveBaseline(testId: string) {
     api(`/tests/${testId}/baseline/${runId}/save`, { method: 'POST', body }),
   )
 }
+
+// --- задача на разработку и запуск (S16, S10) -------------------------------------------
+
+export type DevTask = Json<'/api/v1/tests/{test_id}/dev-task', 'get'>
+export type DevTaskIn = Payload<'/api/v1/tests/{test_id}/dev-task', 'put'>
+export type Run = Json<'/api/v1/tests/{test_id}/run', 'get'>
+export type LaunchIn = Payload<'/api/v1/tests/{test_id}/launch', 'post'>
+
+/** Задачу правят и люди, и ассистент: вернувшись на экран, перечитываем. */
+export function useDevTask(testId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'dev-task'],
+    queryFn: ({ signal }) => api<DevTask>(`/tests/${testId}/dev-task`, { signal }),
+    staleTime: 0,
+  })
+}
+
+export function useSaveDevTask(testId: string) {
+  return useReviewAction<DevTaskIn, DevTask>((api, body) =>
+    api(`/tests/${testId}/dev-task`, { method: 'PUT', body }),
+  )
+}
+
+/** Даты, просьбы об изменении и права — всё считает сервер по поясу компании. */
+export function useRun(testId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'run'],
+    queryFn: ({ signal }) => api<Run>(`/tests/${testId}/run`, { signal }),
+    staleTime: 0,
+  })
+}
+
+export function useLaunch(testId: string) {
+  return useReviewAction<LaunchIn, TestCard>((api, body) =>
+    api(`/tests/${testId}/launch`, { method: 'POST', body }),
+  )
+}

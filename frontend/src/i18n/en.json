@@ -459,7 +459,8 @@
       },
       "proposal": "Proposed plan change",
       "applyProposal": "Apply the change",
-      "oldProposal": "Proposed for an earlier version of the plan."
+      "oldProposal": "Proposed for an earlier version of the plan.",
+      "emptyTask": "Ask the assistant to draft the task or to edit its text."
     },
     "design": {
       "steps": "Design steps",
@@ -595,6 +596,65 @@
       "apply": "Apply to the plan",
       "save": "Save to the library",
       "saved": "The example is saved as proposed."
+    },
+    "task": {
+      "title": "Development task",
+      "updated": "{{name}}, {{date}}",
+      "fields": {
+        "flag_key": "Flag key",
+        "summary": "What to build",
+        "logging": "Logging",
+        "acceptance": "Acceptance criteria"
+      },
+      "parameters": "Experiment parameters",
+      "parametersHint": "They come from the approved plan and cannot be edited here.",
+      "duration": "Duration, days",
+      "planVersion": "Plan version",
+      "outdated": "The plan has changed since the task was last edited: read the text again.",
+      "stillValid": "The text is up to date",
+      "conflict": "This section was changed while you were editing. It now says:",
+      "takeTheirs": "Use this text",
+      "keepMine": "Keep mine",
+      "save": "Save the task",
+      "reviewerHint": "The analyst who reviewed the design is told about edits to logging and acceptance criteria.",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "copySaved": "Save your edits first.",
+      "copyByHand": "The browser did not allow copying. The task text:",
+      "draft": "Draft with the assistant",
+      "draftHint": "There is no task yet. The assistant can draft it from the approved plan, or write it yourself.",
+      "drafting": "The assistant is drafting the task…",
+      "draftRequest": "Draft the development task from the approved plan."
+    },
+    "launch": {
+      "open": "Mark as launched",
+      "title": "Mark as launched",
+      "hint": "Give the day the test was switched on for users.",
+      "startedOn": "Launch date",
+      "plannedStop": "Planned stop date",
+      "noDuration": "The plan has no duration, so a stop date is needed.",
+      "willStop": "Planned stop: {{date}}. Planned duration, days: {{days}}.",
+      "unsaved": "The task has unsaved edits: save them, the task cannot be changed after the launch.",
+      "confirm": "The test is live",
+      "changePending": "A plan change is waiting for an analyst: the test cannot be launched until then."
+    },
+    "run": {
+      "dates": "Test dates",
+      "startedOn": "Launched",
+      "plannedStop": "Planned stop",
+      "stoppedOn": "Stopped",
+      "reason": "Reason",
+      "details": "Details",
+      "reasons": {
+        "harm": "A failure or harm",
+        "not_needed": "The test is not needed",
+        "already_visible": "\"Already visible\""
+      },
+      "progress": "Day {{current}} of {{total}}",
+      "noPeeking": "Do not draw conclusions before the stop date: interim numbers fluctuate, and an early conclusion is often wrong.",
+      "changePending": "A plan change is waiting for an analyst. The previous plan applies until then.",
+      "decisionOverdue": "The stop date has come, but a plan change is still waiting for an analyst. The test counts as running until then.",
+      "analysisDue": "The test has run its course: time to analyse it."
     }
   }
 }
