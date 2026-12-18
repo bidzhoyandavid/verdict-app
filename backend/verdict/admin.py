@@ -5,8 +5,10 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -129,3 +131,48 @@ async def check_llm() -> int:
     )
     # Модель без инструментов дизайн вести не может — это отказ, а не замечание.
     return 0 if result.tools_supported else 2
+
+
+async def run_eval(*, directory: Path | None, as_json: bool) -> int:
+    """`verdict eval` — сценарии дизайна на живой модели (tech-spec 5.5).
+
+    Фиктивный провайдер здесь бессмыслен: записанные ответы проверяет pytest, а
+    эта команда отвечает на другой вопрос — ведёт ли себя настоящая модель так
+    же, как запись. Поэтому на `LLM_PROVIDER=fake` она отказывается работать.
+    """
+    from verdict.modules.assistant import eval as design_eval
+
+    settings = get_settings()
+    if settings.llm_provider == "fake":
+        print("error: eval needs a real provider; set LLM_PROVIDER and LLM_MODEL")
+        return 2
+
+    scenarios = design_eval.load(directory or design_eval.SCENARIOS)
+    if not scenarios:
+        print("error: no scenarios found")
+        return 2
+
+    company_name = f"Verdict eval {uuid.uuid4().hex[:8]}"
+    results: list[design_eval.Outcome] = []
+    async with _sessions() as sessions:
+        company_id, owner, metric_id, team_id = await design_eval.prepare(
+            sessions, name=company_name
+        )
+        try:
+            for scenario in scenarios:
+                results.append(
+                    await design_eval.run_scenario(
+                        sessions,
+                        scenario=scenario,
+                        settings=settings,
+                        company_id=company_id,
+                        author=owner,
+                        metric_id=metric_id,
+                        team_id=team_id,
+                    )
+                )
+        finally:
+            await design_eval.close(sessions, name=company_name)
+
+    print(design_eval.report(results, as_json=as_json))
+    return 1 if design_eval.summary(results)["failed"] else 0

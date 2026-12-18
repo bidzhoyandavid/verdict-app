@@ -1,0 +1,92 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "schema_0",
+            "name": "get_schema",
+            "input": {
+              "tables": [
+                "shop.orders"
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "input_tokens": 2000,
+          "output_tokens": 70
+        }
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "schema_1",
+            "name": "get_schema",
+            "input": {
+              "tables": [
+                "shop.orders"
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "input_tokens": 2000,
+          "output_tokens": 70
+        }
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "schema_2",
+            "name": "get_schema",
+            "input": {
+              "tables": [
+                "shop.orders"
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "input_tokens": 2000,
+          "output_tokens": 70
+        }
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "schema_3",
+            "name": "get_schema",
+            "input": {
+              "tables": [
+                "shop.orders"
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "input_tokens": 2000,
+          "output_tokens": 70
+        }
+      }
+    }
+  ]
+}

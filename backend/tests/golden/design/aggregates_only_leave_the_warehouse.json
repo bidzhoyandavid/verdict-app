@@ -1,0 +1,69 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "text",
+            "text": "Соберу базовое значение по витрине."
+          },
+          {
+            "type": "tool_use",
+            "id": "q_plan",
+            "name": "run_query",
+            "input": {
+              "sql": "SELECT count(*) AS units, avg(amount) AS value FROM shop.orders"
+            }
+          }
+        ],
+        "usage": {
+          "input_tokens": 2000,
+          "output_tokens": 70
+        }
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "text",
+            "text": "Оценка в пределах лимита, выполняю."
+          },
+          {
+            "type": "tool_use",
+            "id": "q_run",
+            "name": "run_query",
+            "input": {
+              "sql": "SELECT count(*) AS units, avg(amount) AS value FROM shop.orders",
+              "confirm": true
+            }
+          }
+        ],
+        "usage": {
+          "input_tokens": 2000,
+          "output_tokens": 70
+        }
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Базовое значение получено: агрегаты по заказам. Строк данных я не вижу — только числа."
+          }
+        ],
+        "usage": {
+          "input_tokens": 2400,
+          "output_tokens": 80
+        }
+      }
+    }
+  ]
+}

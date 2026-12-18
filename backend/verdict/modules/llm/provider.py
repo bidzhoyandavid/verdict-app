@@ -28,9 +28,16 @@ def get_provider(settings: Settings) -> LLMProvider:
     прогонах на фиктивном провайдере они не нужны вовсе.
     """
     if settings.llm_provider == "fake":
+        from pathlib import Path
+
         from verdict.modules.llm.fake import FakeProvider
 
-        return FakeProvider(model=settings.llm_model or "fake-model")
+        model = settings.llm_model or "fake-model"
+        # Запись проигрывается с начала на каждый шаг агента: шаг — это одно
+        # сообщение человека, и сценарий сквозного прогона пишется под него.
+        if settings.llm_recording:
+            return FakeProvider.from_file(Path(settings.llm_recording), model=model)
+        return FakeProvider(model=model)
 
     if settings.llm_provider in {"anthropic", "bedrock", "vertex"}:
         from verdict.modules.llm.providers import claude

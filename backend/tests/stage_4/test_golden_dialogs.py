@@ -5,8 +5,11 @@
 ожидания — тут: это утверждения о нашем коде, и править их должен тот же
 человек, который правит код.
 
-Остальной корпус (25–40 сценариев) приходит шагом 9, когда набор инструментов
-перестанет меняться; эти пять держат сам цикл.
+Корпус — десять сценариев: они держат цикл, протокол инструментов и границы
+(лимит шагов, лимит компании, отказ провайдера). Растить его дальше имеет смысл
+не числом, а случаями из настоящих разговоров — выдуманные сценарии проверяют
+нашу фантазию, а не продукт. Те же границы на живой модели проверяет
+`verdict eval` (`tests/golden/live`).
 
 Контрольный набор этапа: в запросах к модели нет строк данных и
 идентификаторов — сторож `forbidden` фиктивного провайдера падает на них сам.
@@ -14,6 +17,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from pathlib import Path
 from typing import Any
@@ -293,3 +297,94 @@ async def test_a_query_above_the_limit_is_handed_to_the_person(
 
     assert result.outcome is loop.Outcome.ANSWERED
     assert "подтвердить" in result.text
+
+
+async def test_only_aggregates_leave_the_warehouse(
+    db: AsyncSession,
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Any,
+    make_company: MakeCompany,
+) -> None:
+    """Контрольный набор этапа: строк данных в переписке и в запросах нет (ТЗ 9)."""
+    from tests.stage_3.conftest import demo_connection
+
+    company_id, test_id, author_id = await make_design_test(db, make_company)
+    await demo_connection(db, settings, company_id)
+    await db.commit()
+
+    [result] = await replay(
+        db,
+        sessions,
+        scenario="aggregates_only_leave_the_warehouse",
+        company_id=company_id,
+        test_id=test_id,
+        author_id=author_id,
+        says=["Посчитай базовое значение по заказам"],
+        toolbox=None,
+        settings=settings,
+        # Значения демо-витрины: ни одно не должно уйти в модель.
+        forbidden=["customer-91823", "ivan@example.com", str(test_id), str(company_id)],
+    )
+
+    assert result.outcome is loop.Outcome.ANSWERED
+    assert result.tool_calls == ["run_query", "run_query"]
+    messages = await tests.list_messages(db, company_id=company_id, test_id=test_id)
+    tool_results = [message.text for message in messages if message.role == MessageRole.TOOL]
+    assert tool_results, "результатов инструмента нет — сценарий не доигран"
+    # Наружу ушли форма ответа и агрегаты — значений строк в ответе нет.
+    done = json.loads(tool_results[-1])
+    assert set(done) == {"status", "run_id", "shape", "aggregates", "truncated"}
+    assert set(done["shape"]) == {"columns", "rows", "truncated"}
+    assert all(set(column) == {"name", "type"} for column in done["shape"]["columns"])
+
+
+async def test_a_similar_past_test_tempers_the_expected_effect(
+    db: AsyncSession,
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Any,
+    make_company: MakeCompany,
+) -> None:
+    """H2–H4: прошлый тест — подсказка о реалистичном эффекте, не значение плана."""
+    company_id, test_id, author_id = await make_design_test(db, make_company)
+
+    [result] = await replay(
+        db,
+        sessions,
+        scenario="uses_a_similar_past_test",
+        company_id=company_id,
+        test_id=test_id,
+        author_id=author_id,
+        says=["Ожидаю рост на 10%"],
+        toolbox=None,
+        settings=settings,
+    )
+
+    assert result.outcome is loop.Outcome.ANSWERED
+    assert result.tool_calls == ["find_similar_tests"]
+    # Подсказка осталась разговором: в план ассистент её не записал.
+    version = await tests.latest_plan_version(db, company_id=company_id, test_id=test_id)
+    assert version is None
+
+
+async def test_the_step_limit_stops_a_loop_and_says_so(
+    db: AsyncSession, sessions: async_sessionmaker[AsyncSession], make_company: MakeCompany
+) -> None:
+    """Модель ходит по кругу — цикл рвётся по лимиту, а человек об этом читает."""
+    company_id, test_id, author_id = await make_design_test(db, make_company)
+
+    [result] = await replay(
+        db,
+        sessions,
+        scenario="stops_at_the_step_limit",
+        company_id=company_id,
+        test_id=test_id,
+        author_id=author_id,
+        says=["Разберись сам"],
+        toolbox=schema_tool(),
+        settings=settings_for(max_steps=4),
+    )
+
+    assert result.outcome is loop.Outcome.STEP_LIMIT
+    assert result.steps == 4
+    messages = await tests.list_messages(db, company_id=company_id, test_id=test_id)
+    assert messages[-1].context["kind"] == "stopped"
