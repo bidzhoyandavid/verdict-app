@@ -121,3 +121,43 @@ export function screenOf(card: Pick<Card, 'id' | 'status' | 'primary_metric_id'>
   if (card.status === 'backlog' && card.primary_metric_id === null) return `/tests/${card.id}/form`
   return `/tests/${card.id}`
 }
+
+export type PlanIn = Payload<'/api/v1/tests/{test_id}/plan', 'patch'>
+export type Overlap = Json<'/api/v1/tests/{test_id}/overlaps', 'get'>[number]
+export type Similar = Json<'/api/v1/tests/{test_id}/similar', 'get'>[number]
+
+/** Единицы рандомизации (T5) и обязательные ответы (T3) — порядок как в ТЗ. */
+export const RANDOMIZATION_UNITS = ['user', 'session', 'device', 'account', 'other'] as const
+export const REQUIRED_ANSWERS = [
+  'expected_effect',
+  'randomization_unit',
+  'guardrails',
+  'exclusions',
+  'variants',
+] as const
+
+export function useUpdatePlan(testId: string) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: PlanIn) =>
+      api<TestCard>(`/tests/${testId}/plan`, { method: 'PATCH', body: payload }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+export function useOverlaps(testId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'overlaps'],
+    queryFn: ({ signal }) => api<Overlap[]>(`/tests/${testId}/overlaps`, { signal }),
+  })
+}
+
+export function useSimilar(testId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'similar'],
+    queryFn: ({ signal }) => api<Similar[]>(`/tests/${testId}/similar`, { signal }),
+  })
+}
