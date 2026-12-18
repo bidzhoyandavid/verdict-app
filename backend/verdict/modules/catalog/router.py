@@ -12,6 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
+from verdict.core.errors import NotFoundError
 from verdict.modules.auth.deps import AppSettings, DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.catalog import check as catalog_check
@@ -47,7 +48,7 @@ from verdict.modules.org.deps import requires, requires_any
 from verdict.modules.org.models import Role
 from verdict.modules.org.permissions import Permission, can
 from verdict.modules.warehouse import runner
-from verdict.modules.warehouse.models import QueryRun, QueryStatus
+from verdict.modules.warehouse.models import QueryRun, QuerySource, QueryStatus
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
@@ -102,6 +103,13 @@ def _card_out(metric: Metric, versions: list[MetricVersion]) -> MetricCardOut:
         **_metric_out(metric, versions).model_dump(),
         versions=[_version_out(version) for version in versions],
     )
+
+
+async def _require_catalog_run(session: DbSession, principal: Principal, run_id: uuid.UUID) -> None:
+    """Запрос базовых значений решают в тесте: здесь его посчитали бы без метрики теста."""
+    run = await runner.get_run(session, company_id=principal.user.company_id, run_id=run_id)
+    if run.source == QuerySource.BASELINE:
+        raise NotFoundError()
 
 
 def _run_out(run: QueryRun, *, needs_confirmation: bool | None = None) -> CheckRunOut:
@@ -293,6 +301,7 @@ async def confirm_check(
     run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
 ) -> CheckRunOut:
     """«Подтверждаю» для запроса выше лимита (правило 15.1): в очередь после этого."""
+    await _require_catalog_run(session, principal, run_id)
     run = await runner.confirm(
         session,
         company_id=principal.user.company_id,
@@ -309,6 +318,7 @@ async def refuse_check(
     run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
 ) -> CheckRunOut:
     """Человек отказался платить: запрос остаётся в журнале отклонённым."""
+    await _require_catalog_run(session, principal, run_id)
     run = await runner.refuse(
         session,
         company_id=principal.user.company_id,

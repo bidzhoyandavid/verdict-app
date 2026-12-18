@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -127,6 +128,29 @@ async def eligible_reviewers(session: AsyncSession, *, test: Test) -> list[uuid.
     return [user_id for user_id in approvers if user_id != test.author_id]
 
 
+@dataclass(frozen=True, slots=True)
+class Standing:
+    """Положение проверки для конкретного человека: по нему экран рисует кнопки."""
+
+    eligible: list[uuid.UUID]
+    # Возвращённый тест уйдёт этому аналитику, выбора у автора нет (15.4).
+    fixed_reviewer_id: uuid.UUID | None
+    can_take: bool
+    can_decide: bool
+
+
+async def standing(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) -> Standing:
+    eligible = await eligible_reviewers(session, test=test)
+    active = TestStatus(test.status) is TestStatus.DESIGN_REVIEW and actor_id in eligible
+    mine = test.reviewer_id == actor_id and test.review_taken_at is not None
+    return Standing(
+        eligible=eligible,
+        fixed_reviewer_id=await _fixed_reviewer(session, test=test, eligible=eligible),
+        can_take=active and not mine and not _held_by_other(test, actor_id, eligible),
+        can_decide=active and mine,
+    )
+
+
 async def list_approvals(
     session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
 ) -> list[Approval]:
@@ -210,7 +234,7 @@ async def take(
     eligible = await _require_eligible(session, test=test, actor_id=actor_id)
     if test.reviewer_id == actor_id and test.review_taken_at is not None:
         return test
-    if test.reviewer_id != actor_id and test.reviewer_id in eligible:
+    if _held_by_other(test, actor_id, eligible):
         raise ConflictError("review_taken" if test.review_taken_at else "review_assigned")
 
     test.reviewer_id = actor_id
@@ -427,16 +451,33 @@ async def _choose_reviewer(
     if not eligible:
         raise ConflictError("no_reviewers")
 
-    # По истории, а не по `test.reviewer_id`: отзыв это поле обнуляет, а
-    # правило «тому же аналитику» должно его пережить.
-    previous = await repo.last_return(session, company_id=test.company_id, test_id=test.id)
-    if previous is not None and previous.reviewer_id in eligible:
-        if wanted is not None and wanted != previous.reviewer_id:
+    fixed = await _fixed_reviewer(session, test=test, eligible=eligible)
+    if fixed is not None:
+        if wanted is not None and wanted != fixed:
             raise ConflictError("reviewer_is_fixed")
-        return previous.reviewer_id
+        return fixed
     if wanted is not None and wanted not in eligible:
         raise ConflictError("reviewer_not_eligible")
     return wanted
+
+
+async def _fixed_reviewer(
+    session: AsyncSession, *, test: Test, eligible: Sequence[uuid.UUID]
+) -> uuid.UUID | None:
+    """Аналитик, вернувший тест, если он ещё вправе проверять.
+
+    По истории, а не по `test.reviewer_id`: отзыв это поле обнуляет, а правило
+    «тому же аналитику» должно его пережить.
+    """
+    previous = await repo.last_return(session, company_id=test.company_id, test_id=test.id)
+    if previous is not None and previous.reviewer_id in eligible:
+        return previous.reviewer_id
+    return None
+
+
+def _held_by_other(test: Test, actor_id: uuid.UUID, eligible: Sequence[uuid.UUID]) -> bool:
+    """Тест за другим действующим аналитиком: выбран автором или уже взят."""
+    return test.reviewer_id != actor_id and test.reviewer_id in eligible
 
 
 def _require_ready(version: TestPlanVersion | None) -> TestPlanVersion:

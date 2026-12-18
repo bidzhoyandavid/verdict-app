@@ -40,6 +40,10 @@ register_messages(
             "en": "The query must return one row with a value column "
             "(numerator and denominator for a ratio).",
         },
+        "baseline_bad_period": {
+            "ru": "Начало периода должно быть раньше конца.",
+            "en": "The period must start before it ends.",
+        },
         "baseline_no_connection": {
             "ru": "Нет подключения, на котором можно выполнить запрос.",
             "en": "There is no connection to run the query on.",
@@ -77,6 +81,8 @@ async def start(
         raise ConflictError("sql_required")
 
     end = end_at or datetime.now(UTC)
+    if start_at is not None and start_at >= end:
+        raise ConflictError("baseline_bad_period")
     request = catalog_check.CheckRequest(
         start=start_at or end - timedelta(days=BASELINE_DAYS),
         end=end,
@@ -128,6 +134,54 @@ async def get_run(
     if run.object_type != OBJECT_TYPE or run.object_id != test_id:
         raise NotFoundError()
     return run
+
+
+async def list_runs(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[QueryRun]:
+    return await warehouse.object_runs(
+        session,
+        company_id=company_id,
+        object_type=OBJECT_TYPE,
+        object_id=test_id,
+        source=QuerySource.BASELINE,
+    )
+
+
+async def confirm(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+) -> QueryRun:
+    """Согласие на дорогой запрос. Платит компания: это право роли, а не проверяющего."""
+    await _own_run(session, company_id=company_id, test_id=test_id, run_id=run_id)
+    return await runner.confirm(
+        session, company_id=company_id, confirmed_by=actor_id, run_id=run_id
+    )
+
+
+async def refuse(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+) -> QueryRun:
+    await _own_run(session, company_id=company_id, test_id=test_id, run_id=run_id)
+    return await runner.refuse(session, company_id=company_id, actor_id=actor_id, run_id=run_id)
+
+
+async def _own_run(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID, run_id: uuid.UUID
+) -> None:
+    """Запрос ассистента к тому же тесту решают в его чате, не здесь."""
+    run = await get_run(session, company_id=company_id, test_id=test_id, run_id=run_id)
+    if run.source != QuerySource.BASELINE:
+        raise NotFoundError()
 
 
 async def apply(

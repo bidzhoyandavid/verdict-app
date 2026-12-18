@@ -29,12 +29,15 @@ from verdict.modules.llm import service as llm
 from verdict.modules.org.deps import requires
 from verdict.modules.org.permissions import Permission
 from verdict.modules.tests import service as tests
+from verdict.modules.tests.deps import ViewTests, visible_test
 from verdict.modules.tests.models import Message
 
-router = APIRouter(prefix="/tests/{test_id}", tags=["assistant"])
+# Переписка видна тем же, кому виден тест (раздел 16).
+router = APIRouter(
+    prefix="/tests/{test_id}", tags=["assistant"], dependencies=[Depends(visible_test)]
+)
 
 ManageTests = Annotated[Principal, Depends(requires(Permission.MANAGE_TESTS))]
-ViewTests = Annotated[Principal, Depends(requires(Permission.VIEW_TESTS))]
 
 # Сколько ждать новых сообщений в одном подключении и как часто смотреть.
 STREAM_SECONDS = 120.0
@@ -58,7 +61,6 @@ def _message_out(message: Message) -> MessageOut:
 async def chat(test_id: uuid.UUID, session: DbSession, principal: ViewTests) -> ChatOut:
     """Переписка теста целиком (S8): её читают все, кто видит тест."""
     company_id = principal.user.company_id
-    await tests.get_test(session, company_id=company_id, test_id=test_id)
     messages = await tests.list_messages(session, company_id=company_id, test_id=test_id)
     pending = conversation.pending_question(messages)
     return ChatOut(
@@ -109,7 +111,6 @@ async def stream(
     связи он продолжает с него, а не перечитывает разговор заново.
     """
     company_id = principal.user.company_id
-    await tests.get_test(session, company_id=company_id, test_id=test_id)
     return StreamingResponse(
         _events(session, company_id=company_id, test_id=test_id, after=after),
         media_type="text/event-stream",

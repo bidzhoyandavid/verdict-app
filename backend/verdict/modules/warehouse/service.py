@@ -36,6 +36,7 @@ from verdict.modules.warehouse.models import (
     Driver,
     QueryLimit,
     QueryRun,
+    QuerySource,
     VisibleTable,
 )
 
@@ -679,6 +680,26 @@ async def successful_check(
     """Последняя удачная проверка объекта на данных, если она была."""
     return await repo.last_successful_run(
         session, company_id=company_id, object_type=object_type, object_id=object_id
+    )
+
+
+async def object_runs(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    object_type: str,
+    object_id: uuid.UUID,
+    source: QuerySource,
+    limit: int = 20,
+) -> list[QueryRun]:
+    """Последние запросы объекта — в том числе отклонённые и ещё не выполненные."""
+    return await repo.object_runs(
+        session,
+        company_id=company_id,
+        object_type=object_type,
+        object_id=object_id,
+        source=source,
+        limit=limit,
     )
 
 

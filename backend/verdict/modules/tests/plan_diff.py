@@ -11,6 +11,9 @@ from enum import StrEnum
 from typing import Any
 
 from verdict.modules.tests.models import TestPlanVersion
+from verdict.modules.tests.schemas import PlanDoc
+
+_ORDER = {name: index for index, name in enumerate(PlanDoc.model_fields)}
 
 
 class ChangeGroup(StrEnum):
@@ -58,9 +61,9 @@ def compare(before: TestPlanVersion, after: TestPlanVersion) -> list[Change]:
 
 
 def _changed(group: ChangeGroup, before: dict[str, Any], after: dict[str, Any]) -> list[Change]:
-    # Порядок — как в новой версии, убранные поля в конце: список не прыгает
-    # между запросами.
-    names = list(dict.fromkeys([*after, *before]))
+    # Порядок задан схемой плана: JSONB порядок ключей не хранит, и список,
+    # взятый из самих документов, прыгал бы между запросами.
+    names = sorted({*after, *before}, key=lambda name: (_ORDER.get(name, len(_ORDER)), name))
     return [
         Change(group=group, field=name, before=before.get(name), after=after.get(name))
         for name in names
