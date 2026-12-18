@@ -482,6 +482,50 @@ async def find_overlaps(
     return overlaps.find(test, running)
 
 
+@dataclass(frozen=True, slots=True)
+class SimilarTest:
+    """Прошлый тест по той же метрике или команде (H2–H4) — подсказка, не ответ.
+
+    Ожидаемый и полученный эффект отдаются как есть, из замороженной версии
+    плана: подставить их в новый план может только человек, нажатием. Иначе
+    «реалистичный эффект» становится самоподтверждающимся прогнозом.
+    """
+
+    test: Test
+    same_metric: bool
+    same_team: bool
+    expected_effect: Any = None
+    plan_number: int | None = None
+
+
+async def similar_tests(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID, limit: int = 10
+) -> list[SimilarTest]:
+    """Похожие прошлые тесты: по главной метрике и по команде (H2–H4)."""
+    test = await get_test(session, company_id=company_id, test_id=test_id)
+    found = await repo.similar_tests(
+        session,
+        company_id,
+        metric_id=test.primary_metric_id,
+        team_id=test.team_id,
+        exclude=test_id,
+        limit=limit,
+    )
+    similar: list[SimilarTest] = []
+    for other in found:
+        version = await repo.latest_plan_version(session, company_id=company_id, test_id=other.id)
+        similar.append(
+            SimilarTest(
+                test=other,
+                same_metric=other.primary_metric_id == test.primary_metric_id,
+                same_team=other.team_id == test.team_id,
+                expected_effect=(version.answers or {}).get("expected_effect") if version else None,
+                plan_number=version.number if version else None,
+            )
+        )
+    return similar
+
+
 async def _check_metric(
     session: AsyncSession, *, company_id: uuid.UUID, metric_id: uuid.UUID
 ) -> None:

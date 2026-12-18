@@ -1,0 +1,68 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {"type": "text", "text": "Сначала найду метрику в каталоге."},
+          {
+            "type": "tool_use",
+            "id": "search_1",
+            "name": "search_metrics",
+            "input": {"query": "конверсия"}
+          }
+        ],
+        "usage": {"input_tokens": 1700, "output_tokens": 60}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "power_1",
+            "name": "compute_power",
+            "input": {
+              "baseline_value": 0.1,
+              "effect": 0.1,
+              "units_per_day": 2000,
+              "variants": 2
+            }
+          }
+        ],
+        "usage": {"input_tokens": 2000, "output_tokens": 70}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "plan_1",
+            "name": "update_plan_field",
+            "input": {"field": "expected_effect", "value": 0.1}
+          }
+        ],
+        "usage": {"input_tokens": 2200, "output_tokens": 60}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Записал ожидаемый эффект +10%. По расчёту кода нужно по 14751 пользователю на группу, это около 15 дней."
+          }
+        ],
+        "usage": {"input_tokens": 2400, "output_tokens": 90}
+      }
+    }
+  ]
+}

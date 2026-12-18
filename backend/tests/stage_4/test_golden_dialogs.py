@@ -52,6 +52,7 @@ async def replay(
     toolbox: ToolBox | None = None,
     locale: str = "ru",
     forbidden: list[Any] | None = None,
+    settings: Any = None,
 ) -> list[loop.RunResult]:
     """Проиграть сценарий: человек пишет реплики по очереди, цикл отвечает.
 
@@ -77,9 +78,10 @@ async def replay(
                     actor_id=author_id,
                     locale=locale,
                 ),
-                settings=settings_for(),
+                settings=settings or settings_for(),
                 client=client,
-                toolbox=toolbox if toolbox is not None else ToolBox(),
+                # toolbox=None — настоящий набор инструментов из статуса теста.
+                toolbox=toolbox,
             )
         )
     assert provider.remaining == 0, "сценарий не доигран: остались записанные ответы"
@@ -210,3 +212,84 @@ async def test_an_overloaded_provider_is_visible_to_the_person(
     assert result.error_code == "llm_overloaded"
     messages = await tests.list_messages(db, company_id=company_id, test_id=test_id)
     assert messages[-1].context["kind"] == "error"
+
+
+async def test_the_assistant_plans_from_the_catalog_and_the_code(
+    db: AsyncSession,
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Any,
+    make_company: MakeCompany,
+) -> None:
+    """Метрика из каталога, числа от кода, поле плана — с ведома человека."""
+    from tests.stage_3.conftest import demo_connection
+    from verdict.modules.catalog import service as catalog
+    from verdict.modules.catalog.models import MetricDirection, MetricType, MetricUnit
+    from verdict.modules.catalog.service import MetricDraft
+
+    company_id, test_id, author_id = await make_design_test(db, make_company)
+    connection = await demo_connection(db, settings, company_id)
+    await catalog.create_metric(
+        db,
+        company_id=company_id,
+        actor_id=author_id,
+        draft=MetricDraft(
+            name="Конверсия в заказ",
+            aliases=["CR"],
+            unit=MetricUnit.USER,
+            metric_type=MetricType.PROPORTION,
+            direction=MetricDirection.UP,
+            definition="Доля пользователей с заказом",
+        ),
+    )
+    await db.commit()
+    assert connection.status == "active"
+
+    [result] = await replay(
+        db,
+        sessions,
+        scenario="plans_from_the_catalog",
+        company_id=company_id,
+        test_id=test_id,
+        author_id=author_id,
+        says=["Ожидаю рост конверсии процентов на десять"],
+        toolbox=None,
+        settings=settings,
+    )
+
+    assert result.outcome is loop.Outcome.ANSWERED
+    assert result.tool_calls == ["search_metrics", "compute_power", "update_plan_field"]
+    version = await tests.latest_plan_version(db, company_id=company_id, test_id=test_id)
+    assert version is not None
+    assert version.answers["expected_effect"] == 0.1
+
+
+async def test_a_query_above_the_limit_is_handed_to_the_person(
+    db: AsyncSession,
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Any,
+    make_company: MakeCompany,
+) -> None:
+    """Правило 15.1: модель не обходит лимит, она говорит о нём продакту."""
+    from tests.stage_3.conftest import demo_connection
+    from verdict.modules.warehouse import service as warehouse
+
+    company_id, test_id, author_id = await make_design_test(db, make_company)
+    await demo_connection(db, settings, company_id)
+    limits = await warehouse.limits(db, company_id)
+    limits.max_scanned_rows = 10
+    await db.commit()
+
+    [result] = await replay(
+        db,
+        sessions,
+        scenario="stops_at_the_company_limit",
+        company_id=company_id,
+        test_id=test_id,
+        author_id=author_id,
+        says=["Покажи заказы"],
+        toolbox=None,
+        settings=settings,
+    )
+
+    assert result.outcome is loop.Outcome.ANSWERED
+    assert "подтвердить" in result.text

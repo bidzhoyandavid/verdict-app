@@ -22,6 +22,7 @@ from verdict.modules.warehouse import repo
 from verdict.modules.warehouse.adapters import (
     Credentials,
     Probe,
+    TableSchema,
     WarehouseAdapter,
     adapter_for,
 )
@@ -533,6 +534,58 @@ async def visible_tables(
     return await repo.list_visible_tables(
         session, company_id=company_id, connection_id=connection_id
     )
+
+
+async def table_schemas(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    connection_id: uuid.UUID,
+    tables: Sequence[str],
+    settings: Settings,
+) -> list[TableSchema]:
+    """Схема запрошенных таблиц — только видимых и без исключённых колонок (ТЗ 9).
+
+    Видимость считается здесь, а не у того, кто спрашивает: иначе правило
+    «только `visible_tables`» пришлось бы повторять в каждом модуле, который
+    хочет схему, — в каталоге, у ассистента, в анализе.
+
+    Таблица пишется как `схема.таблица` или просто `таблица`; без схемы берётся
+    схема подключения по умолчанию.
+    """
+    connection = await get_connection(session, company_id=company_id, connection_id=connection_id)
+    visible = await repo.list_visible_tables(
+        session, company_id=company_id, connection_id=connection_id
+    )
+    default = default_schema_of(connection)
+    allowed = {
+        (row.schema_name.lower(), row.table_name.lower()): row.excluded_columns for row in visible
+    }
+
+    wanted: list[tuple[str, str]] = []
+    for name in tables:
+        schema, _, table = name.strip().rpartition(".")
+        wanted.append(((schema or default).lower(), table.lower()))
+
+    adapter = adapter_for_connection(connection, settings)
+    schemas: list[TableSchema] = []
+    for schema, table in wanted:
+        excluded = allowed.get((schema, table))
+        if excluded is None:
+            continue
+        described = await adapter.describe(schema, table)
+        hidden = {column.lower() for column in excluded}
+        schemas.append(
+            TableSchema(
+                schema=described.schema,
+                name=described.name,
+                comment=described.comment,
+                columns=tuple(
+                    column for column in described.columns if column.name.lower() not in hidden
+                ),
+            )
+        )
+    return schemas
 
 
 async def limits(session: AsyncSession, company_id: uuid.UUID) -> QueryLimit:

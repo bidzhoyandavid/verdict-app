@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.modules.tests.models import Message, Test, TestPlanVersion, TestStatus
@@ -137,3 +137,38 @@ async def running_tests(
     if exclude is not None:
         stmt = stmt.where(Test.id != exclude)
     return list((await session.scalars(stmt)).all())
+
+
+async def similar_tests(
+    session: AsyncSession,
+    company_id: uuid.UUID,
+    *,
+    metric_id: uuid.UUID | None,
+    team_id: uuid.UUID | None,
+    exclude: uuid.UUID | None = None,
+    limit: int = 10,
+) -> list[Test]:
+    """Прошлые тесты по той же главной метрике или той же команде (H2–H4).
+
+    Только завершённые: идущий тест ещё ничему не научил, а его ожидания —
+    такая же гипотеза, как та, что сейчас пишут.
+    """
+    conditions = []
+    if metric_id is not None:
+        conditions.append(Test.primary_metric_id == metric_id)
+    if team_id is not None:
+        conditions.append(Test.team_id == team_id)
+    if not conditions:
+        return []
+
+    stmt = select(Test).where(
+        Test.company_id == company_id,
+        Test.deleted_at.is_(None),
+        Test.status.in_([TestStatus.CONCLUDED, TestStatus.DECIDED]),
+        or_(*conditions),
+    )
+    if exclude is not None:
+        stmt = stmt.where(Test.id != exclude)
+    return list(
+        (await session.scalars(stmt.order_by(Test.status_changed_at.desc()).limit(limit))).all()
+    )

@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verdict.config import Settings, get_settings
 from verdict.core.errors import ConflictError, register_messages
-from verdict.modules.assistant import conversation, loop, prompt
+from verdict.modules.assistant import conversation, design, loop, prompt
 from verdict.modules.assistant.tools import ToolBox, ToolCallContext
 from verdict.modules.llm.provider import get_provider
 from verdict.modules.llm.service import LLMClient
@@ -108,7 +108,7 @@ async def advance(
     result = await loop.run(
         session,
         client=client or LLMClient(get_provider(config), sessions),
-        toolbox=toolbox if toolbox is not None else build_toolbox(test),
+        toolbox=toolbox if toolbox is not None else build_toolbox(test, settings=config),
         context=ToolCallContext(
             company_id=request.company_id,
             test_id=request.test_id,
@@ -129,14 +129,13 @@ async def advance(
     return result
 
 
-def build_toolbox(test: Test) -> ToolBox:
+def build_toolbox(test: Test, *, settings: Settings) -> ToolBox:
     """Инструменты, разрешённые в нынешнем статусе теста (tech-spec 5.2).
 
-    Пустой набор — не заглушка: разговор без инструментов тоже должен
-    работать, иначе ассистент молчит, пока нет подключения к хранилищу.
-    Инструменты дизайна добавляются шагом 5.
+    Набор зависит от статуса, а не от желания модели: план правят только в
+    дизайне, поэтому `update_plan_field` в других статусах просто нет.
     """
-    return ToolBox()
+    return design.build(test, settings=settings)
 
 
 async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str:
