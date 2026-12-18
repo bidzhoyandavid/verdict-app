@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import psycopg
 import pytest
 
 from tests.conftest import (
@@ -206,6 +207,33 @@ async def test_pg_estimate_counts_rows_read_not_returned(sql: str) -> None:
     estimate = await pg().estimate(sql, LIMITS)
     assert estimate.rows is not None
     assert estimate.rows > 1000
+
+
+async def test_pg_estimate_of_a_table_without_statistics() -> None:
+    # Свежую таблицу autovacuum ещё не видел: размер берётся с диска.
+    admin = await psycopg.AsyncConnection.connect(
+        host=WAREHOUSE_PG_HOST,
+        port=WAREHOUSE_PG_PORT,
+        dbname=WAREHOUSE_DATABASE,
+        user="shop",
+        password="shop",
+        autocommit=True,
+    )
+    async with admin:
+        await admin.execute("DROP TABLE IF EXISTS shop.fresh")
+        await admin.execute(
+            "CREATE TABLE shop.fresh WITH (autovacuum_enabled = off) AS "
+            "SELECT n AS id, 'paid' AS status FROM generate_series(1, 5000) AS n"
+        )
+        try:
+            await admin.execute("GRANT SELECT ON shop.fresh TO verdict_ro")
+            estimate = await pg().estimate(
+                "SELECT avg(id) FROM shop.fresh WHERE status = 'no such status'", LIMITS
+            )
+        finally:
+            await admin.execute("DROP TABLE shop.fresh")
+    assert estimate.rows is not None
+    assert 1000 < estimate.rows < 50_000
 
 
 async def test_ch_estimate_before_execute() -> None:

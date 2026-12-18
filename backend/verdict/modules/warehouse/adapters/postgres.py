@@ -278,6 +278,10 @@ def _nodes(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
         yield from _nodes(child)
 
 
+# Служебные байты строки на странице: заголовок (24) и указатель (4).
+ROW_OVERHEAD_BYTES = 28
+
+
 async def _scanned_rows(conn: psycopg.AsyncConnection[Any], root: dict[str, Any]) -> int:
     """Сколько строк запрос прочитает, а не сколько вернёт (правило 15.1).
 
@@ -294,15 +298,20 @@ async def _scanned_rows(conn: psycopg.AsyncConnection[Any], root: dict[str, Any]
         if node.get("Plans"):
             continue
         if node.get("Node Type") == "Seq Scan":
-            size = await _scalar(
+            found = await _fetch(
                 conn,
-                "SELECT reltuples::bigint FROM pg_class c "
+                "SELECT reltuples::bigint, pg_relation_size(c.oid) FROM pg_class c "
                 "JOIN pg_namespace n ON n.oid = c.relnamespace "
                 "WHERE n.nspname = %s AND c.relname = %s",
                 (node.get("Schema"), node.get("Relation Name")),
             )
-            # -1 — статистику по таблице ещё не собирали.
-            planned = max(planned, int(size or 0))
+            tuples, size = found[0] if found else (0, 0)
+            if tuples < 0:
+                # Статистики ещё нет (свежая таблица, autovacuum не дошёл), и план
+                # обещает строки после фильтра. Считаем по размеру на диске: грубо,
+                # но без этого лимит на такой таблице не сработал бы.
+                tuples = size // (int(node.get("Plan Width", 0)) + ROW_OVERHEAD_BYTES)
+            planned = max(planned, tuples)
         total += planned
     return max(total, widest)
 
