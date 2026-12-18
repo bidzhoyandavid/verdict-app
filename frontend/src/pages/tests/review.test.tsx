@@ -36,7 +36,7 @@ const RUN = {
   estimate_cost: null,
   over_limit: false,
   result_rows: 1,
-  result_aggregates: { rows: 1, value: 0.2, units: 28000 },
+  result_aggregates: { rows: 1, value: 0.15648286140089418, units: 28000 },
   plan_fields: { baseline_value: 0.2, units_per_day: 1000 },
   elapsed_ms: 12,
   error_code: '',
@@ -289,7 +289,7 @@ describe('[stage5] SQL базовых значений (R4)', () => {
       experiment: '',
       exposure: '',
     })
-    expect(run.getByText('Значение метрики: 0.2')).toBeInTheDocument()
+    expect(run.getByText('Значение метрики: 0.156483')).toBeInTheDocument()
     await user.click(run.getByRole('button', { name: 'Применить к плану' }))
     await waitFor(() =>
       expect(sent('POST', '/baseline/run-1/apply')?.body).toEqual({ version_id: PLAN_VERSION.id }),

@@ -72,7 +72,9 @@ export function ChatPanel({
 
         <ul className="space-y-3" aria-label={t('tests.chat.title')}>
           {messages.length === 0 ? (
-            <li className="text-sm text-muted-foreground">{t('tests.chat.empty')}</li>
+            <li className="text-sm text-muted-foreground">
+              {t(proposalsFor ? 'tests.chat.emptyReview' : 'tests.chat.empty')}
+            </li>
           ) : null}
           {messages.map((message) => {
             const proposal = proposalOf(message)

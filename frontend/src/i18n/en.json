@@ -447,6 +447,7 @@
     "chat": {
       "title": "Assistant",
       "empty": "Tell the assistant what you want to test — it will ask the questions it needs.",
+      "emptyReview": "Ask the assistant about the plan, or ask it to recompute with other parameters.",
       "input": "Message to the assistant",
       "send": "Send",
       "pending": "The assistant is waiting for an answer to its question.",

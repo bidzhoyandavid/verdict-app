@@ -22,6 +22,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 
+import { shortNumber } from './ChangeTable'
+
 /** Полночь по часам аналитика: даты он выбирает в своём поясе. */
 function midnight(day: string): string | null {
   return day ? new Date(`${day}T00:00:00`).toISOString() : null
@@ -147,6 +149,10 @@ function Run({ test, run }: { test: TestCard; run: BaselineRun }) {
   const failure = [confirm.error, refuse.error, apply.error].find(
     (error) => error instanceof ApiError,
   )
+  // Тип метрики виден в каталоге, а здесь это служебное слово.
+  const aggregates = Object.entries(run.result_aggregates).filter(
+    ([name]) => name !== 'metric_type',
+  )
   const versionId = test.plan?.id
   const applied = test.plan?.baseline_run_id === run.id
   const deciding = confirm.isPending || refuse.isPending
@@ -183,9 +189,10 @@ function Run({ test, run }: { test: TestCard; run: BaselineRun }) {
       {run.status === 'done' ? (
         <>
           <ul className="text-xs text-muted-foreground">
-            {Object.entries(run.result_aggregates).map(([name, value]) => (
+            {aggregates.map(([name, value]) => (
               <li key={name}>
-                {t(`metrics.aggregates.${name}`, { defaultValue: name })}: {String(value)}
+                {t(`metrics.aggregates.${name}`, { defaultValue: name })}:{' '}
+                {typeof value === 'number' ? shortNumber(value) : String(value)}
               </li>
             ))}
           </ul>

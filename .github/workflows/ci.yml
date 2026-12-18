@@ -22,7 +22,7 @@ env:
   PNPM_VERSION: "12.29.0"
   NODE_VERSION: "24"
   # Последний сделанный этап: verify прогоняет наборы 0…VERIFY_UP_TO.
-  VERIFY_UP_TO: "4"
+  VERIFY_UP_TO: "5"
   TEST_DATABASE_URL: postgresql://verdict:verdict@localhost:5432/verdict_test
   # Витрины клиента для адаптеров хранилищ (этап 2). Данные в них наливают тесты:
   # сервису GitHub Actions init-скрипты смонтировать некуда.

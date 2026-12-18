@@ -185,6 +185,37 @@ INTEGRITY_CHECKS: tuple[tuple[str, str], ...] = (
         where e.company_id <> n.company_id or e.user_id <> n.user_id
         """,
     ),
+    (
+        # Подписывают документ, который больше не меняется (правило 15.2).
+        "решение по незамороженной версии плана",
+        """
+        select a.id from approval a
+        join test_plan_version v on v.id = a.plan_version_id
+        where v.frozen_at is null
+        """,
+    ),
+    (
+        "автор проверил собственный тест",
+        """
+        select a.id from approval a
+        join test t on t.id = a.test_id
+        where a.reviewer_id = t.author_id
+        """,
+    ),
+    (
+        "дизайн одобрен, а под последней версией плана подписи нет",
+        """
+        select t.id from test t
+        where t.status = 'approved' and not exists (
+            select 1 from approval a
+            join test_plan_version v on v.id = a.plan_version_id
+            where a.test_id = t.id and a.kind = 'design' and a.decision = 'approved'
+              and v.number = (
+                  select max(last.number) from test_plan_version last where last.test_id = t.id
+              )
+        )
+        """,
+    ),
 )
 
 

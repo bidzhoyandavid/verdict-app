@@ -87,7 +87,7 @@ export function ReviewPage({ test }: { test: TestCard }) {
         <ReturnDialog test={test} dirty={dirty} onOpenChange={close} />
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Card>
             <CardContent className="space-y-2 p-4">

@@ -5,6 +5,11 @@ import type { PlanChange } from '@/api/tests'
 /** Числа предрасчёта, ради которых смотрят правку; остальные — на самом плане. */
 const ESTIMATE_SHOWN = new Set(['mde_absolute', 'sample_per_group', 'sample_total', 'days'])
 
+/** Число для человека: шести значащих цифр хватает и доле, и выручке. */
+export function shortNumber(value: number): string {
+  return String(Number(value.toPrecision(6)))
+}
+
 /** «Поле — было — стало» (S9b-3). Список считает сервер, экран только называет поля. */
 export function ChangeTable({ changes }: { changes: PlanChange[] }) {
   const { t } = useTranslation()
@@ -13,7 +18,7 @@ export function ChangeTable({ changes }: { changes: PlanChange[] }) {
     if (found === null || found === undefined || found === '') return '—'
     if (change.field === 'randomization_unit')
       return t(`tests.plan.units.${String(found)}`, String(found))
-    if (typeof found === 'number') return String(Number(found.toPrecision(6)))
+    if (typeof found === 'number') return shortNumber(found)
     if (Array.isArray(found)) return found.join(', ')
     return String(found)
   }

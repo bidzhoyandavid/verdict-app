@@ -141,7 +141,7 @@ export function ReturnDialog({
           </div>
           <fieldset className="space-y-1.5">
             <legend className="text-sm font-medium">{t('tests.verdict.whichFields')}</legend>
-            <div className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
+            <div className="grid gap-1 sm:grid-cols-2">
               {REFERABLE.map((name) => (
                 <label key={name} className="flex items-center gap-2 text-sm">
                   <input
