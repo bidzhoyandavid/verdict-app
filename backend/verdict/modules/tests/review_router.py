@@ -17,11 +17,10 @@ from fastapi import APIRouter, Depends, status
 from verdict.core.errors import ConflictError
 from verdict.modules.auth.deps import AppSettings, DbSession
 from verdict.modules.auth.service import Principal
-from verdict.modules.notify import service as notify
 from verdict.modules.org.deps import requires
 from verdict.modules.org.permissions import Permission
 from verdict.modules.tests import baseline, plan_diff, review, service, tasks
-from verdict.modules.tests.deps import ViewTests, VisibleTest, visible_test
+from verdict.modules.tests.deps import ViewTests, VisibleTest, commit_and_notify, visible_test
 from verdict.modules.tests.models import Approval
 from verdict.modules.tests.router import ManageTests, test_out
 from verdict.modules.tests.schemas import (
@@ -51,12 +50,6 @@ ReviewTests = Annotated[Principal, Depends(requires(Permission.REVIEW_TESTS))]
 ConfirmCost = Annotated[Principal, Depends(requires(Permission.CONFIRM_QUERY_COST))]
 
 
-async def _commit(session: DbSession) -> None:
-    """Сохранить и отправить письма. Порядок важен: воркер ищет строку письма в базе."""
-    await session.commit()
-    await notify.deliver_queued(session)
-
-
 # --- отправка (S8b) -----------------------------------------------------------------------
 
 
@@ -73,7 +66,7 @@ async def submit(
         reviewer_id=payload.reviewer_id,
         comment=payload.comment,
     )
-    await _commit(session)
+    await commit_and_notify(session)
     return await test_out(session, principal, test)
 
 
@@ -86,7 +79,7 @@ async def withdraw(test_id: uuid.UUID, session: DbSession, principal: ManageTest
         actor_id=principal.user.id,
         test_id=test_id,
     )
-    await _commit(session)
+    await commit_and_notify(session)
     return await test_out(session, principal, test)
 
 
@@ -128,7 +121,7 @@ async def take(test_id: uuid.UUID, session: DbSession, principal: ReviewTests) -
         actor_id=principal.user.id,
         test_id=test_id,
     )
-    await _commit(session)
+    await commit_and_notify(session)
     return await test_out(session, principal, test)
 
 
@@ -162,7 +155,7 @@ async def approve(
         version_id=payload.version_id,
         comment=payload.comment,
     )
-    await _commit(session)
+    await commit_and_notify(session)
     return _approval_out(approval)
 
 
@@ -180,7 +173,7 @@ async def send_back(
         comment=payload.comment,
         field_refs=payload.field_refs,
     )
-    await _commit(session)
+    await commit_and_notify(session)
     return _approval_out(approval)
 
 
@@ -200,7 +193,7 @@ async def plan_changes(
         number=number,
         against=against,
     )
-    return [_change_out(change) for change in changes]
+    return [change_out(change) for change in changes]
 
 
 # --- SQL базовых значений (R4) ------------------------------------------------------------
@@ -337,15 +330,15 @@ async def save_baseline(
 async def _edited(
     session: DbSession, principal: Principal, test_id: uuid.UUID, changes: list[plan_diff.Change]
 ) -> PlanEditOut:
-    await _commit(session)
+    await commit_and_notify(session)
     test = await service.get_test(session, company_id=principal.user.company_id, test_id=test_id)
     return PlanEditOut(
         test=await test_out(session, principal, test),
-        changes=[_change_out(change) for change in changes],
+        changes=[change_out(change) for change in changes],
     )
 
 
-def _change_out(change: plan_diff.Change) -> ChangeOut:
+def change_out(change: plan_diff.Change) -> ChangeOut:
     return ChangeOut(
         group=change.group.value, field=change.field, before=change.before, after=change.after
     )

@@ -17,7 +17,14 @@ from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from verdict.modules.tests.models import BoardColumn, Platform, RandomizationUnit, TestStatus
+from verdict.modules.tests.models import (
+    BoardColumn,
+    PlanChangeStatus,
+    Platform,
+    RandomizationUnit,
+    StopReason,
+    TestStatus,
+)
 from verdict.modules.warehouse.models import QueryStatus
 
 Name = Field(max_length=200)
@@ -104,6 +111,10 @@ class CardOut(BaseModel):
     primary_metric_id: uuid.UUID | None
     platform: Platform
     planned_start: date | None
+    # Когда пора анализировать; есть у запущенного теста.
+    planned_stop: date | None
+    # Просьба изменить план ждёт аналитика (15.3).
+    change_pending: bool
     waiting_days: int
     status_changed_at: datetime
 
@@ -349,3 +360,82 @@ def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:
             },
         ) from error
     return checked.model_dump(mode="json", exclude_defaults=True)
+
+
+# --- запуск, изменение плана, остановка (S10, S10b) -------------------------------------------
+
+
+class LaunchIn(BaseModel):
+    """«Отметить запуск». `planned_stop` — только для плана без срока."""
+
+    started_on: date
+    planned_stop: date | None = None
+
+
+class PlannedStartIn(BaseModel):
+    planned_start: date
+    # Пустую причину отклоняет сервис — здесь и ниже: там же, где остальные правила.
+    reason: str = Text
+
+
+class ChangePreviewIn(BaseModel):
+    version_id: uuid.UUID
+    fields: dict[str, Any] = Field(default_factory=dict)
+    answers: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChangeRequestIn(ChangePreviewIn):
+    reason: str = Text
+
+
+class ChangeDecisionIn(BaseModel):
+    comment: str = Text
+
+
+class StopIn(BaseModel):
+    reason: StopReason
+    details: str = Text
+
+
+class ChangePreviewOut(BaseModel):
+    diff: list[ChangeOut]
+    planned_stop: date | None
+    needs_approval: bool
+
+
+class ChangeRequestOut(BaseModel):
+    """Просьба изменить план: что, почему, чем кончилось."""
+
+    id: uuid.UUID
+    status: PlanChangeStatus
+    reason: str
+    requested_by: uuid.UUID
+    base_number: int
+    number: int
+    version_id: uuid.UUID
+    # Дата остановки, если одобрят; у закрытой просьбы — пусто.
+    planned_stop: date | None
+    diff: list[ChangeOut]
+    created_at: datetime
+    closed_at: datetime | None
+
+
+class RunOut(BaseModel):
+    """Экран S10. Даты — сутки по поясу компании."""
+
+    timezone: str
+    today: date
+    planned_start: date | None
+    started_on: date | None
+    planned_stop: date | None
+    # Срок действующего плана; пусто — дату остановки назовут при запуске.
+    duration_days: int | None
+    stopped_at: datetime | None
+    stop_reason: StopReason | None
+    stop_details: str
+    # Дата остановки прошла, тест держит нерассмотренная просьба.
+    decision_overdue: bool
+    can_manage: bool
+    can_decide: bool
+    can_withdraw: bool
+    changes: list[ChangeRequestOut]

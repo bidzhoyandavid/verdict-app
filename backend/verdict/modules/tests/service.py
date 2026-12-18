@@ -672,6 +672,15 @@ async def list_tests(
     )
 
 
+async def tests_with_pending_change(
+    session: AsyncSession, *, company_id: uuid.UUID, tests: Sequence[Test]
+) -> set[uuid.UUID]:
+    """Тесты, где изменение плана ждёт решения (15.3): отметка на карточке S6."""
+    return await repo.tests_with_pending_change(
+        session, company_id=company_id, test_ids=[test.id for test in tests]
+    )
+
+
 async def running_tests(
     session: AsyncSession, *, company_id: uuid.UUID, exclude: uuid.UUID | None = None
 ) -> list[Test]:

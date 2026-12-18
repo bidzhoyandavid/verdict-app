@@ -25,7 +25,7 @@ from verdict.modules.tests.deps import (
     visible_team_ids,
     visible_test,
 )
-from verdict.modules.tests.models import COLUMN_OF, BoardColumn, Test, TestPlanVersion, TestStatus
+from verdict.modules.tests.models import BoardColumn, Test, TestPlanVersion, TestStatus
 from verdict.modules.tests.schemas import (
     BacklogIn,
     BoardOut,
@@ -45,7 +45,7 @@ router = APIRouter(prefix="/tests", tags=["tests"])
 ManageTests = Annotated[Principal, Depends(requires(Permission.MANAGE_TESTS))]
 
 
-def _card(test: Test, waiting_on: list[uuid.UUID]) -> CardOut:
+def _card(test: Test, waiting_on: list[uuid.UUID], *, changing: bool) -> CardOut:
     return CardOut(
         id=test.id,
         name=test.name,
@@ -58,6 +58,8 @@ def _card(test: Test, waiting_on: list[uuid.UUID]) -> CardOut:
         primary_metric_id=test.primary_metric_id,
         platform=test.platform,
         planned_start=test.planned_start,
+        planned_stop=test.planned_stop,
+        change_pending=changing,
         waiting_days=service.waiting_days(test),
         status_changed_at=test.status_changed_at,
     )
@@ -132,13 +134,17 @@ async def board(
     )
     if mine:
         tests = [test for test in tests if test.author_id == principal.user.id]
-    waiting_on = await review.waiting_on(session, tests=tests)
+    changing = await service.tests_with_pending_change(
+        session, company_id=principal.user.company_id, tests=tests
+    )
+    waiting_on = await review.waiting_on(session, tests=tests, changing=changing)
     if waiting:
         tests = [test for test in tests if principal.user.id in waiting_on[test.id]]
 
     by_column: dict[BoardColumn, list[CardOut]] = {column: [] for column in BoardColumn}
     for test in tests:
-        by_column[COLUMN_OF[TestStatus(test.status)]].append(_card(test, waiting_on[test.id]))
+        card = _card(test, waiting_on[test.id], changing=test.id in changing)
+        by_column[card.column].append(card)
     return BoardOut(
         columns=[
             ColumnOut(column=column, count=len(cards), tests=cards)

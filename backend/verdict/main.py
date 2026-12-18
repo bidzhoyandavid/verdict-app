@@ -25,6 +25,7 @@ from verdict.modules.auth.router import router as auth_router
 from verdict.modules.catalog.router import router as catalog_router
 from verdict.modules.org.router import router as org_router
 from verdict.modules.system.router import router as system_router
+from verdict.modules.tests.launch_router import router as launch_router
 from verdict.modules.tests.review_router import router as review_router
 from verdict.modules.tests.router import router as tests_router
 from verdict.modules.warehouse.router import router as warehouse_router
@@ -101,5 +102,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalog_router, prefix=API_PREFIX)
     app.include_router(tests_router, prefix=API_PREFIX)
     app.include_router(review_router, prefix=API_PREFIX)
+    app.include_router(launch_router, prefix=API_PREFIX)
     app.include_router(assistant_router, prefix=API_PREFIX)
     return app

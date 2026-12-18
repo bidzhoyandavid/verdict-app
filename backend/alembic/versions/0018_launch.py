@@ -29,6 +29,7 @@ def upgrade() -> None:
         sa.Column("timezone", sa.String(64), server_default="Europe/Moscow", nullable=False),
     )
     op.add_column("test", sa.Column("approved_version_id", sa.Uuid(), nullable=True))
+    op.add_column("test", sa.Column("started_on", sa.Date(), nullable=True))
     op.add_column("test", sa.Column("planned_stop", sa.Date(), nullable=True))
     op.add_column("test", sa.Column("stop_reason", sa.String(20), nullable=True))
     op.add_column("test", sa.Column("stop_details", sa.Text(), server_default="", nullable=False))
@@ -114,6 +115,7 @@ def downgrade() -> None:
     op.drop_constraint(op.f("ck_test_early_stop_explained"), "test", type_="check")
     op.drop_constraint(op.f("ck_test_stop_reason"), "test", type_="check")
     op.drop_constraint("fk_test_approved_version", "test", type_="foreignkey")
-    for column in ("stop_details", "stop_reason", "planned_stop", "approved_version_id"):
+    for column in ("stop_details", "stop_reason", "planned_stop", "started_on"):
         op.drop_column("test", column)
+    op.drop_column("test", "approved_version_id")
     op.drop_column("company", "timezone")

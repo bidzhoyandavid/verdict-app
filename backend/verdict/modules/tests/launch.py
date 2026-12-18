@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, register_messages
 from verdict.modules.audit import service as audit
 from verdict.modules.org import service as org
+from verdict.modules.org.models import User
 from verdict.modules.org.permissions import Permission, can
 from verdict.modules.tests import plan_diff, repo, review, service, transitions
 from verdict.modules.tests.models import (
@@ -129,6 +131,7 @@ async def start(
     elif planned_stop is None or planned_stop <= started_on:
         raise ConflictError("stop_date_required")
 
+    test.started_on = started_on
     test.started_at = _midnight(started_on, zone)
     test.planned_stop = planned_stop
     return await transitions.move(
@@ -211,16 +214,7 @@ async def request_change(
         actor_id=actor_id,
         draft=service.merge_edit(base, fields=fields, answers=answers),
     )
-    await service.recompute(session, version=version)
-    if not any(
-        item.group is plan_diff.ChangeGroup.PLAN for item in plan_diff.compare(base, version)
-    ):
-        raise ConflictError("plan_unchanged")
-    review.require_ready(version)
-    zone = await _zone(session, test=test)
-    stop = _stop_under(test, base=base, version=version, zone=zone)
-    if stop != test.planned_stop and stop is not None and stop < now.astimezone(zone).date():
-        raise ConflictError("stop_date_in_past")
+    await _check_change(session, test=test, base=base, version=version, now=now)
     await service.freeze_plan_version(
         session, company_id=company_id, actor_id=actor_id, version_id=version.id
     )
@@ -240,6 +234,52 @@ async def request_change(
     if actor_id in reviewers:
         await _approve(session, test=test, change=change, actor_id=actor_id, comment="", now=now)
     return change
+
+
+@dataclass(frozen=True, slots=True)
+class Preview:
+    diff: list[plan_diff.Change]
+    planned_stop: date | None
+    # Подписать должен другой человек; иначе правка подействует сразу.
+    needs_approval: bool
+
+
+async def preview_change(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    version_id: uuid.UUID,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None = None,
+    now: datetime,
+) -> Preview:
+    """Что изменится, если отправить эту правку (S10b). Отказы — те же, что у неё."""
+    test = await service.get_test(session, company_id=company_id, test_id=test_id)
+    await _require_manager(session, test=test, actor_id=actor_id)
+    if TestStatus(test.status) not in CHANGEABLE:
+        raise ConflictError("test_not_running")
+    base = await _plan_in_force(session, test=test)
+    if base.id != version_id:
+        raise ConflictError("plan_version_stale")
+    draft = service.merge_edit(base, fields=fields, answers=answers)
+    # В сессию не добавляется: это черновик для сравнения, не строка.
+    shown = TestPlanVersion(
+        test_id=test.id,
+        company_id=company_id,
+        plan=draft.plan,
+        estimate=draft.estimate,
+        answers=draft.answers,
+        metric_version_id=draft.metric_version_id,
+        baseline_run_id=draft.baseline_run_id,
+    )
+    diff = await _check_change(session, test=test, base=base, version=shown, now=now)
+    return Preview(
+        diff=diff,
+        planned_stop=_stop_under(test, base=base, version=shown),
+        needs_approval=actor_id not in await review.eligible_reviewers(session, test=test),
+    )
 
 
 async def approve_change(
@@ -375,6 +415,76 @@ async def finish_due(session: AsyncSession, *, now: datetime) -> list[Test]:
     return finished
 
 
+# --- экран --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ChangeView:
+    change: PlanChange
+    base: TestPlanVersion
+    version: TestPlanVersion
+    diff: list[plan_diff.Change]
+    # Дата остановки, если просьбу одобрят; у закрытой — пусто.
+    planned_stop: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class Overview:
+    """Экран S10 для конкретного человека. Даты — по поясу компании."""
+
+    timezone: str
+    today: date
+    duration_days: int | None
+    changes: list[ChangeView]
+    # Дата остановки прошла, а тест держит нерассмотренная просьба.
+    decision_overdue: bool
+    can_manage: bool
+    can_decide: bool
+    can_withdraw: bool
+
+
+async def overview(session: AsyncSession, *, test: Test, actor: User, now: datetime) -> Overview:
+    zone = await _zone(session, test=test)
+    today = now.astimezone(zone).date()
+    versions = {
+        version.id: version
+        for version in await repo.list_plan_versions(
+            session, company_id=test.company_id, test_id=test.id
+        )
+    }
+    changes = []
+    pending = None
+    for change in await repo.list_changes(session, company_id=test.company_id, test_id=test.id):
+        base, version = versions[change.base_version_id], versions[change.version_id]
+        is_open = change.status == PlanChangeStatus.PENDING
+        if is_open:
+            pending = change
+        changes.append(
+            ChangeView(
+                change=change,
+                base=base,
+                version=version,
+                diff=plan_diff.compare(base, version),
+                planned_stop=_stop_under(test, base=base, version=version) if is_open else None,
+            )
+        )
+    current = versions.get(test.approved_version_id) if test.approved_version_id else None
+    active = TestStatus(test.status) in CHANGEABLE
+    return Overview(
+        timezone=zone.key,
+        today=today,
+        duration_days=duration_of(current) if current else None,
+        changes=changes,
+        decision_overdue=(
+            pending is not None and test.planned_stop is not None and test.planned_stop <= today
+        ),
+        can_manage=active and _may_manage(test, actor),
+        can_decide=pending is not None
+        and actor.id in await review.eligible_reviewers(session, test=test),
+        can_withdraw=pending is not None and pending.requested_by == actor.id,
+    )
+
+
 # --- общее --------------------------------------------------------------------------------
 
 
@@ -404,24 +514,42 @@ async def _approve(
         comment=comment,
         kind=ApprovalKind.PLAN_CHANGE,
     )
-    test.planned_stop = _stop_under(
-        test, base=base, version=version, zone=await _zone(session, test=test)
-    )
+    test.planned_stop = _stop_under(test, base=base, version=version)
     test.approved_version_id = version.id
     _close(change, PlanChangeStatus.APPROVED, now=now)
     # Пока просьба ждала, и новая дата могла пройти: тогда тест сразу в анализ.
     await _finish_if_due(session, test=test, now=now)
 
 
-def _stop_under(
-    test: Test, *, base: TestPlanVersion, version: TestPlanVersion, zone: ZoneInfo
-) -> date | None:
+async def _check_change(
+    session: AsyncSession,
+    *,
+    test: Test,
+    base: TestPlanVersion,
+    version: TestPlanVersion,
+    now: datetime,
+) -> list[plan_diff.Change]:
+    """Пересчитать правку и убедиться, что её есть смысл подписывать."""
+    await service.recompute(session, version=version)
+    changes = plan_diff.compare(base, version)
+    if not any(item.group is plan_diff.ChangeGroup.PLAN for item in changes):
+        raise ConflictError("plan_unchanged")
+    review.require_ready(version)
+    stop = _stop_under(test, base=base, version=version)
+    if stop != test.planned_stop and stop is not None:
+        zone = await _zone(session, test=test)
+        if stop < now.astimezone(zone).date():
+            raise ConflictError("stop_date_in_past")
+    return changes
+
+
+def _stop_under(test: Test, *, base: TestPlanVersion, version: TestPlanVersion) -> date | None:
     """Дата остановки по новой версии. Срок не изменился — дата прежняя:
     в плане без срока её назвали при запуске, и пересчитать её не из чего."""
     days = duration_of(version)
-    if test.started_at is None or days is None or days == duration_of(base):
+    if test.started_on is None or days is None or days == duration_of(base):
         return test.planned_stop
-    return test.started_at.astimezone(zone).date() + timedelta(days=days)
+    return test.started_on + timedelta(days=days)
 
 
 async def _finish_if_due(session: AsyncSession, *, test: Test, now: datetime) -> bool:
@@ -469,11 +597,18 @@ async def _lock(
 ) -> Test:
     """Тест под блокировкой и право им управлять: автор, аналитик, владелец (16)."""
     test = await service.lock_test(session, company_id=company_id, test_id=test_id)
-    if test.author_id != actor_id:
-        actor = await org.get_user(session, company_id=company_id, user_id=actor_id)
-        if actor is None or not can(actor.role, Permission.RUN_ANY_TEST):
-            raise ForbiddenError("launch_not_allowed")
+    await _require_manager(session, test=test, actor_id=actor_id)
     return test
+
+
+async def _require_manager(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) -> None:
+    actor = await org.get_user(session, company_id=test.company_id, user_id=actor_id)
+    if actor is None or not _may_manage(test, actor):
+        raise ForbiddenError("launch_not_allowed")
+
+
+def _may_manage(test: Test, actor: User) -> bool:
+    return test.author_id == actor.id or can(actor.role, Permission.RUN_ANY_TEST)
 
 
 async def _open_change(

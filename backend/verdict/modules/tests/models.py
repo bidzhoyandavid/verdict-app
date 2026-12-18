@@ -202,6 +202,9 @@ class Test(IdMixin, TimestampMixin, Base):
     # просьбы об изменении, и отклонённая тоже остаётся версией (15.3).
     approved_version_id: Mapped[uuid.UUID | None] = mapped_column()
 
+    # День запуска. Не выводится из `started_at`: компания сменит пояс, и та же
+    # полночь пришлась бы на соседний день.
+    started_on: Mapped[date | None] = mapped_column(Date)
     # Первый день, когда тест пора анализировать, — по поясу компании.
     planned_stop: Mapped[date | None] = mapped_column(Date)
     stop_reason: Mapped[str | None] = mapped_column(String(20))

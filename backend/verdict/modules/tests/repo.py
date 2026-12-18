@@ -115,6 +115,29 @@ async def pending_change(
     return await session.scalar(stmt)
 
 
+async def list_changes(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[PlanChange]:
+    """Просьбы изменить план, сверху последняя (H1)."""
+    stmt = (
+        select(PlanChange)
+        .where(PlanChange.test_id == test_id, PlanChange.company_id == company_id)
+        .order_by(PlanChange.created_at.desc(), PlanChange.id.desc())
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def tests_with_pending_change(
+    session: AsyncSession, *, company_id: uuid.UUID, test_ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    stmt = select(PlanChange.test_id).where(
+        PlanChange.company_id == company_id,
+        PlanChange.test_id.in_(test_ids),
+        PlanChange.status == PlanChangeStatus.PENDING,
+    )
+    return set(await session.scalars(stmt))
+
+
 async def list_approvals(
     session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
 ) -> list[Approval]:

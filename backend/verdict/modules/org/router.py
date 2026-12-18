@@ -25,6 +25,7 @@ from verdict.modules.org.permissions import Permission
 from verdict.modules.org.schemas import (
     CompanyContext,
     CompanyOut,
+    CompanyTimezoneIn,
     InviteIn,
     MemberOut,
     MembersOut,
@@ -52,6 +53,7 @@ def _company_out(company: Company) -> CompanyOut:
         id=company.id,
         name=company.name,
         status=company.status,
+        timezone=company.timezone,
         context=CompanyContext.model_validate(company.context or {}),
     )
 
@@ -100,6 +102,20 @@ async def update_company_context(
         db,
         company_id=principal.company.id,
         context=body.model_dump(),
+        actor_id=principal.user.id,
+    )
+    await db.commit()
+    return _company_out(company)
+
+
+@router.put("/company/timezone")
+async def update_company_timezone(
+    body: CompanyTimezoneIn, principal: EditContext, db: DbSession
+) -> CompanyOut:
+    company = await service.update_company_timezone(
+        db,
+        company_id=principal.company.id,
+        timezone=body.timezone,
         actor_id=principal.user.id,
     )
     await db.commit()

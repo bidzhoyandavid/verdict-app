@@ -679,3 +679,23 @@ async def update_company_context(
         details={"fields": sorted(key for key, value in context.items() if value)},
     )
     return company
+
+
+async def update_company_timezone(
+    session: AsyncSession, *, company_id: uuid.UUID, timezone: str, actor_id: uuid.UUID
+) -> Company:
+    """Пояс компании: от него зависит, в какой момент тест пора анализировать."""
+    company = await repo.get_company(session, company_id)
+    if company is None:
+        raise NotFoundError()
+    before, company.timezone = company.timezone, timezone
+    audit.record(
+        session,
+        action="company.timezone_updated",
+        object_type="company",
+        object_id=company.id,
+        company_id=company.id,
+        actor_id=actor_id,
+        details={"from": before, "to": timezone},
+    )
+    return company
