@@ -58,6 +58,10 @@ class Company(IdMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default=CompanyStatus.ACTIVE)
     # Контекст компании (A6): чем занимается, особенности данных — для ассистента.
     context: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # По нему считаются сутки теста: дата запуска, дата остановки (правило 15.3).
+    timezone: Mapped[str] = mapped_column(
+        String(64), default="Europe/Moscow", server_default="Europe/Moscow"
+    )
 
     __table_args__ = (
         CheckConstraint(_check_in("status", CompanyStatus), name="status"),

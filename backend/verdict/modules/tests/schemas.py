@@ -49,6 +49,8 @@ class PlanDoc(BaseModel):
     baseline_std: float | None = None
     units_per_day: float | None = None
     expected_effect: float | None = None
+    # Срок, если он не равен расчётному: появляется при продлении или сокращении.
+    duration_days: int | None = Field(default=None, ge=1, le=365)
     notes: str = Text
 
 

@@ -449,22 +449,31 @@ async def recompute(session: AsyncSession, *, version: TestPlanVersion) -> None:
     effect = _number(values.get("expected_effect"))
     if baseline_value is None or effect is None:
         return
+    baseline = power.Baseline(
+        value=baseline_value,
+        std=_number(values.get("baseline_std")),
+        units_per_day=_number(values.get("units_per_day")),
+    )
+    design = power.Design(
+        variants=int(_number(values.get("variants")) or 2),
+        shares=tuple(float(share) for share in values.get("shares") or ()),
+    )
     estimate = await estimate_for_test(
         session,
         company_id=version.company_id,
         test_id=version.test_id,
-        baseline=power.Baseline(
-            value=baseline_value,
-            std=_number(values.get("baseline_std")),
-            units_per_day=_number(values.get("units_per_day")),
-        ),
+        baseline=baseline,
         effect=effect,
-        design=power.Design(
-            variants=int(_number(values.get("variants")) or 2),
-            shares=tuple(float(share) for share in values.get("shares") or ()),
-        ),
+        design=design,
     )
     version.estimate = estimate.as_dict()
+    days = _number(values.get("duration_days"))
+    if days and estimate.units_per_day:
+        # Срок задан не расчётом: показываем, какой эффект за него поймаем (S10b).
+        reached = power.mde_for_days(
+            metric_type=estimate.metric_type, baseline=baseline, days=int(days), design=design
+        )
+        version.estimate = {**version.estimate, "duration_mde_relative": reached.mde_relative}
 
 
 async def preview_edit(
@@ -643,6 +652,15 @@ async def latest_plan_version(
     return await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
 
 
+async def current_plan(session: AsyncSession, *, test: Test) -> TestPlanVersion | None:
+    """План, по которому тест живёт: одобренный, а до одобрения — последний."""
+    if test.approved_version_id is not None:
+        return await repo.get_plan_version(
+            session, company_id=test.company_id, version_id=test.approved_version_id
+        )
+    return await repo.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+
+
 async def list_tests(
     session: AsyncSession,
     *,
@@ -738,7 +756,7 @@ async def similar_tests(
     )
     similar: list[SimilarTest] = []
     for other in found:
-        version = await repo.latest_plan_version(session, company_id=company_id, test_id=other.id)
+        version = await current_plan(session, test=other)
         similar.append(
             SimilarTest(
                 test=other,

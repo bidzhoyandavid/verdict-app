@@ -100,6 +100,7 @@ FIELD_NAMES: dict[str, dict[str, str]] = {
     "baseline_std": {"ru": "Разброс базового значения", "en": "Baseline spread"},
     "units_per_day": {"ru": "Единиц в день", "en": "Units per day"},
     "expected_effect": {"ru": "Ожидаемый эффект", "en": "Expected effect"},
+    "duration_days": {"ru": "Срок, дней", "en": "Duration, days"},
     "notes": {"ru": "Заметки", "en": "Notes"},
     "sample_total": {"ru": "Выборка всего", "en": "Sample total"},
     "days": {"ru": "Срок, дней", "en": "Days"},

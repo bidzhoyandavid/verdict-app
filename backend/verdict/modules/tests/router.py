@@ -81,7 +81,7 @@ def plan_out(version: TestPlanVersion) -> PlanVersionOut:
 
 async def test_out(session: DbSession, principal: Principal, test: Test) -> TestOut:
     company_id = principal.user.company_id
-    latest = await service.latest_plan_version(session, company_id=company_id, test_id=test.id)
+    latest = await service.current_plan(session, test=test)
     versions = await service.list_plan_versions(session, company_id=company_id, test_id=test.id)
     return TestOut(
         id=test.id,

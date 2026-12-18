@@ -144,7 +144,7 @@ def build_toolbox(test: Test, *, settings: Settings) -> ToolBox:
 async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str:
     """Системный промпт шага: контекст компании, тест и нынешний черновик плана."""
     company = await org.get_company(session, test.company_id)
-    latest = await tests.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    latest = await tests.current_plan(session, test=test)
     return prompt.build(
         locale=locale,
         test={
