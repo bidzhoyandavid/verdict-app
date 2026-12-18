@@ -20,10 +20,12 @@ from verdict.core.errors import install_error_handlers
 from verdict.core.ids import new_id
 from verdict.core.logging import configure_logging
 from verdict.core.sentry import init_sentry
+from verdict.modules.assistant.router import router as assistant_router
 from verdict.modules.auth.router import router as auth_router
 from verdict.modules.catalog.router import router as catalog_router
 from verdict.modules.org.router import router as org_router
 from verdict.modules.system.router import router as system_router
+from verdict.modules.tests.router import router as tests_router
 from verdict.modules.warehouse.router import router as warehouse_router
 from verdict.worker import app as queue_app
 
@@ -96,4 +98,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(org_router, prefix=API_PREFIX)
     app.include_router(warehouse_router, prefix=API_PREFIX)
     app.include_router(catalog_router, prefix=API_PREFIX)
+    app.include_router(tests_router, prefix=API_PREFIX)
+    app.include_router(assistant_router, prefix=API_PREFIX)
     return app

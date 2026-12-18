@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.modules.tests.models import Message, Test, TestPlanVersion, TestStatus
@@ -172,3 +172,32 @@ async def similar_tests(
     return list(
         (await session.scalars(stmt.order_by(Test.status_changed_at.desc()).limit(limit))).all()
     )
+
+
+async def get_message(
+    session: AsyncSession, *, company_id: uuid.UUID, message_id: uuid.UUID
+) -> Message | None:
+    stmt = select(Message).where(Message.id == message_id, Message.company_id == company_id)
+    return await session.scalar(stmt)
+
+
+async def list_messages_after(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID, after: uuid.UUID | None
+) -> list[Message]:
+    """Сообщения после указанного — для потока SSE (S8).
+
+    Отбор по порядку (`created_at`, `id`), а не по времени: у двух сообщений
+    одного шага время совпадает до микросекунд, и по времени их не различить.
+    """
+    stmt = select(Message).where(Message.test_id == test_id, Message.company_id == company_id)
+    if after is not None:
+        anchor = select(Message.created_at, Message.id).where(
+            Message.id == after, Message.company_id == company_id
+        )
+        row = (await session.execute(anchor)).first()
+        if row is not None:
+            created_at, anchor_id = row
+            stmt = stmt.where(
+                tuple_(Message.created_at, Message.id) > tuple_(created_at, anchor_id)
+            )
+    return list((await session.scalars(stmt.order_by(Message.created_at, Message.id))).all())

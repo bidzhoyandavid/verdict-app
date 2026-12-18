@@ -184,6 +184,13 @@ async def team_names(
     return await repo.team_names_of(session, company_id=company_id, user_id=user_id)
 
 
+async def team_ids_of(
+    session: AsyncSession, *, company_id: uuid.UUID, user_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """Команды участника: по ним фильтруется, какие тесты он видит (раздел 16)."""
+    return await repo.team_ids_of(session, company_id=company_id, user_id=user_id)
+
+
 def mark_email_verified(user: User) -> None:
     """Переход по ссылке из письма доказывает владение ящиком (A2)."""
     if user.email_verified_at is None:

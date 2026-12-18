@@ -20,7 +20,7 @@ from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, re
 from verdict.modules.analysis import power
 from verdict.modules.audit import service as audit
 from verdict.modules.catalog import service as catalog
-from verdict.modules.tests import overlaps, repo, transitions
+from verdict.modules.tests import overlaps, repo, schemas, transitions
 from verdict.modules.tests.models import (
     COLUMN_OF,
     BoardColumn,
@@ -53,6 +53,10 @@ register_messages(
         "plan_frozen": {
             "ru": "Эта версия плана заморожена: правка создаёт следующую.",
             "en": "This plan version is frozen: an edit creates the next one.",
+        },
+        "plan_field_invalid": {
+            "ru": "Поле плана не подходит: неизвестное имя или недопустимое значение.",
+            "en": "The plan field does not fit: unknown name or value.",
         },
         "test_not_in_design": {
             "ru": "План правят, пока тест в дизайне.",
@@ -331,7 +335,7 @@ async def update_plan_fields(
     место, где план меняется, — иначе «версия» перестаёт что-либо значить.
     """
     latest = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
-    merged_plan = {**(latest.plan if latest else {}), **fields}
+    merged_plan = schemas.validate_plan({**(latest.plan if latest else {}), **fields})
     merged_answers = {**(latest.answers if latest else {}), **(answers or {})}
     # Предрасчёт при правке поля устаревает: его пересчитывает шаг 2 этапа.
     # Передали новый — берём его, не передали — версия приходит без него.
@@ -405,6 +409,28 @@ async def list_messages(
     session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
 ) -> list[Message]:
     return await repo.list_messages(session, company_id=company_id, test_id=test_id)
+
+
+async def get_message(
+    session: AsyncSession, *, company_id: uuid.UUID, message_id: uuid.UUID
+) -> Message:
+    message = await repo.get_message(session, company_id=company_id, message_id=message_id)
+    if message is None:
+        raise NotFoundError("message")
+    return message
+
+
+async def list_messages_after(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    test_id: uuid.UUID,
+    after: uuid.UUID | None,
+) -> list[Message]:
+    """Новые сообщения переписки: по ним идёт поток экрана S8."""
+    return await repo.list_messages_after(
+        session, company_id=company_id, test_id=test_id, after=after
+    )
 
 
 async def list_plan_versions(
