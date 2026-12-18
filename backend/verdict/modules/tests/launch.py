@@ -114,7 +114,7 @@ async def start(
     `planned_stop` нужен только плану без срока: без суточного трафика расчёт
     его не даёт, а тест без даты остановки никогда не напомнил бы о себе.
     """
-    test = await _lock(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
+    test = await lock_managed(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
     _require_status(test, TestStatus.APPROVED)
     await _require_no_pending(session, test=test)
 
@@ -154,7 +154,7 @@ async def move_start(
     now: datetime,
 ) -> Test:
     """Сдвиг даты запуска (15.3): сразу, с записью в журнал, без новой версии."""
-    test = await _lock(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
+    test = await lock_managed(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
     _require_status(test, TestStatus.APPROVED)
     text = _require_reason(reason)
     if planned_start < now.astimezone(await org.company_zone(session, test.company_id)).date():
@@ -196,7 +196,7 @@ async def request_change(
     `version_id` — версия, которую человек видел на экране. Версия SQL метрики
     остаётся той, по которой тест одобрен: каталог на него не влияет (15.2).
     """
-    test = await _lock(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
+    test = await lock_managed(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
     if TestStatus(test.status) not in CHANGEABLE:
         raise ConflictError("test_not_running")
     text = _require_reason(reason)
@@ -261,7 +261,7 @@ async def preview_change(
 ) -> Preview:
     """Что изменится, если отправить эту правку (S10b). Отказы — те же, что у неё."""
     test = await service.get_test(session, company_id=company_id, test_id=test_id)
-    await _require_manager(session, test=test, actor_id=actor_id)
+    await require_manager(session, test=test, actor_id=actor_id)
     if TestStatus(test.status) not in CHANGEABLE:
         raise ConflictError("test_not_running")
     base = await _plan_in_force(session, test=test)
@@ -378,7 +378,7 @@ async def stop_early(
     Тест, который вредит, останавливают сразу — поэтому и висящая просьба об
     изменении не мешает, а закрывается.
     """
-    test = await _lock(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
+    test = await lock_managed(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
     _require_status(test, TestStatus.RUNNING)
     text = details.strip()
     if not text:
@@ -492,7 +492,7 @@ async def overview(session: AsyncSession, *, test: Test, actor: User, now: datet
         decision_overdue=(
             pending is not None and test.planned_stop is not None and test.planned_stop <= today
         ),
-        can_manage=active and _may_manage(test, actor),
+        can_manage=active and may_manage(test, actor),
         can_decide=pending is not None
         and actor.id in await review.eligible_reviewers(session, test=test),
         can_withdraw=pending is not None and pending.requested_by == actor.id,
@@ -634,22 +634,22 @@ def _record(session: AsyncSession, *, change: PlanChange, actor_id: uuid.UUID, a
     )
 
 
-async def _lock(
+async def lock_managed(
     session: AsyncSession, *, company_id: uuid.UUID, actor_id: uuid.UUID, test_id: uuid.UUID
 ) -> Test:
     """Тест под блокировкой и право им управлять: автор, аналитик, владелец (16)."""
     test = await service.lock_test(session, company_id=company_id, test_id=test_id)
-    await _require_manager(session, test=test, actor_id=actor_id)
+    await require_manager(session, test=test, actor_id=actor_id)
     return test
 
 
-async def _require_manager(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) -> None:
+async def require_manager(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) -> None:
     actor = await org.get_user(session, company_id=test.company_id, user_id=actor_id)
-    if actor is None or not _may_manage(test, actor):
+    if actor is None or not may_manage(test, actor):
         raise ForbiddenError("launch_not_allowed")
 
 
-def _may_manage(test: Test, actor: User) -> bool:
+def may_manage(test: Test, actor: User) -> bool:
     return test.author_id == actor.id or can(actor.role, Permission.RUN_ANY_TEST)
 
 

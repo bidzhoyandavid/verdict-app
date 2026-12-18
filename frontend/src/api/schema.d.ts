@@ -1467,6 +1467,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/dev-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dev Task
+         * @description Экран S16: текст задачи и параметры из действующего плана.
+         */
+        get: operations["get_dev_task_api_v1_tests__test_id__dev_task_get"];
+        /**
+         * Save Dev Task
+         * @description Правка руками; о логировании и критериях узнаёт проверявший аналитик.
+         */
+        put: operations["save_dev_task_api_v1_tests__test_id__dev_task_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tests/{test_id}/launch": {
         parameters: {
             query?: never;
@@ -2315,6 +2339,67 @@ export interface components {
              * @default
              */
             reason: string;
+        };
+        /**
+         * DevTaskIn
+         * @description Правка задачи: пусто — раздел не трогали. `revision` — что было на экране.
+         */
+        DevTaskIn: {
+            /** Revision */
+            revision: number;
+            /** Flag Key */
+            flag_key?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Logging */
+            logging?: string | null;
+            /** Acceptance */
+            acceptance?: string | null;
+        };
+        /** DevTaskOut */
+        DevTaskOut: {
+            /** Revision */
+            revision: number;
+            /** Flag Key */
+            flag_key: string;
+            /** Summary */
+            summary: string;
+            /** Logging */
+            logging: string;
+            /** Acceptance */
+            acceptance: string;
+            parameters: components["schemas"]["DevTaskParameters"] | null;
+            /** Outdated */
+            outdated: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Updated By */
+            updated_by: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * DevTaskParameters
+         * @description Из действующего плана; в задаче их не правят.
+         */
+        DevTaskParameters: {
+            platform: components["schemas"]["Platform"];
+            /** Variants */
+            variants: number;
+            /** Shares */
+            shares: number[];
+            /** Randomization Unit */
+            randomization_unit: string | null;
+            /** Audience */
+            audience: string;
+            /** Exclusions */
+            exclusions: string;
+            /** Duration Days */
+            duration_days: number | null;
+            /** Planned Start */
+            planned_start: string | null;
+            /** Plan Version */
+            plan_version: number;
         };
         /**
          * DiffOut
@@ -6266,6 +6351,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dev_task_api_v1_tests__test_id__dev_task_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevTaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_dev_task_api_v1_tests__test_id__dev_task_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevTaskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevTaskOut"];
                 };
             };
             /** @description Validation Error */

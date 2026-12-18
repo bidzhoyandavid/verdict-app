@@ -169,6 +169,20 @@ async def stopped_early(
     )
 
 
+async def dev_task_edited(
+    session: AsyncSession, *, test: Test, actor_id: uuid.UUID, sections: Sequence[str]
+) -> None:
+    """Руками поправили логирование или критерии готовности — проверявшему (S16)."""
+    await _send(
+        session,
+        test=test,
+        to=[test.reviewer_id],
+        kind=NotificationKind.DEV_TASK_EDITED,
+        actor_id=actor_id,
+        payload={"fields": list(sections)},
+    )
+
+
 def _reviewer_or_pool(test: Test, approvers: Sequence[uuid.UUID]) -> list[uuid.UUID]:
     """Кто проверял дизайн; если он больше не одобряет в команде — все одобряющие."""
     if test.reviewer_id is not None and test.reviewer_id in approvers:

@@ -439,3 +439,44 @@ class RunOut(BaseModel):
     can_decide: bool
     can_withdraw: bool
     changes: list[ChangeRequestOut]
+
+
+# --- задача на разработку (S16) ---------------------------------------------------------------
+
+
+class DevTaskIn(BaseModel):
+    """Правка задачи: пусто — раздел не трогали. `revision` — что было на экране."""
+
+    revision: int = Field(ge=0)
+    flag_key: str | None = Field(default=None, max_length=100)
+    summary: str | None = Field(default=None, max_length=8000)
+    logging: str | None = Field(default=None, max_length=8000)
+    acceptance: str | None = Field(default=None, max_length=8000)
+
+
+class DevTaskParameters(BaseModel):
+    """Из действующего плана; в задаче их не правят."""
+
+    platform: Platform
+    variants: int
+    shares: list[float]
+    randomization_unit: str | None
+    audience: str
+    exclusions: str
+    duration_days: int | None
+    planned_start: date | None
+    plan_version: int
+
+
+class DevTaskOut(BaseModel):
+    # 0 — задачи ещё нет, разделы пустые.
+    revision: int
+    flag_key: str
+    summary: str
+    logging: str
+    acceptance: str
+    parameters: DevTaskParameters | None
+    outdated: bool
+    can_edit: bool
+    updated_by: uuid.UUID | None
+    updated_at: datetime | None

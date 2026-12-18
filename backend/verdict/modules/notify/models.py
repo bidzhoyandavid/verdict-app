@@ -50,6 +50,7 @@ class NotificationKind(StrEnum):
     PLAN_CHANGE_OVERDUE = "plan_change_overdue"
     ANALYSIS_DUE = "analysis_due"
     STOPPED_EARLY = "stopped_early"
+    DEV_TASK_EDITED = "dev_task_edited"
 
 
 class NotificationStatus(StrEnum):

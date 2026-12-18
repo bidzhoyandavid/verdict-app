@@ -445,6 +445,41 @@ class PlanChange(IdMixin, Base):
     )
 
 
+class DevTask(IdMixin, TimestampMixin, Base):
+    """Задача на разработку (S16): одна на тест, текст по разделам.
+
+    Параметров эксперимента здесь нет: их показывает `devtask.parameters` из
+    действующего плана. `plan_version_id` — план, при котором писали текст.
+    """
+
+    __tablename__ = "dev_task"
+
+    test_id: Mapped[uuid.UUID] = mapped_column()
+    company_id: Mapped[uuid.UUID] = mapped_column()
+    plan_version_id: Mapped[uuid.UUID] = mapped_column()
+    flag_key: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    logging: Mapped[str] = mapped_column(Text, default="", server_default="")
+    acceptance: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Растёт с каждой правкой: по нему видно, что текст менял кто-то ещё.
+    revision: Mapped[int] = mapped_column(Integer)
+    updated_by: Mapped[uuid.UUID] = mapped_column()
+
+    __table_args__ = (
+        UniqueConstraint("test_id", name="uq_dev_task_test"),
+        ForeignKeyConstraint(
+            ["plan_version_id", "test_id", "company_id"],
+            ["test_plan_version.id", "test_plan_version.test_id", "test_plan_version.company_id"],
+            name="fk_dev_task_plan_version",
+        ),
+        ForeignKeyConstraint(
+            ["updated_by", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_dev_task_updated_by",
+        ),
+    )
+
+
 class Message(IdMixin, Base):
     """Сообщение переписки с ассистентом внутри теста (T10).
 

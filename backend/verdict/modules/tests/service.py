@@ -552,6 +552,11 @@ async def _drop_old_metric_numbers(
     )
 
 
+def as_uuid(value: object) -> uuid.UUID:
+    """Ссылка из JSONB плана: там она лежит строкой."""
+    return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+
+
 def _number(value: object) -> float | None:
     """Число из ответа: их пишет и ассистент, а тип ответа схема не держит."""
     if isinstance(value, bool) or not isinstance(value, int | float | str):

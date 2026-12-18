@@ -13,12 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.conftest import MakeUser, csrf
 from tests.stage_4.conftest import sign_in
-from tests.stage_5.test_review import add_sql, approve, submit, take
 from tests.stage_5.test_review_api import NOBODY, REVIEWERS, Crew, call, ok, refused, version_id
 from verdict.modules.org import service as org
 from verdict.modules.org.models import Role, User
 from verdict.modules.tests import launch_router
-from verdict.modules.tests import service as tests
 
 pytestmark = pytest.mark.stage_6
 
@@ -29,6 +27,8 @@ CHANGE = f"/plan-changes/{NOBODY}"
 # Каждый эндпоинт роутера: метод, путь, тело, роли. Полноту таблицы проверяет тест.
 ENDPOINTS: list[tuple[str, str, Any, frozenset[Role]]] = [
     ("GET", "/run", None, EVERYONE),
+    ("GET", "/dev-task", None, EVERYONE),
+    ("PUT", "/dev-task", {"revision": 7}, EVERYONE),
     ("POST", "/launch", {"started_on": "2026-01-01"}, EVERYONE),
     ("PUT", "/launch/planned-start", {"planned_start": "2026-01-01"}, EVERYONE),
     ("POST", "/plan-changes/preview", {"version_id": NOBODY}, EVERYONE),
@@ -47,25 +47,6 @@ def today() -> date:
 
 def day(shift: int) -> str:
     return (today() + timedelta(days=shift)).isoformat()
-
-
-@pytest.fixture
-async def approved(db: AsyncSession, crew: Crew) -> Crew:
-    """Одобренный тест со сроком 14 дней."""
-    scene = crew.scene
-    version = await tests.update_plan_fields(
-        db,
-        company_id=scene.company_id,
-        actor_id=scene.product_id,
-        test_id=scene.test_id,
-        fields={"baseline_value": 0.1, "units_per_day": 8300},
-    )
-    await tests.recompute(db, version=version)
-    await add_sql(db, scene, "select 1", verified=True)
-    await submit(db, scene)
-    await take(db, scene, scene.first_id)
-    await approve(db, scene, scene.first_id)
-    return crew
 
 
 async def launched(api: AsyncClient, crew: Crew) -> Any:
@@ -159,6 +140,7 @@ async def test_a_product_of_the_team_only_looks_at_anothers_test(
     version = await version_id(api, approved)
     edit = {"version_id": version, "fields": {"duration_days": 21}, "reason": "x"}
     for method, path, body in (
+        ("PUT", "/dev-task", {"revision": 0, "summary": "x"}),
         ("POST", "/launch", {"started_on": day(0)}),
         ("PUT", "/launch/planned-start", {"planned_start": day(3), "reason": "x"}),
         ("POST", "/plan-changes/preview", edit),

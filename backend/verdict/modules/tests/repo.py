@@ -13,6 +13,7 @@ from verdict.modules.tests.models import (
     Approval,
     ApprovalDecision,
     ApprovalKind,
+    DevTask,
     Message,
     PlanChange,
     PlanChangeStatus,
@@ -136,6 +137,13 @@ async def tests_with_pending_change(
         PlanChange.status == PlanChangeStatus.PENDING,
     )
     return set(await session.scalars(stmt))
+
+
+async def get_dev_task(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> DevTask | None:
+    stmt = select(DevTask).where(DevTask.test_id == test_id, DevTask.company_id == company_id)
+    return await session.scalar(stmt.execution_options(populate_existing=True))
 
 
 async def list_approvals(

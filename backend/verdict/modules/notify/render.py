@@ -92,6 +92,10 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "ru": "Тест остановлен досрочно: {test_name}",
         "en": "Test stopped early: {test_name}",
     },
+    NotificationKind.DEV_TASK_EDITED: {
+        "ru": "Задачу на разработку изменили: {test_name}",
+        "en": "Development task changed: {test_name}",
+    },
 }
 
 STOP_REASONS: dict[str, dict[str, str]] = {
@@ -133,6 +137,9 @@ FIELD_NAMES: dict[str, dict[str, str]] = {
     "expected_effect": {"ru": "Ожидаемый эффект", "en": "Expected effect"},
     "duration_days": {"ru": "Срок, дней", "en": "Duration, days"},
     "notes": {"ru": "Заметки", "en": "Notes"},
+    # Разделы задачи на разработку (S16).
+    "logging": {"ru": "Логирование", "en": "Logging"},
+    "acceptance": {"ru": "Критерии готовности", "en": "Acceptance criteria"},
     "sample_total": {"ru": "Выборка всего", "en": "Sample total"},
     "days": {"ru": "Срок, дней", "en": "Days"},
     "metric_version_id": {"ru": "SQL главной метрики", "en": "Primary metric SQL"},

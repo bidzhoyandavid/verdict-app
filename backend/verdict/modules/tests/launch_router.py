@@ -1,4 +1,4 @@
-"""API запуска, изменения плана и остановки: /api/v1/tests/{id}/run, /launch, … (S10, S10b).
+"""API задачи на разработку, запуска и остановки: /api/v1/tests/{id}/… (S16, S10, S10b).
 
 Роль — зависимостью из матрицы раздела 16; «автор, аналитик или владелец»,
 «одобряющий команды» и «тот, кто просил» — сервисом, потому что это отношение к
@@ -16,9 +16,10 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, status
 
 from verdict.modules.auth.deps import DbSession
-from verdict.modules.tests import launch, service
+from verdict.modules.auth.service import Principal
+from verdict.modules.tests import devtask, launch, service
 from verdict.modules.tests.deps import ViewTests, VisibleTest, commit_and_notify, visible_test
-from verdict.modules.tests.models import PlanChangeStatus, StopReason
+from verdict.modules.tests.models import PlanChangeStatus, StopReason, Test, TestStatus
 from verdict.modules.tests.review_router import ReviewTests, change_out
 from verdict.modules.tests.router import ManageTests, test_out
 from verdict.modules.tests.schemas import (
@@ -27,6 +28,9 @@ from verdict.modules.tests.schemas import (
     ChangePreviewOut,
     ChangeRequestIn,
     ChangeRequestOut,
+    DevTaskIn,
+    DevTaskOut,
+    DevTaskParameters,
     LaunchIn,
     PlannedStartIn,
     RunOut,
@@ -76,6 +80,30 @@ async def get_run(test: VisibleTest, session: DbSession, principal: ViewTests) -
             for item in state.changes
         ],
     )
+
+
+@router.get("/dev-task", response_model=DevTaskOut)
+async def get_dev_task(test: VisibleTest, session: DbSession, principal: ViewTests) -> DevTaskOut:
+    """Экран S16: текст задачи и параметры из действующего плана."""
+    return await _dev_task_out(session, principal, test)
+
+
+@router.put("/dev-task", response_model=DevTaskOut)
+async def save_dev_task(
+    test_id: uuid.UUID, payload: DevTaskIn, session: DbSession, principal: ManageTests
+) -> DevTaskOut:
+    """Правка руками; о логировании и критериях узнаёт проверявший аналитик."""
+    await devtask.save(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        test_id=test_id,
+        revision=payload.revision,
+        fields=payload.model_dump(exclude={"revision"}, exclude_none=True),
+    )
+    await commit_and_notify(session)
+    test = await service.get_test(session, company_id=principal.user.company_id, test_id=test_id)
+    return await _dev_task_out(session, principal, test)
 
 
 @router.post("/launch", response_model=TestOut)
@@ -226,6 +254,26 @@ async def stop_early(
         now=_now(),
     )
     return await _saved(session, principal, test_id)
+
+
+async def _dev_task_out(session: DbSession, principal: Principal, test: Test) -> DevTaskOut:
+    found = await devtask.view(session, test=test)
+    task = found.task
+    return DevTaskOut(
+        revision=task.revision if task else 0,
+        flag_key=task.flag_key if task else "",
+        summary=task.summary if task else "",
+        logging=task.logging if task else "",
+        acceptance=task.acceptance if task else "",
+        parameters=DevTaskParameters(**found.parameters) if found.parameters else None,
+        outdated=found.outdated,
+        can_edit=(
+            TestStatus(test.status) is TestStatus.APPROVED
+            and launch.may_manage(test, principal.user)
+        ),
+        updated_by=task.updated_by if task else None,
+        updated_at=task.updated_at if task else None,
+    )
 
 
 async def _saved(session: DbSession, principal: ManageTests, test_id: uuid.UUID) -> TestOut:

@@ -1,0 +1,5 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+These sections of the development task for the test "{{ test_name }}" were edited by hand: {{ fields | join(', ') }}. Edited by: {{ actor_name or 'A colleague' }}. Please check that the data will be enough for the planned analysis.
+
+Open the task: {{ link }}
