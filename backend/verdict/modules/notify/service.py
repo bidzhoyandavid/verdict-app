@@ -22,9 +22,15 @@ from verdict.modules.auth import service as auth
 from verdict.modules.notify import repo
 from verdict.modules.notify.mailer import Letter, Mailer, MailerError, get_mailer
 from verdict.modules.notify.models import Notification, NotificationKind, NotificationStatus
-from verdict.modules.notify.render import normalize_locale, render, role_name
+from verdict.modules.notify.render import (
+    describe_changes,
+    field_name,
+    normalize_locale,
+    render,
+    role_name,
+)
 from verdict.modules.org import service as org
-from verdict.modules.org.models import Company, User
+from verdict.modules.org.models import Company, User, UserStatus
 
 log = structlog.get_logger(__name__)
 
@@ -32,12 +38,15 @@ log = structlog.get_logger(__name__)
 # прокси, ни заголовок Referer на внешние адреса.
 INVITE_PATH = "/invite"
 RESET_PATH = "/reset-password"
-MEMBERS_PATH = "/company"
+MEMBERS_PATH = "/settings/members"
+TEST_PATH = "/tests/{test_id}"
 
 # Письма, которые ждут отправки дольше этого, воркер добирает сам: между commit
 # и постановкой задачи api мог упасть.
 STALE_AFTER = timedelta(minutes=2)
 STALE_BATCH = 100
+# Ключ в `session.info`: письма, записанные, но ещё не поставленные в очередь.
+QUEUED = "queued_letters"
 # Столько раз письмо пробуют отправить; дальше — failed и разбор по журналу.
 MAX_ATTEMPTS = 5
 
@@ -143,6 +152,45 @@ async def queue_member_joined(
     return notification
 
 
+async def queue_test_event(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    user_id: uuid.UUID,
+    test_id: uuid.UUID,
+    kind: NotificationKind,
+    payload: dict[str, Any],
+) -> Notification | None:
+    """Письмо о тесте (S15). None, если получателя нет или он не работает в Verdict.
+
+    Отправить — `deliver_queued` после commit: событие рождается в глубине
+    сервиса, и передавать письма наверх через каждый ответ было бы легко забыть.
+    """
+    user = await org.get_user(session, company_id=company_id, user_id=user_id)
+    if user is None or user.status != UserStatus.ACTIVE:
+        return None
+    notification = _add(
+        session,
+        user=user,
+        company_id=company_id,
+        kind=kind,
+        payload={"test_id": str(test_id), **payload},
+    )
+    await session.flush()
+    session.info.setdefault(QUEUED, []).append(notification)
+    return notification
+
+
+async def deliver_queued(session: AsyncSession) -> int:
+    """Поставить в очередь письма, записанные в этой сессии. Только после commit."""
+    queued: list[Notification] = session.info.pop(QUEUED, [])
+    # После отката строк в базе нет, и объекты выпали из сессии: слать нечего.
+    saved = [item for item in queued if item in session]
+    for notification in saved:
+        await deliver_later(notification)
+    return len(saved)
+
+
 async def deliver_later(notification: Notification | None) -> None:
     """Поставить отправку в очередь. Только после commit: иначе воркер не найдёт строку.
 
@@ -178,8 +226,14 @@ def build_letter(notification: Notification, settings: Settings, token: str | No
         context["link"] = _link(settings, INVITE_PATH, token)
     elif kind is NotificationKind.PASSWORD_RESET:
         context["link"] = _link(settings, RESET_PATH, token)
-    else:
+    elif kind is NotificationKind.MEMBER_JOINED:
         context["link"] = _link(settings, MEMBERS_PATH)
+    else:
+        # Адрес один на все события: что показать — план, проверку или задачу на
+        # разработку — экран теста решает по статусу на момент открытия.
+        context["link"] = _link(settings, TEST_PATH.format(test_id=context["test_id"]))
+        context["changes"] = describe_changes(payload.get("changes") or [], locale)
+        context["fields"] = [field_name(name, locale) for name in payload.get("fields") or []]
     return render(
         kind, locale, context, to_email=notification.to_email, to_name=recipient_name or ""
     )

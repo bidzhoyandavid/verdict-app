@@ -173,6 +173,8 @@ class Test(IdMixin, TimestampMixin, Base):
     # Когда проверку взяли. Отдельно от `reviewer_id`: выбранный аналитик ещё не
     # взявший, и до этого момента автор вправе отозвать тест (S8b).
     review_taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Напоминание «никто не взял» (15.4) уходит один раз на каждую отправку.
+    review_reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Комментарий автора к отправке (S8b).
     review_comment: Mapped[str] = mapped_column(Text, default="", server_default="")
 

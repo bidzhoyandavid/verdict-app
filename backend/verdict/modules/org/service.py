@@ -143,6 +143,16 @@ async def get_company(session: AsyncSession, company_id: uuid.UUID) -> Company |
     return await repo.get_company(session, company_id)
 
 
+async def is_company_active(session: AsyncSession, company_id: uuid.UUID) -> bool:
+    company = await repo.get_company(session, company_id)
+    return company is not None and company.status == CompanyStatus.ACTIVE
+
+
+async def active_owner_ids(session: AsyncSession, company_id: uuid.UUID) -> list[uuid.UUID]:
+    """Действующие владельцы: им уходят напоминания компании."""
+    return await repo.active_owner_ids(session, company_id)
+
+
 async def set_company_status(session: AsyncSession, *, name: str, status: CompanyStatus) -> Company:
     """Отключить или вернуть доступ компании (администратор Verdict, S1). Данные остаются."""
     company = await repo.company_by_name(session, name.strip())

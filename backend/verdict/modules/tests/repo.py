@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +43,28 @@ async def lock_test(
         .execution_options(populate_existing=True)
     )
     return await session.scalar(stmt)
+
+
+async def lock_untaken_reviews(session: AsyncSession, *, sent_before: datetime) -> list[Test]:
+    """Отправленные, но никем не взятые тесты всех компаний — для напоминания.
+
+    Занятые строки пропускаем: их как раз берут в работу или отзывают, а
+    следующий проход через час увидит итог.
+    """
+    stmt = (
+        select(Test)
+        .where(
+            Test.status == TestStatus.DESIGN_REVIEW,
+            Test.review_taken_at.is_(None),
+            Test.review_reminded_at.is_(None),
+            Test.status_changed_at <= sent_before,
+            Test.deleted_at.is_(None),
+        )
+        .order_by(Test.status_changed_at)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    return list(await session.scalars(stmt))
 
 
 async def list_approvals(

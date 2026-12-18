@@ -1,0 +1,9 @@
+Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!
+
+На проверке изменили план теста «{{ test_name }}». Проверка: {{ actor_name or 'Коллега' }}.
+
+{% for change in changes %}
+- {{ change.name }}: {% if change.before is none %}изменено{% else %}{{ change.before }} → {{ change.after }}{% endif %}{{ '\n' }}
+{%- endfor %}
+
+Посмотреть план: {{ link }}

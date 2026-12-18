@@ -1,0 +1,9 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'A colleague' }} is reviewing the design of the test "{{ test_name }}". It can no longer be withdrawn.</p>
+  {% with label = 'Open the test' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this email because you are the author of the test.
+{% endblock %}

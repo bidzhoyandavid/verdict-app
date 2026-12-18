@@ -1,0 +1,13 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>Дизайн теста «{{ test_name }}» одобрен. Проверка: {{ actor_name or 'Коллега' }}. План зафиксирован, можно ставить задачу разработке.</p>
+  {% if comment %}
+  <p>Комментарий:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
+  {% endif %}
+  {% with label = 'Открыть тест' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что вы автор теста.
+{% endblock %}

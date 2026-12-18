@@ -1,0 +1,13 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'Коллега' }} просит проверить дизайн теста «{{ test_name }}».</p>
+  {% if comment %}
+  <p>Комментарий:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
+  {% endif %}
+  {% with label = 'Открыть проверку' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что вы одобряете тесты этой команды.
+{% endblock %}

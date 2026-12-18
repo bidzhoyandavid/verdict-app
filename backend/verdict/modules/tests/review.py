@@ -25,6 +25,7 @@ from verdict.modules.catalog.models import CatalogStatus, MetricVersion
 from verdict.modules.org import service as org
 from verdict.modules.tests import (
     attention,
+    letters,
     plan_diff,
     repo,
     schemas,
@@ -158,8 +159,9 @@ async def submit(
     version = await _pin_and_freeze(session, test=test, version=version, actor_id=actor_id)
     test.reviewer_id = assigned
     test.review_taken_at = None
+    test.review_reminded_at = None
     test.review_comment = comment.strip()
-    return await transitions.move(
+    await transitions.move(
         session,
         test=test,
         target=TestStatus.DESIGN_REVIEW,
@@ -169,6 +171,10 @@ async def submit(
             "reviewer_id": str(assigned) if assigned else None,
         },
     )
+    await letters.review_requested(
+        session, test=test, reviewers=await eligible_reviewers(session, test=test)
+    )
+    return test
 
 
 async def withdraw(
@@ -218,6 +224,7 @@ async def take(
         object_id=test.id,
         details={},
     )
+    await letters.review_taken(session, test=test)
     return test
 
 
@@ -260,6 +267,7 @@ async def edit_plan(
     if not any(change.group in edited for change in changes):
         raise ConflictError("plan_unchanged")
     await session.flush()
+    await letters.plan_changed(session, test=test, actor_id=actor_id, changes=changes)
     return after, changes
 
 
@@ -355,6 +363,7 @@ async def approve(
         actor_id=actor_id,
         details={"plan_version": version.number},
     )
+    await letters.decided(session, test=test, approval=approval)
     return approval
 
 
@@ -406,6 +415,7 @@ async def send_back(
         actor_id=actor_id,
         details={"plan_version": version.number},
     )
+    await letters.decided(session, test=test, approval=approval)
     return approval
 
 

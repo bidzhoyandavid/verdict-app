@@ -1,0 +1,10 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+The design of the test "{{ test_name }}" is approved. Reviewer: {{ actor_name or 'A colleague' }}. The plan is fixed, and development can start.
+
+{% if comment %}
+Comment:
+{{ comment }}
+
+{% endif %}
+Open the test: {{ link }}

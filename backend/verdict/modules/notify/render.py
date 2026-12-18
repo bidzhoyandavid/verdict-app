@@ -43,6 +43,30 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "ru": "{member_name} присоединился к Verdict",
         "en": "{member_name} joined Verdict",
     },
+    NotificationKind.DESIGN_REVIEW_REQUESTED: {
+        "ru": "Нужна проверка дизайна: {test_name}",
+        "en": "Design review needed: {test_name}",
+    },
+    NotificationKind.DESIGN_REVIEW_TAKEN: {
+        "ru": "Дизайн на проверке: {test_name}",
+        "en": "Design review started: {test_name}",
+    },
+    NotificationKind.DESIGN_REVIEW_OVERDUE: {
+        "ru": "Проверку никто не взял: {test_name}",
+        "en": "Review still not taken: {test_name}",
+    },
+    NotificationKind.DESIGN_RETURNED: {
+        "ru": "Дизайн возвращён: {test_name}",
+        "en": "Design returned: {test_name}",
+    },
+    NotificationKind.DESIGN_APPROVED: {
+        "ru": "Дизайн одобрен: {test_name}",
+        "en": "Design approved: {test_name}",
+    },
+    NotificationKind.DESIGN_PLAN_CHANGED: {
+        "ru": "План теста изменён: {test_name}",
+        "en": "Test plan changed: {test_name}",
+    },
 }
 
 ROLE_NAMES: dict[Role, dict[str, str]] = {
@@ -50,6 +74,88 @@ ROLE_NAMES: dict[Role, dict[str, str]] = {
     Role.ANALYST: {"ru": "аналитик", "en": "analyst"},
     Role.PRODUCT: {"ru": "продакт", "en": "product manager"},
 }
+
+
+# Поля формы, плана и предрасчёта словами. Полноту проверяет тест: новое поле
+# плана без названия здесь пришло бы в письме служебным именем.
+FIELD_NAMES: dict[str, dict[str, str]] = {
+    "name": {"ru": "Название", "en": "Name"},
+    "change": {"ru": "Что меняем", "en": "Change"},
+    "hypothesis": {"ru": "Гипотеза", "en": "Hypothesis"},
+    "platform": {"ru": "Платформа", "en": "Platform"},
+    "planned_start": {"ru": "Желаемая дата запуска", "en": "Planned start"},
+    "primary_metric_id": {"ru": "Главная метрика", "en": "Primary metric"},
+    "secondary_metric_ids": {"ru": "Дополнительные метрики", "en": "Secondary metrics"},
+    "guardrail_metric_ids": {"ru": "Метрики-ограничители", "en": "Guardrail metrics"},
+    "randomization_unit": {"ru": "Единица рандомизации", "en": "Randomization unit"},
+    "variants": {"ru": "Число вариантов", "en": "Variants"},
+    "shares": {"ru": "Доли вариантов", "en": "Variant shares"},
+    "audience": {"ru": "Аудитория", "en": "Audience"},
+    "exclusions": {"ru": "Исключения", "en": "Exclusions"},
+    "guardrails": {"ru": "Ограничители", "en": "Guardrails"},
+    "decision_rule": {"ru": "Критерий решения", "en": "Decision rule"},
+    "method": {"ru": "Метод анализа", "en": "Analysis method"},
+    "variance_reduction": {"ru": "Снижение дисперсии", "en": "Variance reduction"},
+    "baseline_value": {"ru": "Базовое значение", "en": "Baseline value"},
+    "baseline_std": {"ru": "Разброс базового значения", "en": "Baseline spread"},
+    "units_per_day": {"ru": "Единиц в день", "en": "Units per day"},
+    "expected_effect": {"ru": "Ожидаемый эффект", "en": "Expected effect"},
+    "notes": {"ru": "Заметки", "en": "Notes"},
+    "sample_total": {"ru": "Выборка всего", "en": "Sample total"},
+    "days": {"ru": "Срок, дней", "en": "Days"},
+    "metric_version_id": {"ru": "SQL главной метрики", "en": "Primary metric SQL"},
+    "baseline_run_id": {"ru": "Запрос базовых значений", "en": "Baseline query"},
+}
+UNIT_NAMES: dict[str, dict[str, str]] = {
+    "user": {"ru": "Пользователь", "en": "User"},
+    "session": {"ru": "Сессия", "en": "Session"},
+    "device": {"ru": "Устройство", "en": "Device"},
+    "account": {"ru": "Аккаунт", "en": "Account"},
+    "other": {"ru": "Другое", "en": "Other"},
+}
+# Из предрасчёта в письмо идёт то, ради чего его открывают: сколько людей и
+# сколько ждать. Остальные числа — на экране.
+LETTER_ESTIMATE_FIELDS = frozenset({"sample_total", "days"})
+MAX_VALUE_LENGTH = 200
+
+
+def field_name(name: str, locale: str) -> str:
+    return FIELD_NAMES.get(name, {}).get(locale, name)
+
+
+def describe_changes(changes: list[dict[str, Any]], locale: str) -> list[dict[str, str | None]]:
+    """Правка плана строками письма: название, было, стало.
+
+    У ссылок (метрики, версии SQL) значений нет: идентификатор человеку ничего
+    не скажет, достаточно того, что поле сменилось.
+    """
+    lines: list[dict[str, str | None]] = []
+    for change in changes:
+        name = str(change["field"])
+        if change["group"] == "estimate" and name not in LETTER_ESTIMATE_FIELDS:
+            continue
+        is_link = name.endswith(("_id", "_ids"))
+        lines.append(
+            {
+                "name": field_name(name, locale),
+                "before": None if is_link else _value(name, change["before"], locale),
+                "after": None if is_link else _value(name, change["after"], locale),
+            }
+        )
+    return lines
+
+
+def _value(name: str, value: Any, locale: str) -> str:
+    if value is None or value == "" or value == []:
+        return "—"
+    if name == "randomization_unit":
+        return UNIT_NAMES.get(str(value), {}).get(locale, str(value))
+    if isinstance(value, float):
+        return f"{value:.6g}" if abs(value) < 1e6 else f"{value:.0f}"
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value)
+    text = str(value)
+    return text if len(text) <= MAX_VALUE_LENGTH else text[: MAX_VALUE_LENGTH - 1] + "…"
 
 
 def role_name(role: str, locale: str) -> str:
@@ -70,7 +176,9 @@ def render(
     return Letter(
         to_email=to_email,
         to_name=to_name,
-        subject=subject,
+        # Название теста пишет человек, а перевод строки в теме — это чужой
+        # заголовок письма: почтовая библиотека на нём падает.
+        subject=" ".join(subject.split()),
         text=_env.get_template(f"{kind.value}.{locale}.txt").render(full),
         html=_env.get_template(f"{kind.value}.{locale}.html").render(full),
     )
