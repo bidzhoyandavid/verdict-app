@@ -122,6 +122,19 @@ class MessageRole(StrEnum):
     TOOL = "tool"
 
 
+class ApprovalKind(StrEnum):
+    """Под чем подписываются (раздел 14). Этап 5 живёт в первом."""
+
+    DESIGN = "design"
+    CONCLUSION = "conclusion"
+    PLAN_CHANGE = "plan_change"
+
+
+class ApprovalDecision(StrEnum):
+    APPROVED = "approved"
+    RETURNED = "returned"
+
+
 def _check_in(column: str, enum: type[StrEnum]) -> str:
     values = ", ".join(f"'{member.value}'" for member in enum)
     return f"{column} IN ({values})"
@@ -154,9 +167,14 @@ class Test(IdMixin, TimestampMixin, Base):
     primary_metric_id: Mapped[uuid.UUID | None] = mapped_column()
 
     author_id: Mapped[uuid.UUID | None] = mapped_column()
-    # Закреплённый проверяющий: появляется на этапе 5, хранится здесь — «у кого
-    # сейчас» нужно карточке канбана (S6), а не версии плана.
+    # За кем проверка: выбранный автором или взявший сам; пусто — тест в пуле.
+    # Хранится здесь — «у кого сейчас» нужно карточке S6, а не версии плана.
     reviewer_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Когда проверку взяли. Отдельно от `reviewer_id`: выбранный аналитик ещё не
+    # взявший, и до этого момента автор вправе отозвать тест (S8b).
+    review_taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Комментарий автора к отправке (S8b).
+    review_comment: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     # Даты жизни теста: план — на этапе 4, факт — на этапе 6.
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -170,6 +188,9 @@ class Test(IdMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(_check_in("status", TestStatus), name="status"),
         CheckConstraint(_check_in("platform", Platform), name="platform"),
+        CheckConstraint(
+            "review_taken_at IS NULL OR reviewer_id IS NOT NULL", name="taken_by_someone"
+        ),
         UniqueConstraint("id", "company_id", name="uq_test_id_company"),
         ForeignKeyConstraint(
             ["team_id", "company_id"],
@@ -250,6 +271,10 @@ class TestPlanVersion(IdMixin, Base):
         CheckConstraint("number >= 1", name="number_positive"),
         UniqueConstraint("test_id", "number", name="uq_test_plan_version_test_number"),
         UniqueConstraint("id", "company_id", name="uq_test_plan_version_id_company"),
+        # Цель внешнего ключа одобрения: версия обязана быть версией этого теста.
+        UniqueConstraint(
+            "id", "test_id", "company_id", name="uq_test_plan_version_id_test_company"
+        ),
         ForeignKeyConstraint(
             ["test_id", "company_id"],
             ["test.id", "test.company_id"],
@@ -275,6 +300,49 @@ class TestPlanVersion(IdMixin, Base):
             ondelete="SET NULL",
         ),
         Index("ix_test_plan_version_test", "test_id"),
+    )
+
+
+class Approval(IdMixin, Base):
+    """Решение аналитика о версии плана (R5, раздел 14). Только добавляется.
+
+    Подпись не правят и не стирают, а автор не подписывает свой тест — это
+    держат триггеры базы (миграция 0015), а не только сервис.
+    """
+
+    __tablename__ = "approval"
+
+    test_id: Mapped[uuid.UUID] = mapped_column()
+    company_id: Mapped[uuid.UUID] = mapped_column()
+    plan_version_id: Mapped[uuid.UUID] = mapped_column()
+    reviewer_id: Mapped[uuid.UUID] = mapped_column()
+    kind: Mapped[str] = mapped_column(String(20))
+    decision: Mapped[str] = mapped_column(String(20))
+    comment: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Имена полей плана, к которым относится возврат (S9b-2): их подсветит S8.
+    field_refs: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(_check_in("kind", ApprovalKind), name="kind"),
+        CheckConstraint(_check_in("decision", ApprovalDecision), name="decision"),
+        CheckConstraint("decision = 'approved' OR comment <> ''", name="return_has_comment"),
+        ForeignKeyConstraint(
+            ["plan_version_id", "test_id", "company_id"],
+            ["test_plan_version.id", "test_plan_version.test_id", "test_plan_version.company_id"],
+            name="fk_approval_plan_version",
+        ),
+        ForeignKeyConstraint(
+            ["test_id", "company_id"], ["test.id", "test.company_id"], name="fk_approval_test"
+        ),
+        ForeignKeyConstraint(
+            ["reviewer_id", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_approval_reviewer",
+        ),
+        Index("ix_approval_test_created", "test_id", "created_at"),
     )
 
 

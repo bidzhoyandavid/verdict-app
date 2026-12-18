@@ -629,6 +629,20 @@ async def team_members(
     return users, approver_ids
 
 
+async def active_approver_ids(
+    session: AsyncSession, *, company_id: uuid.UUID, team_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """Кто сейчас может проверять тесты команды (правило 15.4).
+
+    Приглашённый, но не вошедший, и отключённый — не в счёт: тест, отправленный
+    им, никто бы не взял.
+    """
+    users, approver_ids = await team_members(session, company_id=company_id, team_id=team_id)
+    return [
+        user.id for user in users if user.id in approver_ids and user.status == UserStatus.ACTIVE
+    ]
+
+
 # --- контекст компании (A6) ---------------------------------------------------------------
 
 

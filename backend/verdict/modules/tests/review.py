@@ -1,0 +1,443 @@
+"""Проверка дизайна: отправка, закрепление, одобрение, возврат (T11, R5–R7, 15.4).
+
+Отдельно от `service.py`, потому что действует здесь другой человек: там план
+ведёт автор, здесь под ним подписывается аналитик. Права роли проверяет
+вызывающий по матрице; «одобряющий этой команды, не автор» — отношение к
+тесту, и его проверяет этот модуль.
+
+Каждое действие сначала берёт строку теста под блокировку: «Взять в работу» от
+двух аналитиков и отзыв автора в ту же секунду должны выстроиться в очередь.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from verdict.core.errors import ConflictError, ForbiddenError, register_messages
+from verdict.modules.audit import service as audit
+from verdict.modules.catalog import service as catalog
+from verdict.modules.catalog.models import MetricVersion
+from verdict.modules.org import service as org
+from verdict.modules.tests import repo, schemas, service, transitions
+from verdict.modules.tests.models import (
+    Approval,
+    ApprovalDecision,
+    ApprovalKind,
+    Test,
+    TestPlanVersion,
+    TestStatus,
+)
+
+register_messages(
+    {
+        "review_not_ready": {
+            "ru": "План не готов к проверке: нужны ответы на обязательные вопросы и предрасчёт.",
+            "en": "The plan is not ready for review: it needs the required answers "
+            "and the estimate.",
+        },
+        "no_reviewers": {
+            "ru": "В команде некому проверить этот тест: назначьте одобряющего, кроме автора.",
+            "en": "Nobody in the team can review this test: assign an approver other than "
+            "the author.",
+        },
+        "reviewer_not_eligible": {
+            "ru": "Этот человек не может проверить тест: он не одобряющий команды или автор.",
+            "en": "This person cannot review the test: not a team approver, or its author.",
+        },
+        "reviewer_is_fixed": {
+            "ru": "Возвращённый тест проверяет тот же аналитик.",
+            "en": "A returned test goes back to the same analyst.",
+        },
+        "own_test_review": {
+            "ru": "Собственный тест проверять нельзя.",
+            "en": "You cannot review your own test.",
+        },
+        "not_team_approver": {
+            "ru": "Проверять тесты этой команды могут только её одобряющие.",
+            "en": "Only this team's approvers can review its tests.",
+        },
+        "review_taken": {
+            "ru": "Проверку уже взял аналитик.",
+            "en": "An analyst has already taken this review.",
+        },
+        "review_assigned": {
+            "ru": "Тест отправлен другому аналитику.",
+            "en": "The test was sent to another analyst.",
+        },
+        "review_not_taken": {
+            "ru": "Сначала возьмите проверку в работу.",
+            "en": "Take the review first.",
+        },
+        "test_not_in_review": {
+            "ru": "Тест сейчас не на проверке дизайна.",
+            "en": "The test is not in design review.",
+        },
+        "plan_version_stale": {
+            "ru": "План изменился, пока вы его смотрели: откройте последнюю версию.",
+            "en": "The plan changed while you were looking at it: open the latest version.",
+        },
+        "metric_sql_not_verified": {
+            "ru": "У главной метрики нет проверенного SQL: сначала проверьте его в каталоге.",
+            "en": "The primary metric has no verified SQL: verify it in the catalog first.",
+        },
+        "return_comment_required": {
+            "ru": "Напишите, что исправить: без комментария вернуть нельзя.",
+            "en": "Say what to fix: a return needs a comment.",
+        },
+        "field_ref_unknown": {
+            "ru": "Комментарий ссылается на поле, которого в плане нет.",
+            "en": "The comment refers to a field the plan does not have.",
+        },
+    }
+)
+
+# Поля короткой формы (S7): аналитик видит их рядом с планом и вправе вернуть
+# тест из-за гипотезы или метрики, а не только из-за полей плана.
+FORM_FIELDS = frozenset(
+    {"name", "change", "hypothesis", "platform", "planned_start", "primary_metric_id"}
+)
+REFERABLE_FIELDS = (
+    frozenset(schemas.PlanDoc.model_fields) | frozenset(service.REQUIRED_ANSWERS) | FORM_FIELDS
+)
+
+
+async def eligible_reviewers(session: AsyncSession, *, test: Test) -> list[uuid.UUID]:
+    """Пул проверки: действующие одобряющие команды, кроме автора (правило 15.4)."""
+    approvers = await org.active_approver_ids(
+        session, company_id=test.company_id, team_id=test.team_id
+    )
+    return [user_id for user_id in approvers if user_id != test.author_id]
+
+
+async def list_approvals(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[Approval]:
+    """Решения по тесту, сверху последнее (H1, S17)."""
+    return await repo.list_approvals(session, company_id=company_id, test_id=test_id)
+
+
+async def submit(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    reviewer_id: uuid.UUID | None = None,
+    comment: str = "",
+) -> Test:
+    """«Отправить аналитику» (S8b): план фиксируется, тест уходит в пул или человеку.
+
+    Версия замораживается здесь, а не при одобрении: аналитик должен смотреть
+    на документ, который под ним не меняется.
+    """
+    test = await service.lock_test(session, company_id=company_id, test_id=test_id)
+    service.require_author(test, actor_id)
+    if TestStatus(test.status) not in service.DESIGN_STATUSES:
+        raise ConflictError("test_not_in_design")
+    service.require_form(test)
+    version = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
+    missing = service.missing_answers(version)
+    if version is None or missing or not version.estimate:
+        raise ConflictError(
+            "review_not_ready",
+            {"missing_answers": missing, "estimate": bool(version and version.estimate)},
+        )
+
+    assigned = await _choose_reviewer(session, test=test, wanted=reviewer_id)
+    version = await _pin_and_freeze(session, test=test, version=version, actor_id=actor_id)
+    test.reviewer_id = assigned
+    test.review_taken_at = None
+    test.review_comment = comment.strip()
+    return await transitions.move(
+        session,
+        test=test,
+        target=TestStatus.DESIGN_REVIEW,
+        actor_id=actor_id,
+        details={
+            "plan_version": version.number,
+            "reviewer_id": str(assigned) if assigned else None,
+        },
+    )
+
+
+async def withdraw(
+    session: AsyncSession, *, company_id: uuid.UUID, actor_id: uuid.UUID, test_id: uuid.UUID
+) -> Test:
+    """«Отозвать с проверки» (S8b): можно, пока никто не взял."""
+    test = await service.lock_test(session, company_id=company_id, test_id=test_id)
+    service.require_author(test, actor_id)
+    _require_in_review(test)
+    if test.review_taken_at is not None:
+        raise ConflictError("review_taken")
+    test.reviewer_id = None
+    test.review_comment = ""
+    return await transitions.move(
+        session,
+        test=test,
+        target=TestStatus.DESIGN,
+        actor_id=actor_id,
+        details={"withdrawn": True},
+    )
+
+
+async def take(
+    session: AsyncSession, *, company_id: uuid.UUID, actor_id: uuid.UUID, test_id: uuid.UUID
+) -> Test:
+    """«Взять в работу» (N14): закрепляется первый нажавший.
+
+    Повторное нажатие тем же человеком безвредно. Тест человека, который больше
+    не одобряет в этой команде, может взять другой: иначе он застрял бы навсегда.
+    """
+    test = await service.lock_test(session, company_id=company_id, test_id=test_id)
+    _require_in_review(test)
+    eligible = await _require_eligible(session, test=test, actor_id=actor_id)
+    if test.reviewer_id == actor_id and test.review_taken_at is not None:
+        return test
+    if test.reviewer_id != actor_id and test.reviewer_id in eligible:
+        raise ConflictError("review_taken" if test.review_taken_at else "review_assigned")
+
+    test.reviewer_id = actor_id
+    test.review_taken_at = datetime.now(UTC)
+    audit.record(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        action="test.review.take",
+        object_type="test",
+        object_id=test.id,
+        details={},
+    )
+    return test
+
+
+async def approve(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    version_id: uuid.UUID,
+    comment: str = "",
+) -> Approval:
+    """«Одобрить дизайн» (S9b-1): версия — документ, по которому пойдёт анализ.
+
+    `version_id` — версия, которую аналитик видел на экране: подписать можно
+    только то, что прочитано.
+    """
+    test, version = await _open_review(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        test_id=test_id,
+        version_id=version_id,
+    )
+    metric_version = await _metric_version(session, test=test)
+    if metric_version is None or metric_version.verified_at is None:
+        raise ConflictError("metric_sql_not_verified")
+    version = await _pin_and_freeze(session, test=test, version=version, actor_id=actor_id)
+    approval = await _decide(
+        session,
+        test=test,
+        version=version,
+        actor_id=actor_id,
+        decision=ApprovalDecision.APPROVED,
+        comment=comment.strip(),
+    )
+    await transitions.move(
+        session,
+        test=test,
+        target=TestStatus.APPROVED,
+        actor_id=actor_id,
+        details={"plan_version": version.number},
+    )
+    return approval
+
+
+async def send_back(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    version_id: uuid.UUID,
+    comment: str,
+    field_refs: Sequence[str] = (),
+) -> Approval:
+    """«Вернуть с комментарием» (S9b-2): что исправить и в каких полях."""
+    test, version = await _open_review(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        test_id=test_id,
+        version_id=version_id,
+    )
+    text = comment.strip()
+    if not text:
+        raise ConflictError("return_comment_required")
+    refs = list(dict.fromkeys(field_refs))
+    unknown = [name for name in refs if name not in REFERABLE_FIELDS]
+    if unknown:
+        raise ConflictError("field_ref_unknown", {"fields": unknown})
+
+    if version.frozen_at is None:
+        await service.freeze_plan_version(
+            session, company_id=company_id, actor_id=actor_id, version_id=version.id
+        )
+    approval = await _decide(
+        session,
+        test=test,
+        version=version,
+        actor_id=actor_id,
+        decision=ApprovalDecision.RETURNED,
+        comment=text,
+        field_refs=refs,
+    )
+    # Аналитик остаётся на карточке: к нему тест и вернётся после правок.
+    test.review_taken_at = None
+    await transitions.move(
+        session,
+        test=test,
+        target=TestStatus.DESIGN_RETURNED,
+        actor_id=actor_id,
+        details={"plan_version": version.number},
+    )
+    return approval
+
+
+async def _choose_reviewer(
+    session: AsyncSession, *, test: Test, wanted: uuid.UUID | None
+) -> uuid.UUID | None:
+    """Кому уходит тест. `None` — в пул: закрепится первый взявший."""
+    eligible = await eligible_reviewers(session, test=test)
+    if not eligible:
+        raise ConflictError("no_reviewers")
+
+    # По истории, а не по `test.reviewer_id`: отзыв это поле обнуляет, а
+    # правило «тому же аналитику» должно его пережить.
+    previous = await repo.last_return(session, company_id=test.company_id, test_id=test.id)
+    if previous is not None and previous.reviewer_id in eligible:
+        if wanted is not None and wanted != previous.reviewer_id:
+            raise ConflictError("reviewer_is_fixed")
+        return previous.reviewer_id
+    if wanted is not None and wanted not in eligible:
+        raise ConflictError("reviewer_not_eligible")
+    return wanted
+
+
+def _require_in_review(test: Test) -> None:
+    if TestStatus(test.status) is not TestStatus.DESIGN_REVIEW:
+        raise ConflictError("test_not_in_review")
+
+
+async def _require_eligible(
+    session: AsyncSession, *, test: Test, actor_id: uuid.UUID
+) -> list[uuid.UUID]:
+    if actor_id == test.author_id:
+        raise ForbiddenError("own_test_review")
+    eligible = await eligible_reviewers(session, test=test)
+    if actor_id not in eligible:
+        raise ForbiddenError("not_team_approver")
+    return eligible
+
+
+async def _open_review(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    version_id: uuid.UUID,
+) -> tuple[Test, TestPlanVersion]:
+    """Решает только взявший проверку и только о последней версии плана."""
+    test = await service.lock_test(session, company_id=company_id, test_id=test_id)
+    _require_in_review(test)
+    await _require_eligible(session, test=test, actor_id=actor_id)
+    if test.review_taken_at is None:
+        raise ConflictError("review_not_taken")
+    if test.reviewer_id != actor_id:
+        raise ConflictError("review_taken")
+    version = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
+    if version is None or version.id != version_id:
+        raise ConflictError("plan_version_stale")
+    return test, version
+
+
+async def _metric_version(session: AsyncSession, *, test: Test) -> MetricVersion | None:
+    """Последняя версия SQL главной метрики: её и закрепляет план (раздел 14)."""
+    if test.primary_metric_id is None:
+        return None
+    return await catalog.latest_metric_version(
+        session, company_id=test.company_id, metric_id=test.primary_metric_id
+    )
+
+
+async def _pin_and_freeze(
+    session: AsyncSession, *, test: Test, version: TestPlanVersion, actor_id: uuid.UUID
+) -> TestPlanVersion:
+    """Записать в план текущую версию SQL метрики и заморозить его.
+
+    Если замороженный план ссылается на прежний SQL (новый подписали уже во
+    время проверки), ссылку в нём не правят: создаётся следующая версия.
+    """
+    metric_version = await _metric_version(session, test=test)
+    pin = metric_version.id if metric_version is not None else None
+
+    if version.frozen_at is None:
+        version.metric_version_id = pin
+    elif version.metric_version_id == pin:
+        return version
+    else:
+        version = await service.append_version(
+            session,
+            test=test,
+            actor_id=actor_id,
+            draft=service.PlanDraft(
+                plan=dict(version.plan),
+                estimate=dict(version.estimate),
+                answers=dict(version.answers),
+                metric_version_id=pin,
+                example_version_id=version.example_version_id,
+                baseline_run_id=version.baseline_run_id,
+            ),
+        )
+    return await service.freeze_plan_version(
+        session, company_id=test.company_id, actor_id=actor_id, version_id=version.id
+    )
+
+
+async def _decide(
+    session: AsyncSession,
+    *,
+    test: Test,
+    version: TestPlanVersion,
+    actor_id: uuid.UUID,
+    decision: ApprovalDecision,
+    comment: str,
+    field_refs: list[str] | None = None,
+) -> Approval:
+    approval = Approval(
+        test_id=test.id,
+        company_id=test.company_id,
+        plan_version_id=version.id,
+        reviewer_id=actor_id,
+        kind=ApprovalKind.DESIGN,
+        decision=decision,
+        comment=comment,
+        field_refs=field_refs or [],
+    )
+    session.add(approval)
+    await session.flush()
+    audit.record(
+        session,
+        company_id=test.company_id,
+        actor_id=actor_id,
+        action=f"test.design.{decision.value}",
+        object_type="approval",
+        object_id=approval.id,
+        details={"test_id": str(test.id), "plan_version": version.number},
+    )
+    return approval

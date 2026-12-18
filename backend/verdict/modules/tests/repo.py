@@ -7,7 +7,15 @@ import uuid
 from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verdict.modules.tests.models import Message, Test, TestPlanVersion, TestStatus
+from verdict.modules.tests.models import (
+    Approval,
+    ApprovalDecision,
+    ApprovalKind,
+    Message,
+    Test,
+    TestPlanVersion,
+    TestStatus,
+)
 
 
 async def get_test(
@@ -15,6 +23,52 @@ async def get_test(
 ) -> Test | None:
     stmt = select(Test).where(
         Test.id == test_id, Test.company_id == company_id, Test.deleted_at.is_(None)
+    )
+    return await session.scalar(stmt)
+
+
+async def lock_test(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> Test | None:
+    """Строка теста под блокировкой до конца транзакции.
+
+    `populate_existing` обязателен: без него сессия вернёт ранее прочитанный
+    объект, и проверка статуса пойдёт по устаревшим данным.
+    """
+    stmt = (
+        select(Test)
+        .where(Test.id == test_id, Test.company_id == company_id, Test.deleted_at.is_(None))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return await session.scalar(stmt)
+
+
+async def list_approvals(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[Approval]:
+    stmt = (
+        select(Approval)
+        .where(Approval.test_id == test_id, Approval.company_id == company_id)
+        .order_by(Approval.created_at.desc(), Approval.id.desc())
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def last_return(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> Approval | None:
+    """Последний возврат дизайна: к этому аналитику тест и вернётся (15.4)."""
+    stmt = (
+        select(Approval)
+        .where(
+            Approval.test_id == test_id,
+            Approval.company_id == company_id,
+            Approval.kind == ApprovalKind.DESIGN,
+            Approval.decision == ApprovalDecision.RETURNED,
+        )
+        .order_by(Approval.created_at.desc(), Approval.id.desc())
+        .limit(1)
     )
     return await session.scalar(stmt)
 
