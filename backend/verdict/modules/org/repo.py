@@ -66,6 +66,15 @@ async def team_names_of(
     return list(await session.scalars(stmt))
 
 
+async def team_ids_of(
+    session: AsyncSession, *, company_id: uuid.UUID, user_id: uuid.UUID
+) -> list[uuid.UUID]:
+    stmt = select(TeamMember.team_id).where(
+        TeamMember.user_id == user_id, TeamMember.company_id == company_id
+    )
+    return list(await session.scalars(stmt))
+
+
 # --- участники ------------------------------------------------------------------------
 
 

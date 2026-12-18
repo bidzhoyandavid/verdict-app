@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+
 import { defineConfig, devices } from '@playwright/test'
 
 // Сквозные сценарии (ТЗ 15.1, уровень 7): продукт поднимается целиком — API,
@@ -24,6 +26,11 @@ const backendEnv = {
   // Ключ шифрования секретов подключений: синтетический, только для прогонов.
   ENCRYPTION_KEYS:
     process.env.E2E_ENCRYPTION_KEYS ?? 'dmVyZGljdC1lMmUtZW5jcnlwdGlvbi1rZXktMDAwMDE=',
+  // Модель в сквозном прогоне — записанная: прогон идёт одинаково, бесплатно и
+  // без сети, а цикл агента, инструменты и очередь работают по-настоящему.
+  LLM_PROVIDER: 'fake',
+  LLM_MODEL: 'e2e-model',
+  LLM_RECORDING: fileURLToPath(new URL('./e2e/llm/design.json', import.meta.url)),
   LOG_LEVEL: 'WARNING',
   PYTHONUTF8: '1',
 }

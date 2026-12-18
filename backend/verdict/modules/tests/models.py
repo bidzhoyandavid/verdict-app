@@ -1,0 +1,321 @@
+"""Тест, версии его плана и переписка с ассистентом (T1–T10, H1, раздел 14).
+
+Устройство то же, что у каталога: объект хранит то, что живёт («как
+называется», «в какой команде», «в каком статусе», «за кем закреплён»), версия
+плана — то, что замораживается (поля дизайна и предрасчёт). Версия
+append-only: правка поля создаёт следующую, замороженную не меняют ни сервис,
+ни запрос в обход — это запрещает триггер базы, как на этапе 3.
+
+Почему план — отдельная таблица, а не колонки теста: одобрение этапа 5
+ссылается на номер версии, а анализ этапа 7 обязан идти строго по одобренной
+(правила 15.2 и 15.4). Если поля плана править прямо в тесте, одобренного
+документа не существует — есть только текущее состояние.
+
+Статусы и переходы — раздел 5; менять их можно только через `transitions.py`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from verdict.core.db import Base, IdMixin, TimestampMixin
+
+
+class TestStatus(StrEnum):
+    """Тринадцать статусов раздела 5. Этап 4 живёт в первых трёх.
+
+    Остальные объявлены сразу: по ним считается колонка канбана (S6) и строится
+    проверка переходов, а добавлять значения в `CHECK` по одному на этап —
+    лишние миграции без выгоды.
+    """
+
+    BACKLOG = "backlog"
+    DESIGN = "design"
+    DESIGN_RETURNED = "design_returned"
+    DESIGN_REVIEW = "design_review"
+    APPROVED = "approved"
+    RUNNING = "running"
+    STOPPED_EARLY = "stopped_early"
+    ANALYSIS_DUE = "analysis_due"
+    ANALYSIS = "analysis"
+    CONCLUSION_REVIEW = "conclusion_review"
+    CONCLUSION_RETURNED = "conclusion_returned"
+    CONCLUDED = "concluded"
+    DECIDED = "decided"
+
+
+class BoardColumn(StrEnum):
+    """Колонка канбана (S6): несколько статусов живут в одной колонке."""
+
+    BACKLOG = "backlog"
+    DESIGN = "design"
+    DESIGN_REVIEW = "design_review"
+    DEVELOPMENT = "development"
+    RUNNING = "running"
+    ANALYSIS = "analysis"
+    DECISION = "decision"
+
+
+# Колонка — свойство статуса, а не отдельное поле: иначе два источника правды.
+COLUMN_OF: dict[TestStatus, BoardColumn] = {
+    TestStatus.BACKLOG: BoardColumn.BACKLOG,
+    TestStatus.DESIGN: BoardColumn.DESIGN,
+    TestStatus.DESIGN_RETURNED: BoardColumn.DESIGN,
+    TestStatus.DESIGN_REVIEW: BoardColumn.DESIGN_REVIEW,
+    TestStatus.APPROVED: BoardColumn.DEVELOPMENT,
+    TestStatus.RUNNING: BoardColumn.RUNNING,
+    TestStatus.STOPPED_EARLY: BoardColumn.ANALYSIS,
+    TestStatus.ANALYSIS_DUE: BoardColumn.ANALYSIS,
+    TestStatus.ANALYSIS: BoardColumn.ANALYSIS,
+    TestStatus.CONCLUSION_REVIEW: BoardColumn.ANALYSIS,
+    TestStatus.CONCLUSION_RETURNED: BoardColumn.ANALYSIS,
+    TestStatus.CONCLUDED: BoardColumn.ANALYSIS,
+    TestStatus.DECIDED: BoardColumn.DECISION,
+}
+
+
+class Platform(StrEnum):
+    """Где идёт тест (S7). `other` — чтобы форма не упиралась в список."""
+
+    WEB = "web"
+    IOS = "ios"
+    ANDROID = "android"
+    BACKEND = "backend"
+    OTHER = "other"
+
+
+class RandomizationUnit(StrEnum):
+    """Единица рандомизации (T5): от неё зависит метод анализа этапа 7."""
+
+    USER = "user"
+    SESSION = "session"
+    DEVICE = "device"
+    ACCOUNT = "account"
+    OTHER = "other"
+
+
+class MessageRole(StrEnum):
+    """Кто сказал (T10). `tool` — результат инструмента в ходе шага агента."""
+
+    USER = "user"
+    ASSISTANT = "assistant"
+    TOOL = "tool"
+
+
+def _check_in(column: str, enum: type[StrEnum]) -> str:
+    values = ", ".join(f"'{member.value}'" for member in enum)
+    return f"{column} IN ({values})"
+
+
+class Test(IdMixin, TimestampMixin, Base):
+    """Тест команды (T1): название, статус, кто ведёт и кто проверяет.
+
+    Поля короткой формы S7 живут здесь, а не в версии плана: они заполняются до
+    того, как план вообще появился, и правятся свободно, пока тест в дизайне.
+    """
+
+    __tablename__ = "test"
+
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("company.id"))
+    team_id: Mapped[uuid.UUID] = mapped_column()
+    name: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(30), default=TestStatus.BACKLOG)
+
+    # Короткая форма S7. Для бэклога обязательно только название, поэтому
+    # остальное пустое по умолчанию, а не NOT NULL без значения.
+    change: Mapped[str] = mapped_column(Text, default="", server_default="")
+    hypothesis: Mapped[str] = mapped_column(Text, default="", server_default="")
+    audience: Mapped[str] = mapped_column(Text, default="", server_default="")
+    platform: Mapped[str] = mapped_column(String(20), default=Platform.WEB)
+    planned_start: Mapped[date | None] = mapped_column(Date)
+
+    # Главная метрика: только из каталога (S7). Ссылка на метрику, не на её
+    # версию: конкретную версию SQL замораживает план при одобрении.
+    primary_metric_id: Mapped[uuid.UUID | None] = mapped_column()
+
+    author_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Закреплённый проверяющий: появляется на этапе 5, хранится здесь — «у кого
+    # сейчас» нужно карточке канбана (S6), а не версии плана.
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column()
+
+    # Даты жизни теста: план — на этапе 4, факт — на этапе 6.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Когда статус поменялся: по нему считается «сколько ждёт» на карточке S6.
+    status_changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(_check_in("status", TestStatus), name="status"),
+        CheckConstraint(_check_in("platform", Platform), name="platform"),
+        UniqueConstraint("id", "company_id", name="uq_test_id_company"),
+        ForeignKeyConstraint(
+            ["team_id", "company_id"],
+            ["team.id", "team.company_id"],
+            name="fk_test_team",
+        ),
+        ForeignKeyConstraint(
+            ["primary_metric_id", "company_id"],
+            ["metric.id", "metric.company_id"],
+            name="fk_test_primary_metric",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["author_id", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_test_author",
+            ondelete="SET NULL",
+        ),
+        ForeignKeyConstraint(
+            ["reviewer_id", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_test_reviewer",
+            ondelete="SET NULL",
+        ),
+        # Название уникально среди живых тестов: удалённый не мешает занять имя.
+        Index(
+            "uq_test_company_name_lower",
+            "company_id",
+            func.lower(name),
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        Index("ix_test_company_status", "company_id", "status"),
+        Index("ix_test_team", "team_id"),
+    )
+
+
+class TestPlanVersion(IdMixin, Base):
+    """Версия плана теста (T9, H1): документ, под которым подписываются.
+
+    Поля плана лежат в JSONB одним документом, а не колонками: их состав ещё
+    меняется этапами 5 и 7, а сравнивать и замораживать нужно документ целиком.
+    Что в нём допустимо — задают схемы `schemas.py`, а не база.
+
+    `frozen_at` ставится отправкой на проверку (этап 5). После этого строка не
+    меняется: правка создаёт следующий номер.
+    """
+
+    __tablename__ = "test_plan_version"
+
+    test_id: Mapped[uuid.UUID] = mapped_column()
+    company_id: Mapped[uuid.UUID] = mapped_column()
+    number: Mapped[int] = mapped_column(Integer)
+
+    # Поля дизайна: метрики, единица рандомизации, варианты и доли, аудитория,
+    # исключения, критерий решения, метод, снижение дисперсии (раздел 14).
+    plan: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # Предрасчёт: выборка, срок, мощность, MDE. Считает код (`abex`), не модель.
+    estimate: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # Ответы на обязательные вопросы ассистента: без полного набора тест не
+    # уходит на проверку (T3). Список вопросов — в коде, не в промпте.
+    answers: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+    # Версии SQL, по которым считался предрасчёт: тест не должен поехать от
+    # того, что в каталоге появилась новая версия метрики (раздел 14).
+    metric_version_id: Mapped[uuid.UUID | None] = mapped_column()
+    example_version_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Запрос базовых значений: по нему экран показывает «Показать запрос» (S8).
+    baseline_run_id: Mapped[uuid.UUID | None] = mapped_column()
+
+    created_by: Mapped[uuid.UUID | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("number >= 1", name="number_positive"),
+        UniqueConstraint("test_id", "number", name="uq_test_plan_version_test_number"),
+        UniqueConstraint("id", "company_id", name="uq_test_plan_version_id_company"),
+        ForeignKeyConstraint(
+            ["test_id", "company_id"],
+            ["test.id", "test.company_id"],
+            name="fk_test_plan_version_test",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["metric_version_id", "company_id"],
+            ["metric_version.id", "metric_version.company_id"],
+            name="fk_test_plan_version_metric_version",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["example_version_id", "company_id"],
+            ["query_example_version.id", "query_example_version.company_id"],
+            name="fk_test_plan_version_example_version",
+            ondelete="SET NULL",
+        ),
+        ForeignKeyConstraint(
+            ["created_by", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_test_plan_version_created_by",
+            ondelete="SET NULL",
+        ),
+        Index("ix_test_plan_version_test", "test_id"),
+    )
+
+
+class Message(IdMixin, Base):
+    """Сообщение переписки с ассистентом внутри теста (T10).
+
+    Хранится и вопрос человеку, и ответ модели, и результат инструмента: по
+    этой же таблице цикл агента восстанавливает разговор после остановки на
+    вопросе (HITL, tech-spec 5.1).
+    """
+
+    __tablename__ = "message"
+
+    test_id: Mapped[uuid.UUID] = mapped_column()
+    company_id: Mapped[uuid.UUID] = mapped_column()
+    role: Mapped[str] = mapped_column(String(20))
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Чем занят шаг: имя инструмента, экран, номер вопроса. Строк данных здесь
+    # нет и быть не может — в модель уходят только схема, SQL и агрегаты (ТЗ 9).
+    context: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # Автор сообщения человека; у модели и инструмента — пусто.
+    author_id: Mapped[uuid.UUID | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(_check_in("role", MessageRole), name="role"),
+        CheckConstraint("(role = 'user') = (author_id IS NOT NULL)", name="author_only_for_user"),
+        UniqueConstraint("id", "company_id", name="uq_message_id_company"),
+        ForeignKeyConstraint(
+            ["test_id", "company_id"],
+            ["test.id", "test.company_id"],
+            name="fk_message_test",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["author_id", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_message_author",
+            ondelete="SET NULL",
+        ),
+        Index("ix_message_test_created", "test_id", "created_at"),
+    )

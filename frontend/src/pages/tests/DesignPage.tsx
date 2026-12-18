@@ -1,0 +1,136 @@
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate, useParams } from 'react-router'
+
+import { ApiError } from '@/api/client'
+import { useMoveTest, useOverlaps, useSimilar, useTest } from '@/api/tests'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+
+import { ChatPanel } from './ChatPanel'
+import { PlanPanel } from './PlanPanel'
+
+/** Шаги дизайна вверху экрана (screens-spec S8). */
+const STEPS = ['form', 'questions', 'estimate', 'review'] as const
+
+/** S8. Дизайн теста: план с предрасчётом, пересечения, похожие тесты и чат. */
+export function DesignPage() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const { testId = '' } = useParams()
+  const test = useTest(testId)
+  const overlaps = useOverlaps(testId)
+  const similar = useSimilar(testId)
+  const toBacklog = useMoveTest('backlog')
+
+  if (!test.data) {
+    return <p className="p-6 text-sm text-muted-foreground">{t('common.loading')}</p>
+  }
+
+  const current = test.data
+  const canEdit = current.can_edit
+  const failure = toBacklog.error instanceof ApiError ? toBacklog.error : null
+  // Шаг «предрасчёт» считается пройденным по наличию чисел, а не по статусу:
+  // статус меняет только отправка на проверку (этап 5).
+  const done = current.plan?.estimate && Object.keys(current.plan.estimate).length > 0 ? 3 : 2
+
+  return (
+    <div className="space-y-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="font-serif text-2xl font-semibold">{current.name}</h1>
+          <p className="text-sm text-muted-foreground">
+            {t(`tests.statuses.${current.status}`)} ·{' '}
+            {t('tests.waiting', {
+              count: current.waiting_days,
+            })}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to={`/tests/${testId}/form`}>{t('tests.design.openForm')}</Link>
+          </Button>
+          {canEdit ? (
+            <Button
+              variant="outline"
+              disabled={toBacklog.isPending}
+              onClick={() => toBacklog.mutate(testId, { onSuccess: () => void navigate('/tests') })}
+            >
+              {t('tests.design.toBacklog')}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {failure ? <Alert>{failure.message}</Alert> : null}
+      {canEdit ? null : <Alert>{t('tests.form.readOnly')}</Alert>}
+
+      <ol className="flex flex-wrap gap-3 text-sm" aria-label={t('tests.design.steps')}>
+        {STEPS.map((step, index) => (
+          <li
+            key={step}
+            aria-current={index === done ? 'step' : undefined}
+            className={index <= done ? 'font-medium' : 'text-muted-foreground'}
+          >
+            {index + 1}. {t(`tests.design.step.${step}`)}
+          </li>
+        ))}
+      </ol>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <PlanPanel test={current} canEdit={canEdit} />
+
+          {(overlaps.data ?? []).length > 0 ? (
+            <Card>
+              <CardContent className="space-y-2 p-4">
+                <h2 className="font-serif text-lg font-semibold">{t('tests.design.overlaps')}</h2>
+                {/* Пересечение — предупреждение, не запрет (T8). */}
+                <ul className="space-y-1 text-sm">
+                  {(overlaps.data ?? []).map((overlap) => (
+                    <li key={overlap.test_id}>
+                      <Link to={`/tests/${overlap.test_id}`} className="underline">
+                        {overlap.name}
+                      </Link>{' '}
+                      <span className="text-muted-foreground">
+                        {overlap.reasons
+                          .map((reason) => t(`tests.design.reasons.${reason}`, reason))
+                          .join(', ')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {(similar.data ?? []).length > 0 ? (
+            <Card>
+              <CardContent className="space-y-2 p-4">
+                <h2 className="font-serif text-lg font-semibold">{t('tests.design.similar')}</h2>
+                {/* Похожий тест — подсказка про реалистичный эффект (H2–H4). */}
+                <ul className="space-y-1 text-sm">
+                  {(similar.data ?? []).map((item) => (
+                    <li key={item.test_id}>
+                      <Link to={`/tests/${item.test_id}`} className="underline">
+                        {item.name}
+                      </Link>{' '}
+                      <span className="text-muted-foreground">
+                        {t(`tests.statuses.${item.status}`)}
+                        {item.expected_effect === null || item.expected_effect === undefined
+                          ? ''
+                          : ` · ${t('tests.plan.fields.expected_effect')}: ${item.expected_effect}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+
+        <ChatPanel testId={testId} canWrite={canEdit} />
+      </div>
+    </div>
+  )
+}

@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { ALL_SECTIONS, REAL_STAGE_3 } from '@/app/routes'
-import { ME, READY, stubApi } from '@/test/api'
+import { EMPTY_BOARD_ROUTES, ME, READY, stubApi } from '@/test/api'
 import { renderApp } from '@/test/render'
 
 /** Вошедший владелец: макет и меню живут за входом (этап 1). */
 function signedIn() {
-  return stubApi({ 'GET /api/v1/auth/me': { status: 200, body: ME } })
+  // Канбан (S6) — стартовый экран, поэтому справочники доски нужны всем тестам
+  // макета: без них экран падал бы на отсутствующей заглушке сети.
+  return stubApi({ ...EMPTY_BOARD_ROUTES, 'GET /api/v1/auth/me': { status: 200, body: ME } })
 }
 
 describe('[stage0] макет и навигация', () => {
@@ -71,6 +73,7 @@ describe('[stage0] макет и навигация', () => {
 describe('[stage0] язык интерфейса', () => {
   it('переключение на EN меняет тексты, запоминается и ставит lang', async () => {
     stubApi({
+      ...EMPTY_BOARD_ROUTES,
       'GET /api/v1/auth/me': { status: 200, body: ME },
       'PATCH /api/v1/auth/me': { status: 200, body: { ...ME, locale: 'en' } },
     })

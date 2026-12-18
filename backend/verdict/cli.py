@@ -4,6 +4,8 @@
     verdict worker [--queue system ...]
     verdict company create --name … --owner-email … --owner-name … [--locale ru]
     verdict company disable|enable --name …
+    verdict llm check
+    verdict eval [--dir backend/tests/golden/live] [--json]
 
 Почему не голые `uvicorn` и `procrastinate worker`: на Windows оба поднимают
 Proactor-цикл, а асинхронный psycopg работает только на Selector. Здесь цикл
@@ -95,6 +97,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     for action, text in (("disable", "закрыть доступ компании"), ("enable", "вернуть доступ")):
         company_commands.add_parser(action, help=text).add_argument("--name", required=True)
 
+    llm = commands.add_parser("llm", help="провайдер модели")
+    llm_commands = llm.add_subparsers(dest="llm_command", required=True)
+    llm_commands.add_parser("check", help="тестовый вызов модели из настроек")
+
+    evaluate = commands.add_parser("eval", help="сценарии дизайна на живой модели")
+    evaluate.add_argument("--dir", dest="directory", help="папка сценариев")
+    evaluate.add_argument("--json", action="store_true", help="отчёт машине, не человеку")
+
     args = parser.parse_args(argv)
     if args.command == "api":
         run_api(args.host, args.port, reload=args.reload)
@@ -102,6 +112,35 @@ def main(argv: Sequence[str] | None = None) -> None:
         run_worker(args.queues)
     elif args.command == "company":
         sys.exit(run_company(args))
+    elif args.command == "llm":
+        sys.exit(run_llm())
+    elif args.command == "eval":
+        sys.exit(run_eval(args))
+
+
+def run_llm() -> int:
+    from verdict import admin
+
+    codes: list[int] = []
+
+    async def main() -> None:
+        codes.append(await admin.check_llm())
+
+    _run(main)
+    return codes[0]
+
+
+def run_eval(args: argparse.Namespace) -> int:
+    from verdict import admin
+
+    codes: list[int] = []
+
+    async def main() -> None:
+        directory = Path(args.directory) if args.directory else None
+        codes.append(await admin.run_eval(directory=directory, as_json=args.json))
+
+    _run(main)
+    return codes[0]
 
 
 def run_company(args: argparse.Namespace) -> int:

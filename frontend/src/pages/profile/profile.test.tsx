@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
-import { apiError, ME, stubApi } from '@/test/api'
+import { apiError, EMPTY_BOARD_ROUTES, ME, stubApi } from '@/test/api'
 import { renderApp } from '@/test/render'
 
 const signedIn = { 'GET /api/v1/auth/me': { status: 200, body: ME } }
@@ -111,7 +111,10 @@ describe('[stage1] выход', () => {
 
 describe('[stage1] язык из профиля', () => {
   it('интерфейс открывается на языке вошедшего, а не на языке браузера', async () => {
-    stubApi({ 'GET /api/v1/auth/me': { status: 200, body: { ...ME, locale: 'en' } } })
+    stubApi({
+      ...EMPTY_BOARD_ROUTES,
+      'GET /api/v1/auth/me': { status: 200, body: { ...ME, locale: 'en' } },
+    })
     renderApp({ path: '/tests', locale: 'ru' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Tests' })).toBeInTheDocument()

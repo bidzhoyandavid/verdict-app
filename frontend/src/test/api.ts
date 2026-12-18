@@ -359,3 +359,213 @@ export const EXAMPLES_ROUTES: Record<string, Handler> = {
     body: EXAMPLE_DIFF,
   },
 }
+
+export const TEST_ID = 'bbbbbbbb-bbbb-7bbb-8bbb-bbbbbbbbbbbb'
+
+/** Карточка канбана (S6): тест в дизайне у вошедшего. */
+export const TEST_CARD = {
+  id: TEST_ID,
+  name: 'Зелёная кнопка оплаты',
+  status: 'design',
+  column: 'design',
+  team_id: TEAM.id,
+  author_id: ME.id,
+  reviewer_id: null,
+  primary_metric_id: METRIC.id,
+  platform: 'ios',
+  planned_start: '2027-01-15',
+  waiting_days: 0,
+  status_changed_at: '2026-12-18T10:00:00Z',
+}
+
+/** Тест в бэклоге без метрики: с карточки ведёт в форму, а не в дизайн. */
+export const IDEA_CARD = {
+  ...TEST_CARD,
+  id: 'cccccccc-cccc-7ccc-8ccc-cccccccccccc',
+  name: 'Идея про онбординг',
+  status: 'backlog',
+  column: 'backlog',
+  primary_metric_id: null,
+  planned_start: null,
+  // Ждёт четвёртый день: карточка должна покраснеть (S6).
+  waiting_days: 4,
+}
+
+const EMPTY_COLUMNS = [
+  'backlog',
+  'design',
+  'design_review',
+  'development',
+  'running',
+  'analysis',
+  'decision',
+].map((column) => ({ column, count: 0, tests: [] as unknown[] }))
+
+export function board(cards: Record<string, unknown[]> = {}): { columns: unknown[] } {
+  return {
+    columns: EMPTY_COLUMNS.map((column) => {
+      const tests = cards[column.column] ?? []
+      return { ...column, count: tests.length, tests }
+    }),
+  }
+}
+
+export const TEST_DETAIL = {
+  ...TEST_CARD,
+  change: 'Кнопка оплаты становится зелёной',
+  hypothesis: 'Зелёная заметнее, заказов больше',
+  audience: 'Все пользователи',
+  can_edit: true,
+  missing_answers: ['expected_effect', 'randomization_unit'],
+  plan: null,
+  plan_versions: 0,
+}
+
+/** Доска с двумя тестами, команды и метрики — основа тестов S6 и S7. */
+export const TESTS_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/auth/me': {
+    status: 200,
+    body: { ...ME, permissions: [...ME.permissions, 'tests.manage', 'tests.view'] },
+  },
+  'GET /api/v1/teams': { status: 200, body: { teams: [TEAM] } },
+  'GET /api/v1/catalog/metrics?include_archived=false': {
+    status: 200,
+    body: { metrics: [METRIC] },
+  },
+  'GET /api/v1/tests': { status: 200, body: board({ design: [TEST_CARD], backlog: [IDEA_CARD] }) },
+  [`GET /api/v1/tests/${TEST_ID}`]: { status: 200, body: TEST_DETAIL },
+}
+
+/** Пустая доска и пустые справочники: нужна экранам, где тестов нет вовсе. */
+export const EMPTY_BOARD_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/teams': { status: 200, body: { teams: [TEAM] } },
+  'GET /api/v1/tests': { status: 200, body: board() },
+}
+
+export const PLAN_VERSION = {
+  id: 'dddddddd-dddd-7ddd-8ddd-dddddddddddd',
+  number: 2,
+  plan: {
+    randomization_unit: 'user',
+    baseline_value: 0.12,
+    units_per_day: 5000,
+    audience: 'Все пользователи',
+  },
+  estimate: {
+    metric_type: 'proportion',
+    baseline: 0.12,
+    mde_absolute: 0.012,
+    mde_relative: 0.1,
+    alpha: 0.05,
+    power: 0.8,
+    comparisons: 1,
+    alpha_per_comparison: 0.05,
+    sample_per_group: 11000,
+    sample_total: 22000,
+    days: 5,
+    units_per_day: 5000,
+    shares: [0.5, 0.5],
+  },
+  answers: { expected_effect: 0.1, randomization_unit: 'user' },
+  metric_version_id: null,
+  example_version_id: null,
+  baseline_run_id: null,
+  created_by: ME.id,
+  created_at: '2026-12-18T10:00:00Z',
+  frozen_at: null,
+}
+
+/** Тест в дизайне с планом и предрасчётом — основа тестов S8. */
+export const TEST_IN_DESIGN = {
+  ...TEST_DETAIL,
+  missing_answers: ['guardrails', 'exclusions', 'variants'],
+  plan: PLAN_VERSION,
+  plan_versions: 2,
+}
+
+export const CHAT_REPLY = {
+  id: 'eeeeeeee-eeee-7eee-8eee-eeeeeeeeeeee',
+  role: 'user',
+  text: 'Хотим проверить зелёную кнопку',
+  context: {},
+  author_id: ME.id,
+  created_at: '2026-12-18T10:00:00Z',
+}
+
+/** Вопрос ассистента: шаг остановлен, пока на него не ответят (HITL, T10). */
+export const CHAT_QUESTION = {
+  id: 'ffffffff-ffff-7fff-8fff-ffffffffffff',
+  role: 'assistant',
+  text: 'На чём рандомизируем — пользователь или сессия?',
+  context: { kind: 'question' },
+  author_id: null,
+  created_at: '2026-12-18T10:00:05Z',
+}
+
+export const CHAT = {
+  messages: [CHAT_REPLY, CHAT_QUESTION],
+  pending_question: CHAT_QUESTION,
+  tokens_used: 1200,
+}
+
+export const OVERLAP = {
+  test_id: '99999999-9999-7999-8999-999999999999',
+  name: 'Новый онбординг',
+  status: 'running',
+  reasons: ['same_metric', 'same_team'],
+  level: 'warning',
+}
+
+export const SIMILAR = {
+  test_id: '88888888-8888-7888-8888-888888888888',
+  name: 'Кнопка оплаты крупнее',
+  status: 'concluded',
+  change: 'Кнопка крупнее',
+  hypothesis: 'Заметнее — заказов больше',
+  same_metric: true,
+  same_team: true,
+  expected_effect: 0.05,
+  plan_version: 3,
+}
+
+/** Экран дизайна целиком: тест с планом, чат, пересечения и похожие. */
+export const DESIGN_ROUTES: Record<string, Handler> = {
+  ...TESTS_ROUTES,
+  [`GET /api/v1/tests/${TEST_ID}`]: { status: 200, body: TEST_IN_DESIGN },
+  [`GET /api/v1/tests/${TEST_ID}/messages`]: { status: 200, body: CHAT },
+  [`GET /api/v1/tests/${TEST_ID}/overlaps`]: { status: 200, body: [OVERLAP] },
+  [`GET /api/v1/tests/${TEST_ID}/similar`]: { status: 200, body: [SIMILAR] },
+}
+
+/** Поток сообщений в тестах: настоящего EventSource в jsdom нет. */
+export class FakeEventSource {
+  static last: FakeEventSource | null = null
+  url: string
+  closed = false
+  private listeners = new Map<string, ((event: Event) => void)[]>()
+
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.last = this
+  }
+
+  addEventListener(type: string, listener: (event: Event) => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
+  }
+
+  close(): void {
+    this.closed = true
+  }
+
+  /** Прислать сообщение так, как его шлёт сервер: событие `message` с JSON. */
+  emit(payload: unknown): void {
+    const event = new MessageEvent('message', { data: JSON.stringify(payload) })
+    for (const listener of this.listeners.get('message') ?? []) listener(event)
+  }
+}
+
+export function stubEventSource(): typeof FakeEventSource {
+  FakeEventSource.last = null
+  vi.stubGlobal('EventSource', FakeEventSource)
+  return FakeEventSource
+}

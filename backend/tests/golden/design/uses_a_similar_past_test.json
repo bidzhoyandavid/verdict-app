@@ -1,0 +1,42 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "text",
+            "text": "Посмотрю, что уже проверяли на этой метрике."
+          },
+          {
+            "type": "tool_use",
+            "id": "sim_1",
+            "name": "find_similar_tests",
+            "input": {}
+          }
+        ],
+        "usage": {
+          "input_tokens": 2000,
+          "output_tokens": 70
+        }
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Похожий тест год назад дал +2%, поэтому +10% выглядит оптимистично. Остановимся на реалистичной оценке?"
+          }
+        ],
+        "usage": {
+          "input_tokens": 2300,
+          "output_tokens": 90
+        }
+      }
+    }
+  ]
+}

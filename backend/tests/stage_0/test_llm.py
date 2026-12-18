@@ -314,8 +314,13 @@ def test_get_provider_fake(settings: Settings) -> None:
     assert provider.model == "fake-model"
 
 
-def test_get_provider_real_ones_arrive_in_stage_4(settings: Settings) -> None:
+def test_get_provider_refuses_an_unknown_name(settings: Settings) -> None:
+    """Настоящие провайдеры есть с этапа 4; чужое имя — понятный отказ.
+
+    Проверка по имени нужна и при типе-литерале: значение приходит из
+    окружения, а там опечатка ничем не ограничена.
+    """
     with pytest.raises(LLMError) as raised:
-        get_provider(settings.model_copy(update={"llm_provider": "anthropic"}))
+        get_provider(settings.model_copy(update={"llm_provider": "mistral"}))
 
     assert raised.value.code is LLMErrorCode.UNSUPPORTED_PROVIDER

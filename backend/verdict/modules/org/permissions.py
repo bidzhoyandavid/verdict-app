@@ -31,6 +31,10 @@ class Permission(StrEnum):
     PROPOSE_CATALOG = "catalog.propose"
     # «Отмечать SQL метрики / примера проверенным»
     VERIFY_CATALOG_SQL = "catalog.verify"
+    # «Создавать тесты, вести дизайн»
+    MANAGE_TESTS = "tests.manage"
+    # «Смотреть тесты»: владелец — все команды, остальные — свои (фильтр в сервисе)
+    VIEW_TESTS = "tests.view"
 
 
 _ALL = frozenset(Role)
@@ -50,6 +54,9 @@ MATRIX: dict[Permission, frozenset[Role]] = {
     # «Проверено» — подпись аналитика под данными. У владельца в этой строке
     # раздела 16 прочерк: владелец-аналитик проходит по роли аналитика.
     Permission.VERIFY_CATALOG_SQL: frozenset({Role.ANALYST}),
+    # «Создавать тесты, вести дизайн» — все три роли; «автор» проверяет сервис.
+    Permission.MANAGE_TESTS: _ALL,
+    Permission.VIEW_TESTS: _ALL,
 }
 
 # Кого можно назначить одобряющим команды: «Брать в работу, одобрять» — аналитик,

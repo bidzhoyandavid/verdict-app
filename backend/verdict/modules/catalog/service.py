@@ -645,3 +645,53 @@ def _diff_lines(before: str, after: str) -> list[str]:
         for line in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=2)
         if not line.startswith(("---", "+++"))
     ]
+
+
+# Сколько находок отдаём ассистенту: больше в контекст не помещается с пользой,
+# а длинный список модель начинает перебирать вместо того, чтобы спросить.
+SEARCH_LIMIT = 10
+
+
+async def search_metrics(
+    session: AsyncSession, *, company_id: uuid.UUID, query: str, limit: int = SEARCH_LIMIT
+) -> list[tuple[Metric, MetricVersion | None]]:
+    """Метрики по словам человека и последняя версия SQL каждой (`search_metrics`).
+
+    Ищутся только живые метрики: предложенную выбрать главной нельзя, а
+    архивная — ответ на вопрос, которого никто не задавал.
+    """
+    metrics = await repo.search_metrics(session, company_id=company_id, query=query, limit=limit)
+    return [
+        (metric, await latest_metric_version(session, company_id=company_id, metric_id=metric.id))
+        for metric in metrics
+    ]
+
+
+async def search_examples(
+    session: AsyncSession, *, company_id: uuid.UUID, query: str, limit: int = SEARCH_LIMIT
+) -> list[tuple[QueryExample, QueryExampleVersion | None]]:
+    """Примеры запросов компании: образец, по которому ассистент пишет SQL (раздел 8)."""
+    examples = await repo.search_examples(session, company_id=company_id, query=query, limit=limit)
+    return [
+        (
+            example,
+            await latest_example_version(session, company_id=company_id, example_id=example.id),
+        )
+        for example in examples
+    ]
+
+
+async def latest_metric_version(
+    session: AsyncSession, *, company_id: uuid.UUID, metric_id: uuid.UUID
+) -> MetricVersion | None:
+    versions = await repo.list_metric_versions(session, company_id=company_id, metric_id=metric_id)
+    return versions[0] if versions else None
+
+
+async def latest_example_version(
+    session: AsyncSession, *, company_id: uuid.UUID, example_id: uuid.UUID
+) -> QueryExampleVersion | None:
+    versions = await repo.list_example_versions(
+        session, company_id=company_id, example_id=example_id
+    )
+    return versions[0] if versions else None

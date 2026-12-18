@@ -319,5 +319,144 @@
       "active": "In use",
       "archived": "Archived"
     }
+  },
+  "tests": {
+    "title": "Tests",
+    "add": "+ New test",
+    "addIdea": "+ Idea to backlog",
+    "empty": "No tests yet. Create the first one — the form takes a minute.",
+    "waiting_one": "Waiting {{count}} day",
+    "waiting_few": "Waiting {{count}} days",
+    "waiting_many": "Waiting {{count}} days",
+    "waiting_other": "Waiting {{count}} days",
+    "filters": {
+      "team": "Team",
+      "allTeams": "All teams",
+      "mine": "Mine"
+    },
+    "columns": {
+      "backlog": "Backlog",
+      "design": "Design",
+      "design_review": "Design review",
+      "development": "Development",
+      "running": "Running",
+      "analysis": "Analysis",
+      "decision": "Decision"
+    },
+    "statuses": {
+      "backlog": "In backlog",
+      "design": "Design",
+      "design_returned": "Design returned",
+      "design_review": "In design review",
+      "approved": "Design approved",
+      "running": "Running",
+      "stopped_early": "Stopped early",
+      "analysis_due": "Analysis due",
+      "analysis": "Analysis",
+      "conclusion_review": "Conclusion in review",
+      "conclusion_returned": "Conclusion returned",
+      "concluded": "Concluded",
+      "decided": "Decided"
+    },
+    "platforms": {
+      "web": "Web",
+      "ios": "iOS",
+      "android": "Android",
+      "backend": "Backend",
+      "other": "Other"
+    },
+    "form": {
+      "title": "New test",
+      "editTitle": "Test form",
+      "name": "Name",
+      "team": "Team",
+      "change": "What changes",
+      "hypothesis": "Hypothesis in your own words",
+      "metric": "Primary metric",
+      "noMetric": "Not chosen",
+      "askMetric": "The metric you need is missing — ask the analyst to add it",
+      "platform": "Platform",
+      "plannedStart": "Planned start",
+      "audience": "Audience",
+      "saveBacklog": "Save to backlog",
+      "toDesign": "Next: assistant questions",
+      "readOnly": "This test is run by its author — you can only watch."
+    },
+    "idea": {
+      "title": "Idea to backlog",
+      "hint": "A name is enough for the backlog. Fill the form when you get to it.",
+      "save": "Save"
+    },
+    "plan": {
+      "title": "Test plan",
+      "version_one": "Version {{count}}",
+      "version_few": "Versions: {{count}}",
+      "version_many": "Versions: {{count}}",
+      "version_other": "Versions: {{count}}",
+      "estimate": "Estimate",
+      "noEstimate": "No estimate yet: a baseline value and an expected effect are needed.",
+      "missing": "The assistant is still missing answers: {{fields}}.",
+      "notChosen": "Not chosen",
+      "save": "Save and recompute",
+      "fields": {
+        "randomization_unit": "Randomization unit",
+        "expected_effect": "Expected effect",
+        "variants": "Variants",
+        "baseline_value": "Baseline value",
+        "units_per_day": "Units per day",
+        "guardrails": "Guardrails",
+        "exclusions": "Exclusions",
+        "audience": "Audience",
+        "decision_rule": "Decision rule",
+        "method": "Analysis method"
+      },
+      "units": {
+        "user": "User",
+        "session": "Session",
+        "device": "Device",
+        "account": "Account",
+        "other": "Other"
+      },
+      "estimateFields": {
+        "baseline": "Baseline",
+        "mde_absolute": "Minimum effect",
+        "alpha": "α",
+        "power": "Power",
+        "sample_per_group": "Sample per group",
+        "sample_total": "Sample total",
+        "days": "Days"
+      }
+    },
+    "chat": {
+      "title": "Assistant",
+      "empty": "Tell the assistant what you want to test — it will ask the questions it needs.",
+      "input": "Message to the assistant",
+      "send": "Send",
+      "pending": "The assistant is waiting for an answer to its question.",
+      "tokens_one": "Tokens: {{count}}",
+      "tokens_other": "Tokens: {{count}}",
+      "roles": {
+        "user": "You",
+        "assistant": "Assistant"
+      }
+    },
+    "design": {
+      "steps": "Design steps",
+      "step": {
+        "form": "Form",
+        "questions": "Questions",
+        "estimate": "Estimate",
+        "review": "Review"
+      },
+      "openForm": "Test form",
+      "toBacklog": "Back to backlog",
+      "overlaps": "Overlaps with running tests",
+      "similar": "Similar past tests",
+      "reasons": {
+        "same_metric": "same metric",
+        "same_team": "same team",
+        "same_audience": "same audience"
+      }
+    }
   }
 }

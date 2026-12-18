@@ -1,0 +1,210 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate } from 'react-router'
+
+import { ApiError } from '@/api/client'
+import { useTeams } from '@/api/org'
+import {
+  type Card as TestCardRow,
+  COLUMNS,
+  screenOf,
+  useBoard,
+  useCreateIdea,
+  WAITING_ALERT_DAYS,
+} from '@/api/tests'
+import { usePermission } from '@/app/auth/permissions'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+
+/** S6. Канбан тестов: семь колонок, карточки, фильтры команды и «Мои». */
+export function BoardPage() {
+  const { t } = useTranslation()
+  const [teamId, setTeamId] = useState('')
+  const [mine, setMine] = useState(false)
+  const [idea, setIdea] = useState(false)
+  const board = useBoard({ teamId: teamId || undefined, mine })
+  const teams = useTeams()
+  const canManage = usePermission('tests.manage')
+
+  if (!board.data) {
+    return <p className="p-6 text-sm text-muted-foreground">{t('common.loading')}</p>
+  }
+
+  const columns = board.data.columns
+  const total = columns.reduce((sum, column) => sum + column.count, 0)
+
+  return (
+    <div className="space-y-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="font-serif text-2xl font-semibold">{t('tests.title')}</h1>
+        {canManage ? (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setIdea(true)}>
+              {t('tests.addIdea')}
+            </Button>
+            <Button asChild>
+              <Link to="/tests/new">{t('tests.add')}</Link>
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Label className="flex items-center gap-2 text-sm">
+          {t('tests.filters.team')}
+          <select
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+            value={teamId}
+            onChange={(event) => setTeamId(event.target.value)}
+            aria-label={t('tests.filters.team')}
+          >
+            <option value="">{t('tests.filters.allTeams')}</option>
+            {(teams.data?.teams ?? []).map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name}
+              </option>
+            ))}
+          </select>
+        </Label>
+        <Label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={mine}
+            onChange={(event) => setMine(event.target.checked)}
+          />
+          {t('tests.filters.mine')}
+        </Label>
+      </div>
+
+      {total === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('tests.empty')}</p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {COLUMNS.map((name) => {
+            const column = columns.find((item) => item.column === name)
+            return (
+              <section key={name} aria-label={t(`tests.columns.${name}`)} className="space-y-2">
+                <h2 className="text-sm font-medium text-muted-foreground">
+                  {t(`tests.columns.${name}`)} · {column?.count ?? 0}
+                </h2>
+                <ul className="space-y-2">
+                  {(column?.tests ?? []).map((card) => (
+                    <li key={card.id}>
+                      <BoardCard card={card} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
+        </div>
+      )}
+
+      <IdeaDialog open={idea} onOpenChange={setIdea} />
+    </div>
+  )
+}
+
+function BoardCard({ card }: { card: TestCardRow }) {
+  const { t } = useTranslation()
+  const late = card.waiting_days > WAITING_ALERT_DAYS
+  return (
+    <Card>
+      <CardContent className="space-y-2 p-3">
+        <Link to={screenOf(card)} className="block font-medium hover:underline">
+          {card.name}
+        </Link>
+        <p className="text-xs text-muted-foreground">{t(`tests.statuses.${card.status}`)}</p>
+        <p className={`text-xs ${late ? 'text-destructive' : 'text-muted-foreground'}`}>
+          {t('tests.waiting', { count: card.waiting_days })}
+        </p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function IdeaDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const teams = useTeams()
+  const create = useCreateIdea()
+  const [name, setName] = useState('')
+  const [teamId, setTeamId] = useState('')
+  const [change, setChange] = useState('')
+
+  const failure = create.error instanceof ApiError ? create.error : null
+  const firstTeam = teams.data?.teams?.[0]?.id ?? ''
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    create.mutate(
+      { name: name.trim(), team_id: teamId || firstTeam, change: change.trim() },
+      {
+        onSuccess: (created) => {
+          onOpenChange(false)
+          // Идея живёт в бэклоге: форму заполняют, когда до неё дойдут руки.
+          void navigate(`/tests/${created.id}/form`)
+        },
+      },
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open ? (
+        <DialogContent closeLabel={t('common.close')}>
+          <DialogTitle>{t('tests.idea.title')}</DialogTitle>
+          <DialogDescription>{t('tests.idea.hint')}</DialogDescription>
+          <form className="space-y-4" onSubmit={submit}>
+            {failure ? <Alert>{failure.message}</Alert> : null}
+            <div className="space-y-2">
+              <Label htmlFor="idea-name">{t('tests.form.name')}</Label>
+              <Input
+                id="idea-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="idea-team">{t('tests.form.team')}</Label>
+              <select
+                id="idea-team"
+                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                value={teamId || firstTeam}
+                onChange={(event) => setTeamId(event.target.value)}
+              >
+                {(teams.data?.teams ?? []).map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="idea-change">{t('tests.form.change')}</Label>
+              <Input
+                id="idea-change"
+                value={change}
+                onChange={(event) => setChange(event.target.value)}
+              />
+            </div>
+            <Button type="submit" disabled={create.isPending || name.trim() === ''}>
+              {t('tests.idea.save')}
+            </Button>
+          </form>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  )
+}

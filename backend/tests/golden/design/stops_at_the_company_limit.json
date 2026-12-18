@@ -1,0 +1,35 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "run_big",
+            "name": "run_query",
+            "input": {
+              "sql": "SELECT id FROM shop.orders",
+              "purpose": "посмотреть заказы"
+            }
+          }
+        ],
+        "usage": {"input_tokens": 1800, "output_tokens": 60}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Запрос дороже лимита компании: его должен подтвердить человек с правом. Подтвердите или сузим период."
+          }
+        ],
+        "usage": {"input_tokens": 2100, "output_tokens": 80}
+      }
+    }
+  ]
+}

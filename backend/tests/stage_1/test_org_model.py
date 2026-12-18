@@ -197,6 +197,11 @@ SECTION_16 = {
     Permission.PROPOSE_CATALOG: {Role.PRODUCT},
     # «Отмечать SQL метрики / примера проверенным»: у владельца прочерк.
     Permission.VERIFY_CATALOG_SQL: {Role.ANALYST},
+    # «Создавать тесты, вести дизайн» — все три роли (строка этапа 4).
+    Permission.MANAGE_TESTS: {Role.OWNER, Role.ANALYST, Role.PRODUCT},
+    # «Смотреть тесты»: все три роли, разница — чьи команды видно, и её держит
+    # сервис тестов, а не матрица.
+    Permission.VIEW_TESTS: {Role.OWNER, Role.ANALYST, Role.PRODUCT},
 }
 
 
@@ -210,6 +215,8 @@ def test_permissions_for_role() -> None:
     assert permissions_for(Role.PRODUCT) == [
         Permission.VIEW_COMPANY_SETTINGS,
         Permission.PROPOSE_CATALOG,
+        Permission.MANAGE_TESTS,
+        Permission.VIEW_TESTS,
     ]
     # У владельца не все права: «проверено» подписывает аналитик (раздел 16).
     assert set(permissions_for(Role.OWNER)) == set(Permission) - {

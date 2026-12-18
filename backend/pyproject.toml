@@ -8,6 +8,7 @@ dependencies = [
     "aiohttp>=3.14",
     "aiosmtplib>=5.0.0",
     "alembic>=1.20.1",
+    "anthropic[bedrock,vertex]>=0.40",
     "argon2-cffi>=25",
     # Fernet: шифрование секретов подключений (tech-spec 4).
     "clickhouse-connect>=0.9",
@@ -17,6 +18,7 @@ dependencies = [
     "jinja2>=3.1.6",
     # Точная версия: схема очереди лежит копией в миграции 0001. Обновление
     # procrastinate = новая миграция с его SQL из sql/migrations, не просто bump.
+    "openai>=1.60",
     "procrastinate==3.12.0",
     "psycopg[binary,pool]>=3.2",
     "pydantic>=2",
@@ -77,6 +79,13 @@ files = ["verdict", "tests"]
 [[tool.mypy.overrides]]
 module = ["procrastinate.*"]
 follow_untyped_imports = true
+
+# abex — наша же библиотека, но без py.typed: типы её функций описаны в
+# docstring и проверяются её тестами, а обёртка `analysis/power.py` узкая и
+# типизирована целиком.
+[[tool.mypy.overrides]]
+module = ["abex.*"]
+ignore_missing_imports = true
 
 # Клиент BigQuery типизирован частично; адаптер оборачивает его узким портом,
 # типы которого проверяются (verdict/modules/warehouse/adapters/bigquery.py).

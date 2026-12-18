@@ -15,6 +15,7 @@ from verdict.modules.catalog.models import (
 from verdict.modules.llm.models import LLMCall
 from verdict.modules.notify.models import Notification
 from verdict.modules.org.models import Company, Team, TeamApprover, TeamMember, User
+from verdict.modules.tests.models import Message, Test, TestPlanVersion
 from verdict.modules.warehouse.models import (
     Connection,
     ConnectionCheckRun,
@@ -34,6 +35,7 @@ __all__ = [
     "EmailToken",
     "LLMCall",
     "LoginAttempt",
+    "Message",
     "Metric",
     "MetricVersion",
     "Notification",
@@ -44,6 +46,8 @@ __all__ = [
     "Team",
     "TeamApprover",
     "TeamMember",
+    "Test",
+    "TestPlanVersion",
     "User",
     "VisibleTable",
 ]

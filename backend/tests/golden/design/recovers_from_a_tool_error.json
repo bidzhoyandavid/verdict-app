@@ -1,0 +1,38 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "schema_hidden",
+            "name": "get_schema",
+            "input": {"table": "shop.secret"}
+          }
+        ],
+        "usage": {"input_tokens": 1600, "output_tokens": 40}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {"type": "text", "text": "Этой таблицы не видно, спрошу."},
+          {
+            "type": "tool_use",
+            "id": "ask_table",
+            "name": "ask_user",
+            "input": {
+              "question": "Таблица shop.secret закрыта. В какой таблице лежат заказы?",
+              "field": "baseline"
+            }
+          }
+        ],
+        "usage": {"input_tokens": 1900, "output_tokens": 70}
+      }
+    }
+  ]
+}

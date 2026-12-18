@@ -1,0 +1,36 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {"type": "text", "text": "Уточню одно, без этого предрасчёт будет неверным."},
+          {
+            "type": "tool_use",
+            "id": "ask_unit",
+            "name": "ask_user",
+            "input": {
+              "question": "По кому делим трафик — по пользователям или по сессиям?",
+              "field": "randomization_unit"
+            }
+          }
+        ],
+        "usage": {"input_tokens": 1800, "output_tokens": 90}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Записал: единица рандомизации — пользователь. Дальше нужен ожидаемый эффект."
+          }
+        ],
+        "usage": {"input_tokens": 2100, "output_tokens": 70}
+      }
+    }
+  ]
+}

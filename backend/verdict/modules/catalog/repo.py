@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import Text, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.modules.catalog.models import (
@@ -171,3 +171,41 @@ async def example_version_summary(
     for version in (await session.scalars(stmt)).all():
         found.setdefault(version.example_id, []).append(version)
     return found
+
+
+def _like(text: str) -> str:
+    # Экранируем служебные символы LIKE: иначе «%» в словах продакта ищет всё.
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+async def search_metrics(
+    session: AsyncSession, *, company_id: uuid.UUID, query: str, limit: int
+) -> list[Metric]:
+    """Живые метрики по словам продакта: имя, синонимы, определение (`search_metrics`)."""
+    stmt = select(Metric).where(
+        Metric.company_id == company_id, Metric.status == CatalogStatus.ACTIVE
+    )
+    if query.strip():
+        pattern = _like(query.strip())
+        stmt = stmt.where(
+            or_(
+                Metric.name.ilike(pattern, escape="\\"),
+                Metric.definition.ilike(pattern, escape="\\"),
+                func.lower(func.cast(Metric.aliases, Text)).like(func.lower(pattern)),
+            )
+        )
+    return list((await session.scalars(stmt.order_by(func.lower(Metric.name)).limit(limit))).all())
+
+
+async def search_examples(
+    session: AsyncSession, *, company_id: uuid.UUID, query: str, limit: int
+) -> list[QueryExample]:
+    stmt = select(QueryExample).where(
+        QueryExample.company_id == company_id, QueryExample.status == CatalogStatus.ACTIVE
+    )
+    if query.strip():
+        stmt = stmt.where(QueryExample.title.ilike(_like(query.strip()), escape="\\"))
+    return list(
+        (await session.scalars(stmt.order_by(func.lower(QueryExample.title)).limit(limit))).all()
+    )
