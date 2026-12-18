@@ -36,6 +36,7 @@ from verdict.modules.tests.schemas import (
     PlanEditOut,
     ReturnIn,
     ReviewEditIn,
+    ReviewerOut,
     ReviewOut,
     SavedExampleOut,
     SubmitIn,
@@ -103,7 +104,10 @@ async def get_review(test: VisibleTest, session: DbSession, principal: ViewTests
         reviewer_id=test.reviewer_id,
         taken_at=test.review_taken_at,
         comment=test.review_comment,
-        eligible_reviewer_ids=standing.eligible,
+        reviewers=[
+            ReviewerOut(user_id=user_id, open_reviews=count)
+            for user_id, count in standing.workload.items()
+        ],
         fixed_reviewer_id=standing.fixed_reviewer_id,
         can_take=standing.can_take,
         can_decide=standing.can_decide,

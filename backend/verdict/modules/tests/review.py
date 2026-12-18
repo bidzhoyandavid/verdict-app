@@ -132,7 +132,8 @@ async def eligible_reviewers(session: AsyncSession, *, test: Test) -> list[uuid.
 class Standing:
     """Положение проверки для конкретного человека: по нему экран рисует кнопки."""
 
-    eligible: list[uuid.UUID]
+    # Кто может проверить и сколько проверок уже за ним.
+    workload: dict[uuid.UUID, int]
     # Возвращённый тест уйдёт этому аналитику, выбора у автора нет (15.4).
     fixed_reviewer_id: uuid.UUID | None
     can_take: bool
@@ -143,8 +144,9 @@ async def standing(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) ->
     eligible = await eligible_reviewers(session, test=test)
     active = TestStatus(test.status) is TestStatus.DESIGN_REVIEW and actor_id in eligible
     mine = test.reviewer_id == actor_id and test.review_taken_at is not None
+    load = await repo.open_reviews(session, company_id=test.company_id, user_ids=eligible)
     return Standing(
-        eligible=eligible,
+        workload={user_id: load.get(user_id, 0) for user_id in eligible},
         fixed_reviewer_id=await _fixed_reviewer(session, test=test, eligible=eligible),
         can_take=active and not mine and not _held_by_other(test, actor_id, eligible),
         can_decide=active and mine,

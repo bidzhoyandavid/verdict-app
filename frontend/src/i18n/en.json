@@ -408,14 +408,29 @@
         "exclusions": "Exclusions",
         "audience": "Audience",
         "decision_rule": "Decision rule",
-        "method": "Analysis method"
+        "method": "Analysis method",
+        "baseline_std": "Spread (standard deviation)",
+        "shares": "Variant shares",
+        "variance_reduction": "Variance reduction",
+        "notes": "Notes",
+        "secondary_metric_ids": "Secondary metrics",
+        "guardrail_metric_ids": "Guardrail metrics",
+        "metric_version_id": "Primary metric SQL",
+        "baseline_run_id": "Baseline query",
+        "name": "Name",
+        "change": "Change",
+        "hypothesis": "Hypothesis",
+        "platform": "Platform",
+        "planned_start": "Planned start",
+        "primary_metric_id": "Primary metric"
       },
       "units": {
         "user": "User",
         "session": "Session",
         "device": "Device",
         "account": "Account",
-        "other": "Other"
+        "other": "Other",
+        "order": "Order"
       },
       "estimateFields": {
         "baseline": "Baseline",
@@ -456,6 +471,62 @@
         "same_metric": "same metric",
         "same_team": "same team",
         "same_audience": "same audience"
+      }
+    },
+    "submit": {
+      "open": "Send to an analyst",
+      "title": "Send for review",
+      "hint": "The plan is fixed, and the analyst will see exactly this version.",
+      "ready": "The plan is ready for review.",
+      "unsaved": "The plan has unsaved edits: save them first.",
+      "noReviewers": "Nobody in the team can review the test: ask the owner to assign an approver.",
+      "to": "To",
+      "pool": "Any analyst of the team",
+      "reviewer": "{{name}} — open reviews: {{load}}",
+      "sameAnalyst": "The test goes back to the same analyst: {{name}}.",
+      "comment": "Comment for the analyst",
+      "send": "Send for review"
+    },
+    "review": {
+      "waiting": "The test is in review: waiting for an analyst to take it.",
+      "assigned": "The test is sent for review. Analyst: {{name}}, not taken yet.",
+      "taken": "{{name}} is reviewing the design.",
+      "withdraw": "Withdraw from review",
+      "returned": "{{name}} asks for changes",
+      "fix": "Fields to fix: {{fields}}.",
+      "flagged": "The analyst asks to fix this field"
+    },
+    "changes": {
+      "title": "What the analyst changed",
+      "field": "Field",
+      "before": "Before",
+      "after": "After",
+      "replaced": "changed"
+    },
+    "baseline": {
+      "show": "Show the query",
+      "hide": "Hide the query",
+      "scanned": "Estimated rows read: {{rows}}",
+      "unavailable": "The query could not be loaded."
+    },
+    "attention": {
+      "title": "What to look at",
+      "levels": {
+        "blocker": "Blocks approval",
+        "warning": "Warning",
+        "info": "Note"
+      },
+      "codes": {
+        "metric_sql_unverified": "the primary metric has no verified SQL.",
+        "metric_sql_changed": "the primary metric's SQL changed after the plan was fixed.",
+        "metric_archived": "the primary metric is archived.",
+        "unit_mismatch": "the randomization unit ({{unit}}) differs from the metric's unit ({{metricUnit}}).",
+        "unusual_unit": "unusual randomization unit: {{unit}}.",
+        "small_sample": "small sample: {{sample_per_group}} per group, the threshold is {{threshold}}.",
+        "long_duration": "long test: {{days}} days, the threshold is {{threshold}}.",
+        "duration_unknown": "unknown duration: the plan has no units per day.",
+        "overlap": "overlaps with running tests: {{tests}}.",
+        "similar_test": "similar past tests: {{tests}}."
       }
     }
   }

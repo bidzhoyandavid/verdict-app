@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useMetrics } from '@/api/catalog'
 import { ApiError } from '@/api/client'
 import {
   type PlanIn,
@@ -16,11 +16,28 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 
+import { BaselineQuery } from './BaselineQuery'
+
 /** Поля плана на экране. Обязательные ответы (T3) уходят в `answers`. */
-const NUMBER_FIELDS = ['expected_effect', 'variants', 'baseline_value', 'units_per_day'] as const
+const NUMBER_FIELDS = [
+  'expected_effect',
+  'variants',
+  'baseline_value',
+  'baseline_std',
+  'units_per_day',
+] as const
 const TEXT_FIELDS = ['guardrails', 'exclusions', 'audience', 'decision_rule', 'method'] as const
 
 type Draft = Record<string, string>
+
+/** Поля, которые человек изменил и ещё не сохранил. */
+export type PlanEdits = Draft
+
+/** Есть ли несохранённое: отправлять на проверку можно только сохранённый план. */
+export function hasEdits(test: TestCard, edits: PlanEdits): boolean {
+  const saved = draftOf(test)
+  return Object.keys(edits).some((name) => edits[name] !== saved[name])
+}
 
 function draftOf(test: TestCard): Draft {
   const plan = (test.plan?.plan ?? {}) as Record<string, unknown>
@@ -55,24 +72,71 @@ function payloadOf(draft: Draft, initial: Draft): PlanIn {
  *
  * Пересчёт просит сервер той же правкой (`recompute` по умолчанию): показывать
  * рядом с новым полем старую выборку значит врать экраном.
+ *
+ * Хранятся только правки, а не копия плана: пока форма открыта, план меняет и
+ * ассистент, и копия при сохранении вернула бы прежние значения.
  */
-export function PlanPanel({ test, canEdit }: { test: TestCard; canEdit: boolean }) {
+export function PlanPanel({
+  test,
+  canEdit,
+  edits,
+  onEdits,
+  flagged = [],
+}: {
+  test: TestCard
+  canEdit: boolean
+  edits: PlanEdits
+  onEdits: (change: (current: PlanEdits) => PlanEdits) => void
+  /** Поля, на которые указал аналитик, вернув тест (S9b-2). */
+  flagged?: string[]
+}) {
   const { t } = useTranslation()
+  const metrics = useMetrics()
   const initial = draftOf(test)
-  const [draft, setDraft] = useState<Draft>(initial)
+  const draft: Draft = { ...initial, ...edits }
   const save = useUpdatePlan(test.id)
   const failure = save.error instanceof ApiError ? save.error : null
 
   const missing = new Set(test.missing_answers ?? [])
-  const dirty = Object.keys(draft).some((name) => draft[name] !== initial[name])
+  const dirty = hasEdits(test, edits)
+  // Доле разброс не нужен: он следует из неё самой. Остальным метрикам без него
+  // предрасчёт не посчитать.
+  const metric = metrics.data?.metrics?.find((item) => item.id === test.primary_metric_id)
+  const needsStd = (metric && metric.metric_type !== 'proportion') || draft.baseline_std !== ''
+  const numbers = NUMBER_FIELDS.filter((name) => name !== 'baseline_std' || needsStd)
 
   function set(name: string, value: string) {
-    setDraft((current) => ({ ...current, [name]: value }))
+    onEdits((current) => ({ ...current, [name]: value }))
   }
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    save.mutate(payloadOf(draft, initial))
+    const sent = edits
+    save.mutate(payloadOf(draft, initial), {
+      // Набранное, пока шёл запрос, остаётся правкой.
+      onSuccess: () =>
+        onEdits((current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(([name, value]) => sent[name] !== value),
+          ),
+        ),
+    })
+  }
+
+  /** Отметка аналитика у поля: цветом и текстом, чтобы её услышал и диктор. */
+  function mark(name: string) {
+    if (!flagged.includes(name)) return null
+    return (
+      <p id={`${name}-flag`} className="text-xs text-destructive">
+        {t('tests.review.flagged')}
+      </p>
+    )
+  }
+
+  function flag(name: string) {
+    return flagged.includes(name)
+      ? { 'aria-describedby': `${name}-flag`, className: 'border-destructive' }
+      : {}
   }
 
   return (
@@ -97,9 +161,13 @@ export function PlanPanel({ test, canEdit }: { test: TestCard; canEdit: boolean 
         <form className="space-y-3" onSubmit={submit}>
           <div className="space-y-2">
             <Label htmlFor="randomization_unit">{t('tests.plan.fields.randomization_unit')}</Label>
+            {mark('randomization_unit')}
             <select
               id="randomization_unit"
-              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              {...flag('randomization_unit')}
+              className={`h-9 w-full rounded-md border bg-background px-2 text-sm ${
+                flagged.includes('randomization_unit') ? 'border-destructive' : ''
+              }`}
               disabled={!canEdit}
               value={draft.randomization_unit}
               onChange={(event) => set('randomization_unit', event.target.value)}
@@ -114,11 +182,13 @@ export function PlanPanel({ test, canEdit }: { test: TestCard; canEdit: boolean 
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            {NUMBER_FIELDS.map((name) => (
+            {numbers.map((name) => (
               <div key={name} className="space-y-2">
                 <Label htmlFor={name}>{t(`tests.plan.fields.${name}`)}</Label>
+                {mark(name)}
                 <Input
                   id={name}
+                  {...flag(name)}
                   type="number"
                   step="any"
                   disabled={!canEdit}
@@ -132,8 +202,10 @@ export function PlanPanel({ test, canEdit }: { test: TestCard; canEdit: boolean 
           {TEXT_FIELDS.map((name) => (
             <div key={name} className="space-y-2">
               <Label htmlFor={name}>{t(`tests.plan.fields.${name}`)}</Label>
+              {mark(name)}
               <Textarea
                 id={name}
+                {...flag(name)}
                 rows={2}
                 disabled={!canEdit}
                 value={draft[name]}
@@ -150,6 +222,9 @@ export function PlanPanel({ test, canEdit }: { test: TestCard; canEdit: boolean 
         </form>
 
         <Estimate test={test} />
+        {test.plan?.baseline_run_id ? (
+          <BaselineQuery testId={test.id} runId={test.plan.baseline_run_id} />
+        ) : null}
       </CardContent>
     </Card>
   )

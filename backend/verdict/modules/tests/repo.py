@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import func, or_, select, tuple_
@@ -43,6 +44,24 @@ async def lock_test(
         .execution_options(populate_existing=True)
     )
     return await session.scalar(stmt)
+
+
+async def open_reviews(
+    session: AsyncSession, *, company_id: uuid.UUID, user_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """Сколько проверок сейчас за каждым: взятых и отправленных лично ему."""
+    stmt = (
+        select(Test.reviewer_id, func.count())
+        .where(
+            Test.company_id == company_id,
+            Test.reviewer_id.in_(user_ids),
+            Test.status.in_((TestStatus.DESIGN_REVIEW, TestStatus.CONCLUSION_REVIEW)),
+            Test.deleted_at.is_(None),
+        )
+        .group_by(Test.reviewer_id)
+    )
+    rows = (await session.execute(stmt)).all()
+    return {user_id: count for user_id, count in rows if user_id is not None}
 
 
 async def lock_untaken_reviews(session: AsyncSession, *, sent_before: datetime) -> list[Test]:

@@ -161,3 +161,70 @@ export function useSimilar(testId: string) {
     queryFn: ({ signal }) => api<Similar[]>(`/tests/${testId}/similar`, { signal }),
   })
 }
+
+// --- проверка дизайна (S8b, S9) -------------------------------------------------------
+
+export type Review = Json<'/api/v1/tests/{test_id}/review', 'get'>
+export type SubmitIn = Payload<'/api/v1/tests/{test_id}/submit', 'post'>
+export type PlanVersion = Json<'/api/v1/tests/{test_id}/plan/versions', 'get'>[number]
+export type PlanChange = Json<'/api/v1/tests/{test_id}/plan/changes', 'get'>[number]
+export type BaselineRun = Json<'/api/v1/tests/{test_id}/baseline/{run_id}', 'get'>
+
+/** Кто проверяет, риски и прошлые решения — всё, кроме самого плана. */
+export function useReview(testId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'review'],
+    queryFn: ({ signal }) => api<Review>(`/tests/${testId}/review`, { signal }),
+  })
+}
+
+export function useSubmitReview(testId: string) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: SubmitIn) =>
+      api<TestCard>(`/tests/${testId}/submit`, { method: 'POST', body: payload }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+/** «Отозвать с проверки». Отказ тоже обновляет экран: тест, значит, уже взяли. */
+export function useWithdraw(testId: string) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<TestCard>(`/tests/${testId}/withdraw`, { method: 'POST' }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+export function usePlanVersions(testId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'versions'],
+    queryFn: ({ signal }) => api<PlanVersion[]>(`/tests/${testId}/plan/versions`, { signal }),
+  })
+}
+
+export function usePlanChanges(testId: string, pair: { number: number; against: number } | null) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'changes', pair],
+    queryFn: ({ signal }) =>
+      api<PlanChange[]>(
+        `/tests/${testId}/plan/changes?number=${pair?.number}&against=${pair?.against}`,
+        { signal },
+      ),
+    enabled: pair !== null,
+  })
+}
+
+export function useBaselineRun(testId: string, runId: string | null) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'baseline', runId],
+    queryFn: ({ signal }) => api<BaselineRun>(`/tests/${testId}/baseline/${runId}`, { signal }),
+    enabled: runId !== null,
+  })
+}

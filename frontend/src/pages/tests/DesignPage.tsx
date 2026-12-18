@@ -1,17 +1,24 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 
+import { useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
-import { useMoveTest, useOverlaps, useSimilar, useTest } from '@/api/tests'
+import { useMoveTest, useOverlaps, useReview, useSimilar, useTest } from '@/api/tests'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
 import { ChatPanel } from './ChatPanel'
-import { PlanPanel } from './PlanPanel'
+import { hasEdits, type PlanEdits, PlanPanel } from './PlanPanel'
+import { ReviewNotice } from './ReviewNotice'
+import { SubmitDialog } from './SubmitDialog'
 
 /** Шаги дизайна вверху экрана (screens-spec S8). */
 const STEPS = ['form', 'questions', 'estimate', 'review'] as const
+
+/** Откуда автор отправляет на проверку (раздел 5). */
+const SUBMITTABLE = new Set(['design', 'design_returned'])
 
 /** S8. Дизайн теста: план с предрасчётом, пересечения, похожие тесты и чат. */
 export function DesignPage() {
@@ -22,6 +29,10 @@ export function DesignPage() {
   const overlaps = useOverlaps(testId)
   const similar = useSimilar(testId)
   const toBacklog = useMoveTest('backlog')
+  const me = useMe()
+  const review = useReview(testId)
+  const [edits, setEdits] = useState<PlanEdits>({})
+  const [submitting, setSubmitting] = useState(false)
 
   if (!test.data) {
     return <p className="p-6 text-sm text-muted-foreground">{t('common.loading')}</p>
@@ -29,6 +40,11 @@ export function DesignPage() {
 
   const current = test.data
   const canEdit = current.can_edit
+  const isAuthor = me.data?.id === current.author_id
+  const returned =
+    current.status === 'design_returned'
+      ? review.data?.approvals.find((approval) => approval.decision === 'returned')
+      : undefined
   const failure = toBacklog.error instanceof ApiError ? toBacklog.error : null
   // Шаг «предрасчёт» считается пройденным по наличию чисел, а не по статусу:
   // статус меняет только отправка на проверку (этап 5).
@@ -59,11 +75,26 @@ export function DesignPage() {
               {t('tests.design.toBacklog')}
             </Button>
           ) : null}
+          {canEdit && review.data && SUBMITTABLE.has(current.status) ? (
+            <Button onClick={() => setSubmitting(true)}>{t('tests.submit.open')}</Button>
+          ) : null}
         </div>
       </div>
 
       {failure ? <Alert>{failure.message}</Alert> : null}
-      {canEdit ? null : <Alert>{t('tests.form.readOnly')}</Alert>}
+      {canEdit || isAuthor ? null : <Alert>{t('tests.form.readOnly')}</Alert>}
+      {review.data ? (
+        <ReviewNotice test={current} review={review.data} isAuthor={isAuthor} />
+      ) : null}
+      {review.data && submitting ? (
+        <SubmitDialog
+          test={current}
+          review={review.data}
+          dirty={hasEdits(current, edits)}
+          open={submitting}
+          onOpenChange={setSubmitting}
+        />
+      ) : null}
 
       <ol className="flex flex-wrap gap-3 text-sm" aria-label={t('tests.design.steps')}>
         {STEPS.map((step, index) => (
@@ -79,7 +110,13 @@ export function DesignPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
-          <PlanPanel test={current} canEdit={canEdit} />
+          <PlanPanel
+            test={current}
+            canEdit={canEdit}
+            edits={edits}
+            onEdits={setEdits}
+            flagged={returned?.field_refs}
+          />
 
           {(overlaps.data ?? []).length > 0 ? (
             <Card>

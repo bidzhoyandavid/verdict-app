@@ -260,7 +260,8 @@ async def test_from_submit_to_approval(api: AsyncClient, db: AsyncSession, crew:
     await add_sql(db, crew.scene, "select 1", verified=True)
     await sign_in(api, crew.product)
     before = await ok(api, crew, "GET", "/review")
-    assert set(before["eligible_reviewer_ids"]) == {str(crew.first.id), str(crew.second.id)}
+    load = {item["user_id"]: item["open_reviews"] for item in before["reviewers"]}
+    assert load == {str(crew.first.id): 0, str(crew.second.id): 0}
     assert before["fixed_reviewer_id"] is None
 
     letters = await queued(db, "notify.send")
@@ -283,6 +284,8 @@ async def test_from_submit_to_approval(api: AsyncClient, db: AsyncSession, crew:
     await sign_in(api, crew.first)
     mine = await ok(api, crew, "GET", "/review")
     assert (mine["can_take"], mine["can_decide"]) == (False, True)
+    load = {item["user_id"]: item["open_reviews"] for item in mine["reviewers"]}
+    assert load == {str(crew.first.id): 1, str(crew.second.id): 0}
     edit = {
         "version_id": await version_id(api, crew),
         "fields": {"baseline_value": 0.1, "units_per_day": 4000},

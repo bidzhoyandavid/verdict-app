@@ -256,11 +256,18 @@ class ApprovalOut(BaseModel):
     created_at: datetime
 
 
+class ReviewerOut(BaseModel):
+    """Кому можно отправить (S8b): одобряющий команды и его текущая загрузка."""
+
+    user_id: uuid.UUID
+    open_reviews: int
+
+
 class ReviewOut(BaseModel):
     reviewer_id: uuid.UUID | None
     taken_at: datetime | None
     comment: str
-    eligible_reviewer_ids: list[uuid.UUID]
+    reviewers: list[ReviewerOut]
     fixed_reviewer_id: uuid.UUID | None
     # Что может тот, кто спрашивает: экран не повторяет правила 15.4.
     can_take: bool

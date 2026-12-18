@@ -63,6 +63,15 @@ export function useMembers() {
   })
 }
 
+/** Имя участника по id; приглашённый без имени виден почтой. */
+export function useMemberName() {
+  const members = useMembers()
+  return (userId: string) => {
+    const found = members.data?.members.find((member) => member.id === userId)
+    return found?.name || found?.email || '…'
+  }
+}
+
 export function useTeams() {
   const api = useApi()
   return useQuery({

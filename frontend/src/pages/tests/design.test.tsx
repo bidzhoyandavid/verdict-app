@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import {
+  ANALYST_ID,
   apiError,
   CHAT_QUESTION,
   CHAT_REPLY,
@@ -106,7 +107,7 @@ describe('[stage4] дизайн теста (S8): план и предрасчё�
       ...DESIGN_ROUTES,
       [`GET /api/v1/tests/${TEST_ID}`]: {
         status: 200,
-        body: { ...TEST_IN_DESIGN, can_edit: false },
+        body: { ...TEST_IN_DESIGN, can_edit: false, author_id: ANALYST_ID },
       },
     })
     renderApp({ path: PATH })

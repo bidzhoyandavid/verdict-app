@@ -2699,8 +2699,8 @@ export interface components {
             taken_at: string | null;
             /** Comment */
             comment: string;
-            /** Eligible Reviewer Ids */
-            eligible_reviewer_ids: string[];
+            /** Reviewers */
+            reviewers: components["schemas"]["ReviewerOut"][];
             /** Fixed Reviewer Id */
             fixed_reviewer_id: string | null;
             /** Can Take */
@@ -2711,6 +2711,19 @@ export interface components {
             attention: components["schemas"]["AttentionOut"][];
             /** Approvals */
             approvals: components["schemas"]["ApprovalOut"][];
+        };
+        /**
+         * ReviewerOut
+         * @description Кому можно отправить (S8b): одобряющий команды и его текущая загрузка.
+         */
+        ReviewerOut: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Open Reviews */
+            open_reviews: number;
         };
         /**
          * Role

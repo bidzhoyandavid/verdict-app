@@ -114,7 +114,7 @@ test.describe('@stage4 дизайн теста с ассистентом', () =>
     await expect(page.getByRole('heading', { level: 1, name: TEST_NAME })).toBeVisible()
 
     await page.getByLabel('Сообщение ассистенту').fill('Делим трафик по пользователям')
-    await page.getByRole('button', { name: 'Отправить' }).click()
+    await page.getByRole('button', { name: 'Отправить', exact: true }).click()
 
     // Шаг делает воркер, ответ приходит потоком: ждём его, а не перезагрузки.
     await expect(page.getByText('делим по пользователям', { exact: false })).toBeVisible({
