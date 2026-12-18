@@ -319,5 +319,73 @@
       "active": "В работе",
       "archived": "В архиве"
     }
+  },
+  "tests": {
+    "title": "Тесты",
+    "add": "+ Новый тест",
+    "addIdea": "+ Идея в бэклог",
+    "empty": "Тестов пока нет. Заведите первый — форма займёт минуту.",
+    "waiting_one": "Ждёт {{count}} день",
+    "waiting_few": "Ждёт {{count}} дня",
+    "waiting_many": "Ждёт {{count}} дней",
+    "waiting_other": "Ждёт {{count}} дней",
+    "filters": {
+      "team": "Команда",
+      "allTeams": "Все команды",
+      "mine": "Мои"
+    },
+    "columns": {
+      "backlog": "Бэклог",
+      "design": "Дизайн",
+      "design_review": "Проверка дизайна",
+      "development": "Разработка",
+      "running": "Идёт",
+      "analysis": "Анализ",
+      "decision": "Решение"
+    },
+    "statuses": {
+      "backlog": "В бэклоге",
+      "design": "Дизайн",
+      "design_returned": "Дизайн возвращён",
+      "design_review": "На проверке дизайна",
+      "approved": "Дизайн одобрен",
+      "running": "Идёт",
+      "stopped_early": "Остановлен досрочно",
+      "analysis_due": "Пора анализировать",
+      "analysis": "Анализ",
+      "conclusion_review": "Вывод на проверке",
+      "conclusion_returned": "Вывод возвращён",
+      "concluded": "Вывод готов",
+      "decided": "Решение принято"
+    },
+    "platforms": {
+      "web": "Веб",
+      "ios": "iOS",
+      "android": "Android",
+      "backend": "Бэкенд",
+      "other": "Другое"
+    },
+    "form": {
+      "title": "Новый тест",
+      "editTitle": "Форма теста",
+      "name": "Название",
+      "team": "Команда",
+      "change": "Что меняем",
+      "hypothesis": "Гипотеза своими словами",
+      "metric": "Главная метрика",
+      "noMetric": "Не выбрана",
+      "askMetric": "Нужной метрики нет — попросить аналитика добавить",
+      "platform": "Платформа",
+      "plannedStart": "Желаемая дата запуска",
+      "audience": "Аудитория",
+      "saveBacklog": "Сохранить в бэклог",
+      "toDesign": "Дальше: уточнения ассистента",
+      "readOnly": "Этот тест ведёт его автор — вы можете только смотреть."
+    },
+    "idea": {
+      "title": "Идея в бэклог",
+      "hint": "Для бэклога хватит названия. Форму заполните, когда дойдут руки.",
+      "save": "Сохранить"
+    }
   }
 }

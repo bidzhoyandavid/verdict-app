@@ -359,3 +359,85 @@ export const EXAMPLES_ROUTES: Record<string, Handler> = {
     body: EXAMPLE_DIFF,
   },
 }
+
+export const TEST_ID = 'bbbbbbbb-bbbb-7bbb-8bbb-bbbbbbbbbbbb'
+
+/** Карточка канбана (S6): тест в дизайне у вошедшего. */
+export const TEST_CARD = {
+  id: TEST_ID,
+  name: 'Зелёная кнопка оплаты',
+  status: 'design',
+  column: 'design',
+  team_id: TEAM.id,
+  author_id: ME.id,
+  reviewer_id: null,
+  primary_metric_id: METRIC.id,
+  platform: 'ios',
+  planned_start: '2027-01-15',
+  waiting_days: 0,
+  status_changed_at: '2026-12-18T10:00:00Z',
+}
+
+/** Тест в бэклоге без метрики: с карточки ведёт в форму, а не в дизайн. */
+export const IDEA_CARD = {
+  ...TEST_CARD,
+  id: 'cccccccc-cccc-7ccc-8ccc-cccccccccccc',
+  name: 'Идея про онбординг',
+  status: 'backlog',
+  column: 'backlog',
+  primary_metric_id: null,
+  planned_start: null,
+  // Ждёт четвёртый день: карточка должна покраснеть (S6).
+  waiting_days: 4,
+}
+
+const EMPTY_COLUMNS = [
+  'backlog',
+  'design',
+  'design_review',
+  'development',
+  'running',
+  'analysis',
+  'decision',
+].map((column) => ({ column, count: 0, tests: [] as unknown[] }))
+
+export function board(cards: Record<string, unknown[]> = {}): { columns: unknown[] } {
+  return {
+    columns: EMPTY_COLUMNS.map((column) => {
+      const tests = cards[column.column] ?? []
+      return { ...column, count: tests.length, tests }
+    }),
+  }
+}
+
+export const TEST_DETAIL = {
+  ...TEST_CARD,
+  change: 'Кнопка оплаты становится зелёной',
+  hypothesis: 'Зелёная заметнее, заказов больше',
+  audience: 'Все пользователи',
+  can_edit: true,
+  missing_answers: ['expected_effect', 'randomization_unit'],
+  plan: null,
+  plan_versions: 0,
+}
+
+/** Доска с двумя тестами, команды и метрики — основа тестов S6 и S7. */
+export const TESTS_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/auth/me': {
+    status: 200,
+    body: { ...ME, permissions: [...ME.permissions, 'tests.manage', 'tests.view'] },
+  },
+  'GET /api/v1/teams': { status: 200, body: { teams: [TEAM] } },
+  'GET /api/v1/catalog/metrics?include_archived=false': {
+    status: 200,
+    body: { metrics: [METRIC] },
+  },
+  'GET /api/v1/tests': { status: 200, body: board({ design: [TEST_CARD], backlog: [IDEA_CARD] }) },
+  [`GET /api/v1/tests/${TEST_ID}`]: { status: 200, body: TEST_DETAIL },
+}
+
+/** Пустая доска и пустые справочники: нужна экранам, где тестов нет вовсе. */
+export const EMPTY_BOARD_ROUTES: Record<string, Handler> = {
+  'GET /api/v1/teams': { status: 200, body: { teams: [TEAM] } },
+  'GET /api/v1/tests': { status: 200, body: board() },
+}

@@ -16,6 +16,8 @@ import { QueriesPage } from '@/pages/queries/QueriesPage'
 import { MembersPage } from '@/pages/members/MembersPage'
 import { TeamPage } from '@/pages/members/TeamPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
+import { BoardPage } from '@/pages/tests/BoardPage'
+import { TestFormPage } from '@/pages/tests/TestFormPage'
 
 // Маршруты без привязки к типу роутера: браузер в приложении, память — в тестах.
 export const routes: RouteObject[] = [
@@ -41,6 +43,11 @@ export const routes: RouteObject[] = [
           // Экран этапа 3.
           { path: '/settings/metrics', element: <MetricsPage /> },
           { path: '/settings/queries', element: <QueriesPage /> },
+          // Экраны этапа 4. Дизайн (S8) приходит следующим шагом: пока форма.
+          { path: '/tests', element: <BoardPage /> },
+          { path: '/tests/new', element: <TestFormPage /> },
+          { path: '/tests/:testId', element: <TestFormPage /> },
+          { path: '/tests/:testId/form', element: <TestFormPage /> },
           ...ALL_SECTIONS.filter(
             (section) => section.stage > 2 && !REAL_STAGE_3.has(section.path),
           ).map((section) => ({

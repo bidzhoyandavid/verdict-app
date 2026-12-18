@@ -1,0 +1,123 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+
+import { type Json, type Payload, request } from './client'
+
+export type Board = Json<'/api/v1/tests', 'get'>
+export type BoardColumn = Board['columns'][number]
+export type Card = BoardColumn['tests'][number]
+export type TestCard = Json<'/api/v1/tests/{test_id}', 'get'>
+export type TestIn = Payload<'/api/v1/tests', 'post'>
+export type BacklogIn = Payload<'/api/v1/tests/backlog', 'post'>
+export type Platform = TestIn['platform']
+export type TestStatus = Card['status']
+export type ColumnName = BoardColumn['column']
+
+export const TESTS_KEY = ['tests'] as const
+
+/** Порядок колонок канбана — screens-spec 0.3. */
+export const COLUMNS: ColumnName[] = [
+  'backlog',
+  'design',
+  'design_review',
+  'development',
+  'running',
+  'analysis',
+  'decision',
+]
+
+/** Платформы формы S7: порядок как в ТЗ. */
+export const PLATFORMS: Platform[] = ['web', 'ios', 'android', 'backend', 'other']
+
+/** Карточка краснеет после двух дней ожидания (S6). */
+export const WAITING_ALERT_DAYS = 2
+
+export interface BoardFilter {
+  teamId?: string
+  mine?: boolean
+}
+
+function useApi() {
+  const { i18n } = useTranslation()
+  return <T>(path: string, options: Parameters<typeof request>[1] = {}) =>
+    request<T>(path, { locale: i18n.language, ...options })
+}
+
+function boardPath(filter: BoardFilter): string {
+  const query = new URLSearchParams()
+  if (filter.teamId) query.set('team_id', filter.teamId)
+  if (filter.mine) query.set('mine', 'true')
+  const tail = query.toString()
+  return tail ? `/tests?${tail}` : '/tests'
+}
+
+export function useBoard(filter: BoardFilter = {}) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, 'board', filter],
+    queryFn: ({ signal }) => api<Board>(boardPath(filter), { signal }),
+  })
+}
+
+export function useTest(testId: string | null) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId],
+    queryFn: ({ signal }) => api<TestCard>(`/tests/${testId}`, { signal }),
+    enabled: testId !== null,
+  })
+}
+
+export function useCreateTest() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: TestIn) => api<TestCard>('/tests', { method: 'POST', body: payload }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+export function useCreateIdea() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: BacklogIn) =>
+      api<TestCard>('/tests/backlog', { method: 'POST', body: payload }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+export function useUpdateTest(testId: string) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: TestIn) =>
+      api<TestCard>(`/tests/${testId}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+/** «Дальше: уточнения ассистента» и «Вернуть в бэклог» (S7, S8). */
+export function useMoveTest(action: 'design' | 'backlog') {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (testId: string) => api<TestCard>(`/tests/${testId}/${action}`, { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+export function useDeleteTest() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (testId: string) => api<void>(`/tests/${testId}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+/** Куда вести с карточки канбана: дизайн ведётся на S8, форма — на S7. */
+export function screenOf(card: Pick<Card, 'id' | 'status' | 'primary_metric_id'>): string {
+  if (card.status === 'backlog' && card.primary_metric_id === null) return `/tests/${card.id}/form`
+  return `/tests/${card.id}`
+}
