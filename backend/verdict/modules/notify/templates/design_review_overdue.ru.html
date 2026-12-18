@@ -1,0 +1,9 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>Тест «{{ test_name }}» ждёт проверки дизайна: за {{ working_days }} рабочих дня его никто не взял. Автор: {{ actor_name or 'Коллега' }}.</p>
+  {% with label = 'Открыть проверку' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что вы одобряете тесты команды или владеете компанией в Verdict.
+{% endblock %}

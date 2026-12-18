@@ -152,7 +152,7 @@ async def test_a_watcher_may_read_the_chat_but_not_write_to_it(
     test = await in_design(api, people)
     await api.post(f"{API}/tests/{test['id']}/messages", json={"text": "Моё"}, headers=csrf(api))
 
-    await sign_in(api, people.analyst)
+    await sign_in(api, people.owner)
     read = await api.get(f"{API}/tests/{test['id']}/messages")
     written = await api.post(
         f"{API}/tests/{test['id']}/messages", json={"text": "Чужое"}, headers=csrf(api)

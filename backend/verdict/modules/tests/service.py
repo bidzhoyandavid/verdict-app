@@ -14,13 +14,16 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
 
+from psycopg.errors import LockNotAvailable
+from sqlalchemy import text as sql_text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, register_messages
 from verdict.modules.analysis import power
 from verdict.modules.audit import service as audit
 from verdict.modules.catalog import service as catalog
-from verdict.modules.tests import overlaps, repo, schemas, transitions
+from verdict.modules.tests import overlaps, plan_diff, repo, schemas, transitions
 from verdict.modules.tests.models import (
     COLUMN_OF,
     BoardColumn,
@@ -57,6 +60,10 @@ register_messages(
         "plan_field_invalid": {
             "ru": "Поле плана не подходит: неизвестное имя или недопустимое значение.",
             "en": "The plan field does not fit: unknown name or value.",
+        },
+        "test_busy": {
+            "ru": "План теста сейчас меняется. Повторите через минуту.",
+            "en": "The test plan is being changed right now. Try again in a minute.",
         },
         "test_not_in_design": {
             "ru": "План правят, пока тест в дизайне.",
@@ -113,6 +120,28 @@ async def get_test(session: AsyncSession, *, company_id: uuid.UUID, test_id: uui
     return test
 
 
+async def lock_test(session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID) -> Test:
+    """Тест под блокировкой: действия, меняющие план или статус, идут по очереди.
+
+    Без неё правка, начатая до отправки, легла бы новой версией уже на проверке.
+    Ждём недолго: шаг агента держит свою транзакцию минутами, и запрос человека
+    не должен висеть вместе с ним. Точка сохранения — чтобы отказ по ожиданию
+    не обрывал транзакцию вызывающего.
+    """
+    await session.flush()
+    try:
+        async with session.begin_nested():
+            await session.execute(sql_text("SET LOCAL lock_timeout = '3s'"))
+            test = await repo.lock_test(session, company_id=company_id, test_id=test_id)
+    except OperationalError as error:
+        if isinstance(error.orig, LockNotAvailable):
+            raise ConflictError("test_busy") from error
+        raise
+    if test is None:
+        raise NotFoundError("test")
+    return test
+
+
 def column_of(test: Test) -> BoardColumn:
     """Колонка канбана теста (S6): считается по статусу, не хранится."""
     return COLUMN_OF[TestStatus(test.status)]
@@ -150,7 +179,7 @@ async def create_test(
     if draft.primary_metric_id is not None:
         await _check_metric(session, company_id=company_id, metric_id=draft.primary_metric_id)
     if status is TestStatus.DESIGN:
-        _check_form(draft)
+        require_form(draft)
 
     test = Test(
         company_id=company_id,
@@ -189,7 +218,7 @@ async def update_form(
     draft: TestDraft,
 ) -> Test:
     """Правка короткой формы: до отправки на проверку её меняет автор."""
-    test = await get_test(session, company_id=company_id, test_id=test_id)
+    test = await lock_test(session, company_id=company_id, test_id=test_id)
     require_author(test, actor_id)
     if TestStatus(test.status) not in DESIGN_STATUSES | {TestStatus.BACKLOG}:
         raise ConflictError("test_not_in_design")
@@ -197,6 +226,9 @@ async def update_form(
         raise ConflictError("test_name_taken")
     if draft.primary_metric_id is not None:
         await _check_metric(session, company_id=company_id, metric_id=draft.primary_metric_id)
+
+    if draft.primary_metric_id != test.primary_metric_id:
+        await _drop_old_metric_numbers(session, test=test, actor_id=actor_id)
 
     test.name = draft.name
     test.team_id = draft.team_id
@@ -232,15 +264,7 @@ async def start_design(
     """
     test = await get_test(session, company_id=company_id, test_id=test_id)
     require_author(test, actor_id)
-    _check_form(
-        TestDraft(
-            name=test.name,
-            team_id=test.team_id,
-            change=test.change,
-            hypothesis=test.hypothesis,
-            primary_metric_id=test.primary_metric_id,
-        )
-    )
+    require_form(test)
     return await transitions.move(session, test=test, target=TestStatus.DESIGN, actor_id=actor_id)
 
 
@@ -252,7 +276,7 @@ async def back_to_backlog(
     test_id: uuid.UUID,
 ) -> Test:
     """«Вернуть в бэклог» (S8): версии плана остаются, тест ждёт лучшего времени."""
-    test = await get_test(session, company_id=company_id, test_id=test_id)
+    test = await lock_test(session, company_id=company_id, test_id=test_id)
     require_author(test, actor_id)
     return await transitions.move(session, test=test, target=TestStatus.BACKLOG, actor_id=actor_id)
 
@@ -288,14 +312,20 @@ async def add_plan_version(
     draft: PlanDraft,
 ) -> TestPlanVersion:
     """Новая версия плана (T9, H1): правка поля — следующий номер, не правка строки."""
-    test = await get_test(session, company_id=company_id, test_id=test_id)
+    test = await lock_test(session, company_id=company_id, test_id=test_id)
     if TestStatus(test.status) not in DESIGN_STATUSES:
         raise ConflictError("test_not_in_design")
+    return await append_version(session, test=test, actor_id=actor_id, draft=draft)
 
-    number = await repo.next_plan_number(session, company_id=company_id, test_id=test_id)
+
+async def append_version(
+    session: AsyncSession, *, test: Test, actor_id: uuid.UUID | None, draft: PlanDraft
+) -> TestPlanVersion:
+    """Следующий номер плана. Тест уже под блокировкой, право проверил вызывающий."""
+    number = await repo.next_plan_number(session, company_id=test.company_id, test_id=test.id)
     version = TestPlanVersion(
-        test_id=test_id,
-        company_id=company_id,
+        test_id=test.id,
+        company_id=test.company_id,
         number=number,
         plan=draft.plan,
         estimate=draft.estimate,
@@ -309,12 +339,12 @@ async def add_plan_version(
     await session.flush()
     audit.record(
         session,
-        company_id=company_id,
+        company_id=test.company_id,
         actor_id=actor_id,
         action="test.plan.version",
         object_type="test_plan_version",
         object_id=version.id,
-        details={"test_id": str(test_id), "number": number},
+        details={"test_id": str(test.id), "number": number},
     )
     return version
 
@@ -328,31 +358,199 @@ async def update_plan_fields(
     fields: dict[str, Any],
     answers: dict[str, Any] | None = None,
     estimate: dict[str, Any] | None = None,
+    baseline_run_id: uuid.UUID | None = None,
 ) -> TestPlanVersion:
     """Правка полей плана: поверх последней версии создаётся следующая.
 
     Так работает и экран S8, и инструмент агента `update_plan_field`: одно
     место, где план меняется, — иначе «версия» перестаёт что-либо значить.
     """
-    latest = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
-    merged_plan = schemas.validate_plan({**(latest.plan if latest else {}), **fields})
-    merged_answers = {**(latest.answers if latest else {}), **(answers or {})}
-    # Предрасчёт при правке поля устаревает: его пересчитывает шаг 2 этапа.
-    # Передали новый — берём его, не передали — версия приходит без него.
-    return await add_plan_version(
+    # До чтения последней версии: иначе две правки разом взяли бы одну основу,
+    # и вторая молча стёрла бы первую.
+    test = await lock_test(session, company_id=company_id, test_id=test_id)
+    if TestStatus(test.status) not in DESIGN_STATUSES:
+        raise ConflictError("test_not_in_design")
+    return await append_edit(
         session,
-        company_id=company_id,
+        test=test,
         actor_id=actor_id,
-        test_id=test_id,
-        draft=PlanDraft(
-            plan=merged_plan,
-            estimate=estimate or {},
-            answers=merged_answers,
-            metric_version_id=latest.metric_version_id if latest else None,
-            example_version_id=latest.example_version_id if latest else None,
-            baseline_run_id=latest.baseline_run_id if latest else None,
+        fields=fields,
+        answers=answers,
+        estimate=estimate,
+        baseline_run_id=baseline_run_id,
+    )
+
+
+async def append_edit(
+    session: AsyncSession,
+    *,
+    test: Test,
+    actor_id: uuid.UUID | None,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None = None,
+    estimate: dict[str, Any] | None = None,
+    baseline_run_id: uuid.UUID | None = None,
+) -> TestPlanVersion:
+    """Правка поверх последней версии — автора в дизайне или аналитика на проверке.
+
+    Тест уже под блокировкой, право править проверил вызывающий.
+    """
+    latest = await repo.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    draft = merge_edit(
+        latest,
+        fields=fields,
+        answers=answers,
+        estimate=estimate,
+        baseline_run_id=baseline_run_id,
+    )
+    return await append_version(session, test=test, actor_id=actor_id, draft=draft)
+
+
+def merge_edit(
+    latest: TestPlanVersion | None,
+    *,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None = None,
+    estimate: dict[str, Any] | None = None,
+    baseline_run_id: uuid.UUID | None = None,
+) -> PlanDraft:
+    """Что получится после правки. Отдельно от записи: ассистент правку показывает."""
+    old_plan = dict(latest.plan) if latest else {}
+    answers = answers or {}
+    # Одно имя может лежать и в плане, и в ответах, и главным считается план.
+    # Новый ответ обязан вытеснить старое поле, иначе правка ничего не изменит.
+    kept = {name: value for name, value in old_plan.items() if name not in answers}
+    plan = schemas.validate_plan({**kept, **fields})
+    # Базовое значение сменили, а запрос не назвали — значит, ввели руками, и
+    # ссылка на прежний запрос стала бы неправдой о том, откуда число.
+    same_baseline = plan.get("baseline_value") == old_plan.get("baseline_value")
+    if baseline_run_id is None and latest is not None and same_baseline:
+        baseline_run_id = latest.baseline_run_id
+    return PlanDraft(
+        plan=plan,
+        # Предрасчёт при правке поля устаревает. Передали новый — берём его, не
+        # передали — версия приходит без него, и его считает `recompute`.
+        estimate=estimate or {},
+        answers={**(latest.answers if latest else {}), **answers},
+        metric_version_id=latest.metric_version_id if latest else None,
+        example_version_id=latest.example_version_id if latest else None,
+        baseline_run_id=baseline_run_id,
+    )
+
+
+async def recompute(session: AsyncSession, *, version: TestPlanVersion) -> None:
+    """Предрасчёт новой версии, если в ней есть базовое значение и эффект.
+
+    Нет их — предрасчёта нет: пустые числа честнее выдуманных, а экран в этом
+    состоянии показывает «нужно базовое значение» (S8).
+    """
+    values = plan_diff.merged_fields(version)
+    baseline_value = _number(values.get("baseline_value"))
+    effect = _number(values.get("expected_effect"))
+    if baseline_value is None or effect is None:
+        return
+    estimate = await estimate_for_test(
+        session,
+        company_id=version.company_id,
+        test_id=version.test_id,
+        baseline=power.Baseline(
+            value=baseline_value,
+            std=_number(values.get("baseline_std")),
+            units_per_day=_number(values.get("units_per_day")),
+        ),
+        effect=effect,
+        design=power.Design(
+            variants=int(_number(values.get("variants")) or 2),
+            shares=tuple(float(share) for share in values.get("shares") or ()),
         ),
     )
+    version.estimate = estimate.as_dict()
+
+
+async def preview_edit(
+    session: AsyncSession,
+    *,
+    test: Test,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None = None,
+) -> tuple[TestPlanVersion, list[plan_diff.Change]]:
+    """Правка без записи: что изменится и какими станут числа (R3).
+
+    Возвращает версию, от которой считали, — применять правку нужно к ней же.
+    """
+    latest = await repo.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    if latest is None:
+        raise NotFoundError("test_plan_version")
+    draft = merge_edit(latest, fields=fields, answers=answers)
+    # Объект в сессию не добавляется: это черновик для сравнения, не строка.
+    shown = TestPlanVersion(
+        test_id=test.id,
+        company_id=test.company_id,
+        plan=draft.plan,
+        estimate=draft.estimate,
+        answers=draft.answers,
+        metric_version_id=draft.metric_version_id,
+        baseline_run_id=draft.baseline_run_id,
+    )
+    await recompute(session, version=shown)
+    return latest, plan_diff.compare(latest, shown)
+
+
+async def plan_changes(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    test_id: uuid.UUID,
+    number: int,
+    against: int | None = None,
+) -> list[plan_diff.Change]:
+    """«Было — стало» версии `number` относительно `against` (по умолчанию предыдущей)."""
+    versions = {
+        version.number: version
+        for version in await repo.list_plan_versions(
+            session, company_id=company_id, test_id=test_id
+        )
+    }
+    current = versions.get(number)
+    if current is None or (against is not None and against not in versions):
+        raise NotFoundError("test_plan_version")
+    before = versions.get(number - 1 if against is None else against)
+    return plan_diff.compare(before, current) if before is not None else []
+
+
+# Числа, снятые с прежней главной метрики: для другой они неверны.
+METRIC_NUMBERS = frozenset({"baseline_value", "baseline_std", "units_per_day"})
+
+
+async def _drop_old_metric_numbers(
+    session: AsyncSession, *, test: Test, actor_id: uuid.UUID | None
+) -> None:
+    """Сменили главную метрику — предрасчёт и базовые значения уходят вместе с ней.
+
+    Иначе план ушёл бы на проверку с выборкой, посчитанной по другой метрике.
+    """
+    latest = await repo.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    if latest is None:
+        return
+    plan = {name: value for name, value in latest.plan.items() if name not in METRIC_NUMBERS}
+    if plan == latest.plan and not latest.estimate and latest.metric_version_id is None:
+        return
+    await append_version(
+        session,
+        test=test,
+        actor_id=actor_id,
+        draft=PlanDraft(plan=plan, answers=dict(latest.answers)),
+    )
+
+
+def _number(value: object) -> float | None:
+    """Число из ответа: их пишет и ассистент, а тип ответа схема не держит."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
 
 
 async def freeze_plan_version(
@@ -463,8 +661,9 @@ async def running_tests(
     return await repo.running_tests(session, company_id, exclude=exclude)
 
 
-def _check_form(draft: TestDraft) -> None:
-    if not draft.change or not draft.hypothesis or draft.primary_metric_id is None:
+def require_form(form: Test | TestDraft) -> None:
+    """Полная форма S7: без неё нет ни дизайна, ни проверки."""
+    if not form.change or not form.hypothesis or form.primary_metric_id is None:
         raise ConflictError("test_form_incomplete")
 
 

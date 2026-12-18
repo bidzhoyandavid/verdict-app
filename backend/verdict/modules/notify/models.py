@@ -36,6 +36,13 @@ class NotificationKind(StrEnum):
     INVITE = "invite"
     PASSWORD_RESET = "password_reset"  # noqa: S105 — вид письма, не секрет
     MEMBER_JOINED = "member_joined"
+    # Проверка дизайна (этап 5, S15).
+    DESIGN_REVIEW_REQUESTED = "design_review_requested"
+    DESIGN_REVIEW_TAKEN = "design_review_taken"
+    DESIGN_REVIEW_OVERDUE = "design_review_overdue"
+    DESIGN_RETURNED = "design_returned"
+    DESIGN_APPROVED = "design_approved"
+    DESIGN_PLAN_CHANGED = "design_plan_changed"
 
 
 class NotificationStatus(StrEnum):

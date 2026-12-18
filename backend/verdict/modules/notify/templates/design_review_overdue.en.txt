@@ -1,0 +1,5 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+The test "{{ test_name }}" is waiting for a design review: nobody has taken it for {{ working_days }} working days. Author: {{ actor_name or 'A colleague' }}.
+
+Open the review: {{ link }}

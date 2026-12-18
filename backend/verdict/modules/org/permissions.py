@@ -35,6 +35,9 @@ class Permission(StrEnum):
     MANAGE_TESTS = "tests.manage"
     # «Смотреть тесты»: владелец — все команды, остальные — свои (фильтр в сервисе)
     VIEW_TESTS = "tests.view"
+    # «Брать в работу, одобрять, возвращать дизайн и вывод»: «одобряющий команды,
+    # не автор» проверяет `tests/review.py`
+    REVIEW_TESTS = "tests.review"
 
 
 _ALL = frozenset(Role)
@@ -57,6 +60,7 @@ MATRIX: dict[Permission, frozenset[Role]] = {
     # «Создавать тесты, вести дизайн» — все три роли; «автор» проверяет сервис.
     Permission.MANAGE_TESTS: _ALL,
     Permission.VIEW_TESTS: _ALL,
+    Permission.REVIEW_TESTS: frozenset({Role.OWNER, Role.ANALYST}),
 }
 
 # Кого можно назначить одобряющим команды: «Брать в работу, одобрять» — аналитик,

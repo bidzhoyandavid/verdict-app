@@ -153,6 +153,7 @@ async def plan(
         source=source,
         status=QueryStatus.REFUSED,
         sql=sql.strip(),
+        sql_template=sql.strip(),
         actor_id=actor_id,
         object_type=object_type,
         object_id=object_id,

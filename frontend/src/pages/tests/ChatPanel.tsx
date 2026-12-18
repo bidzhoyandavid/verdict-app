@@ -1,21 +1,39 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useMe } from '@/api/auth'
 import { type ChatMessage, useChat, useChatStream, useSendMessage } from '@/api/chat'
 import { ApiError } from '@/api/client'
+import { useMemberName } from '@/api/org'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 
-/** Сообщения инструментов в чате не показываем: это работа, а не разговор. */
+import { Proposal, proposalOf } from './Proposal'
+
+/**
+ * Сообщения инструментов в чате не показываем: это работа, а не разговор.
+ * Исключение — предложенная правка плана: её применяет сам аналитик.
+ */
 function visible(message: ChatMessage): boolean {
-  return message.role === 'user' || message.role === 'assistant'
+  return message.role === 'user' || message.role === 'assistant' || proposalOf(message) !== null
 }
 
-/** S8. Чат с ассистентом: ответ приходит потоком, вопрос ждёт ответа (T10). */
-export function ChatPanel({ testId, canWrite }: { testId: string; canWrite: boolean }) {
+/** S8, S9. Чат с ассистентом: ответ приходит потоком, вопрос ждёт ответа (T10). */
+export function ChatPanel({
+  testId,
+  canWrite,
+  proposalsFor,
+}: {
+  testId: string
+  canWrite: boolean
+  /** Версия плана, к которой можно применить предложение ассистента (S9). */
+  proposalsFor?: string
+}) {
   const { t } = useTranslation()
+  const me = useMe()
+  const nameOf = useMemberName()
   const chat = useChat(testId)
   const send = useSendMessage(testId)
   const [text, setText] = useState('')
@@ -25,6 +43,13 @@ export function ChatPanel({ testId, canWrite }: { testId: string; canWrite: bool
 
   const pending = chat.data?.pending_question ?? null
   const failure = send.error instanceof ApiError ? send.error : null
+
+  /** В одном чате пишут и автор, и аналитик: «Вы» — только про вошедшего. */
+  function speaker(message: ChatMessage): string {
+    if (message.role !== 'user') return t('tests.chat.roles.assistant')
+    if (!message.author_id || message.author_id === me.data?.id) return t('tests.chat.roles.user')
+    return nameOf(message.author_id)
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -47,16 +72,23 @@ export function ChatPanel({ testId, canWrite }: { testId: string; canWrite: bool
 
         <ul className="space-y-3" aria-label={t('tests.chat.title')}>
           {messages.length === 0 ? (
-            <li className="text-sm text-muted-foreground">{t('tests.chat.empty')}</li>
-          ) : null}
-          {messages.map((message) => (
-            <li key={message.id} className="space-y-1">
-              <p className="text-xs text-muted-foreground">
-                {t(`tests.chat.roles.${message.role}`)}
-              </p>
-              <p className="text-sm whitespace-pre-wrap">{message.text}</p>
+            <li className="text-sm text-muted-foreground">
+              {t(proposalsFor ? 'tests.chat.emptyReview' : 'tests.chat.empty')}
             </li>
-          ))}
+          ) : null}
+          {messages.map((message) => {
+            const proposal = proposalOf(message)
+            return (
+              <li key={message.id} className="space-y-1">
+                <p className="text-xs text-muted-foreground">{speaker(message)}</p>
+                {proposal ? (
+                  <Proposal testId={testId} proposal={proposal} versionId={proposalsFor} />
+                ) : (
+                  <p className="text-sm whitespace-pre-wrap">{message.text}</p>
+                )}
+              </li>
+            )
+          })}
         </ul>
 
         {/* Ассистент остановился на вопросе: пока на него не ответят, шага не будет. */}

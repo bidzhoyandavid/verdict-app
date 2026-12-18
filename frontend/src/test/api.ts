@@ -371,6 +371,7 @@ export const TEST_CARD = {
   team_id: TEAM.id,
   author_id: ME.id,
   reviewer_id: null,
+  waiting_on: [ME.id],
   primary_metric_id: METRIC.id,
   platform: 'ios',
   planned_start: '2027-01-15',
@@ -385,6 +386,7 @@ export const IDEA_CARD = {
   name: 'Идея про онбординг',
   status: 'backlog',
   column: 'backlog',
+  waiting_on: [],
   primary_metric_id: null,
   planned_start: null,
   // Ждёт четвёртый день: карточка должна покраснеть (S6).
@@ -416,6 +418,7 @@ export const TEST_DETAIL = {
   hypothesis: 'Зелёная заметнее, заказов больше',
   audience: 'Все пользователи',
   can_edit: true,
+  review_taken_at: null,
   missing_answers: ['expected_effect', 'randomization_unit'],
   plan: null,
   plan_versions: 0,
@@ -427,6 +430,7 @@ export const TESTS_ROUTES: Record<string, Handler> = {
     status: 200,
     body: { ...ME, permissions: [...ME.permissions, 'tests.manage', 'tests.view'] },
   },
+  'GET /api/v1/members': { status: 200, body: MEMBERS },
   'GET /api/v1/teams': { status: 200, body: { teams: [TEAM] } },
   'GET /api/v1/catalog/metrics?include_archived=false': {
     status: 200,
@@ -483,6 +487,21 @@ export const TEST_IN_DESIGN = {
   plan_versions: 2,
 }
 
+export const ANALYST_ID = '44444444-4444-7444-8444-444444444444'
+
+/** Проверка ещё не начата: в пуле один аналитик, рисков нет. */
+export const REVIEW = {
+  reviewer_id: null as string | null,
+  taken_at: null as string | null,
+  comment: '',
+  reviewers: [{ user_id: ANALYST_ID, open_reviews: 2 }],
+  fixed_reviewer_id: null as string | null,
+  can_take: false,
+  can_decide: false,
+  attention: [] as unknown[],
+  approvals: [] as unknown[],
+}
+
 export const CHAT_REPLY = {
   id: 'eeeeeeee-eeee-7eee-8eee-eeeeeeeeeeee',
   role: 'user',
@@ -533,6 +552,9 @@ export const DESIGN_ROUTES: Record<string, Handler> = {
   ...TESTS_ROUTES,
   [`GET /api/v1/tests/${TEST_ID}`]: { status: 200, body: TEST_IN_DESIGN },
   [`GET /api/v1/tests/${TEST_ID}/messages`]: { status: 200, body: CHAT },
+  [`GET /api/v1/tests/${TEST_ID}/review`]: { status: 200, body: REVIEW },
+  [`GET /api/v1/tests/${TEST_ID}/plan/versions`]: { status: 200, body: [PLAN_VERSION] },
+  'GET /api/v1/members': { status: 200, body: MEMBERS },
   [`GET /api/v1/tests/${TEST_ID}/overlaps`]: { status: 200, body: [OVERLAP] },
   [`GET /api/v1/tests/${TEST_ID}/similar`]: { status: 200, body: [SIMILAR] },
 }

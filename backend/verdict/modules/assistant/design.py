@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 import json
+import math
+import uuid
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +39,7 @@ MAX_TABLES = 10
 
 
 def build(test: Test, *, settings: Settings) -> ToolBox:
-    """Набор под статус теста: план правят только в дизайне (раздел 5)."""
+    """Набор под статус: в дизайне план пишут, на проверке — предлагают (R3)."""
     tools = [
         _tool(GET_SCHEMA, lambda s, c, a: get_schema(s, c, a, settings=settings)),
         _tool(SEARCH_METRICS, search_metrics),
@@ -49,6 +51,8 @@ def build(test: Test, *, settings: Settings) -> ToolBox:
     ]
     if TestStatus(test.status) in tests.DESIGN_STATUSES:
         tools.append(_tool(UPDATE_PLAN_FIELD, update_plan_field))
+    elif TestStatus(test.status) is TestStatus.DESIGN_REVIEW:
+        tools.append(_tool(PROPOSE_PLAN_CHANGE, propose_plan_change))
     return ToolBox(tools)
 
 
@@ -435,13 +439,98 @@ async def update_plan_field(
         test_id=context.test_id,
         fields={} if is_answer else {field: value},
         answers={field: value} if is_answer else None,
+        baseline_run_id=(
+            await _baseline_source(session, context, value) if field == "baseline_value" else None
+        ),
     )
+    saved: dict[str, Any] = {
+        "saved": field,
+        "kind": "answer" if is_answer else "plan_field",
+        "plan_version": version.number,
+        "missing_answers": tests.missing_answers(version),
+    }
+    try:
+        await tests.recompute(session, version=version)
+    except ConflictError as error:
+        # Поле записано, а чисел пока нет: например, у среднего ещё не спросили
+        # разброс. Модель узнаёт, чего не хватает, и спрашивает.
+        saved["estimate_error"] = error.code
+    else:
+        saved["estimate"] = version.estimate or None
+    return _text(saved)
+
+
+# Модель округляет число, перенося его из ответа запроса в план.
+ROUNDING = 1e-3
+
+
+async def _baseline_source(
+    session: AsyncSession, context: ToolCallContext, value: Any
+) -> uuid.UUID | None:
+    """Запрос, из которого взято базовое значение.
+
+    Сверяет код, а не модель называет: на проверке аналитик смотрит SQL под этим
+    числом, и ссылка обязана быть правдой. Не нашли — значит, число введено
+    человеком, и ссылки нет.
+    """
+    number = _optional_float(value)
+    if number is None:
+        return None
+    runs = await warehouse.done_runs(
+        session, company_id=context.company_id, object_type="test", object_id=context.test_id
+    )
+    for run in runs:
+        found = run.result_aggregates.get("value")
+        if found is not None and math.isclose(found, number, rel_tol=ROUNDING):
+            return run.id
+    return None
+
+
+PROPOSE_PLAN_CHANGE = ToolSpec(
+    name="propose_plan_change",
+    description=(
+        "Show what would change if these plan fields or answers had other values: before and "
+        "after, with the estimate recomputed by code. Nothing is saved: the analyst applies it."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "changes": {
+                "type": "object",
+                "description": 'New values by field name, e.g. {"expected_effect": 0.03}.',
+            }
+        },
+        "required": ["changes"],
+    },
+)
+
+
+async def propose_plan_change(
+    session: AsyncSession, context: ToolCallContext, arguments: dict[str, Any]
+) -> str:
+    """Предложение правки (R3). Экран берёт отсюда же, что применить."""
+    wanted = arguments.get("changes")
+    if not isinstance(wanted, dict) or not wanted:
+        raise ConflictError("plan_field_required")
+    answers = {name: value for name, value in wanted.items() if name in tests.REQUIRED_ANSWERS}
+    fields = {name: value for name, value in wanted.items() if name not in answers}
+    test = await tests.get_test(session, company_id=context.company_id, test_id=context.test_id)
+    base, changes = await tests.preview_edit(session, test=test, fields=fields, answers=answers)
     return _text(
         {
-            "saved": field,
-            "kind": "answer" if is_answer else "plan_field",
-            "plan_version": version.number,
-            "missing_answers": tests.missing_answers(version),
+            "status": "proposed",
+            "version_id": str(base.id),
+            "fields": fields,
+            "answers": answers,
+            "changes": [
+                {
+                    "group": change.group.value,
+                    "field": change.field,
+                    "before": change.before,
+                    "after": change.after,
+                }
+                for change in changes
+            ],
         }
     )
 

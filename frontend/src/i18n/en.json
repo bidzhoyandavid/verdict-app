@@ -286,7 +286,8 @@
       "rows": "Rows in the answer",
       "numerator": "Numerator",
       "denominator": "Denominator",
-      "metric_type": "Metric type"
+      "metric_type": "Metric type",
+      "std": "Standard deviation"
     }
   },
   "queries": {
@@ -332,7 +333,8 @@
     "filters": {
       "team": "Team",
       "allTeams": "All teams",
-      "mine": "Mine"
+      "mine": "Mine",
+      "waiting": "Waiting for me"
     },
     "columns": {
       "backlog": "Backlog",
@@ -408,14 +410,29 @@
         "exclusions": "Exclusions",
         "audience": "Audience",
         "decision_rule": "Decision rule",
-        "method": "Analysis method"
+        "method": "Analysis method",
+        "baseline_std": "Spread (standard deviation)",
+        "shares": "Variant shares",
+        "variance_reduction": "Variance reduction",
+        "notes": "Notes",
+        "secondary_metric_ids": "Secondary metrics",
+        "guardrail_metric_ids": "Guardrail metrics",
+        "metric_version_id": "Primary metric SQL",
+        "baseline_run_id": "Baseline query",
+        "name": "Name",
+        "change": "Change",
+        "hypothesis": "Hypothesis",
+        "platform": "Platform",
+        "planned_start": "Planned start",
+        "primary_metric_id": "Primary metric"
       },
       "units": {
         "user": "User",
         "session": "Session",
         "device": "Device",
         "account": "Account",
-        "other": "Other"
+        "other": "Other",
+        "order": "Order"
       },
       "estimateFields": {
         "baseline": "Baseline",
@@ -430,6 +447,7 @@
     "chat": {
       "title": "Assistant",
       "empty": "Tell the assistant what you want to test — it will ask the questions it needs.",
+      "emptyReview": "Ask the assistant about the plan, or ask it to recompute with other parameters.",
       "input": "Message to the assistant",
       "send": "Send",
       "pending": "The assistant is waiting for an answer to its question.",
@@ -438,7 +456,10 @@
       "roles": {
         "user": "You",
         "assistant": "Assistant"
-      }
+      },
+      "proposal": "Proposed plan change",
+      "applyProposal": "Apply the change",
+      "oldProposal": "Proposed for an earlier version of the plan."
     },
     "design": {
       "steps": "Design steps",
@@ -457,6 +478,123 @@
         "same_team": "same team",
         "same_audience": "same audience"
       }
+    },
+    "submit": {
+      "open": "Send to an analyst",
+      "title": "Send for review",
+      "hint": "The plan is fixed, and the analyst will see exactly this version.",
+      "ready": "The plan is ready for review.",
+      "unsaved": "The plan has unsaved edits: save them first.",
+      "noReviewers": "Nobody in the team can review the test: ask the owner to assign an approver.",
+      "to": "To",
+      "pool": "Any analyst of the team",
+      "reviewer": "{{name}} — open reviews: {{load}}",
+      "sameAnalyst": "The test goes back to the same analyst: {{name}}.",
+      "comment": "Comment for the analyst",
+      "send": "Send for review"
+    },
+    "review": {
+      "waiting": "The test is in review: waiting for an analyst to take it.",
+      "assigned": "The test is sent for review. Analyst: {{name}}, not taken yet.",
+      "taken": "{{name}} is reviewing the design.",
+      "withdraw": "Withdraw from review",
+      "returned": "{{name}} asks for changes",
+      "fix": "Fields to fix: {{fields}}.",
+      "flagged": "The analyst asks to fix this field"
+    },
+    "changes": {
+      "title": "What the analyst changed",
+      "field": "Field",
+      "before": "Before",
+      "after": "After",
+      "replaced": "changed"
+    },
+    "baseline": {
+      "show": "Show the query",
+      "hide": "Hide the query",
+      "scanned": "Estimated rows read: {{rows}}",
+      "unavailable": "The query could not be loaded."
+    },
+    "attention": {
+      "title": "What to look at",
+      "levels": {
+        "blocker": "Blocks approval",
+        "warning": "Warning",
+        "info": "Note"
+      },
+      "codes": {
+        "metric_sql_unverified": "the primary metric has no verified SQL.",
+        "metric_sql_changed": "the primary metric's SQL changed after the plan was fixed.",
+        "metric_archived": "the primary metric is archived.",
+        "unit_mismatch": "the randomization unit ({{unit}}) differs from the metric's unit ({{metricUnit}}).",
+        "unusual_unit": "unusual randomization unit: {{unit}}.",
+        "small_sample": "small sample: {{sample_per_group}} per group, the threshold is {{threshold}}.",
+        "long_duration": "long test: {{days}} days, the threshold is {{threshold}}.",
+        "duration_unknown": "unknown duration: the plan has no units per day.",
+        "overlap": "overlaps with running tests: {{tests}}.",
+        "similar_test": "similar past tests: {{tests}}."
+      },
+      "none": "No common risks found in the plan."
+    },
+    "nothingFound": "No tests match these filters.",
+    "card": {
+      "author": "Author: {{name}}",
+      "holder": "Now with: {{name}}",
+      "pool": "any analyst of the team",
+      "you": "you"
+    },
+    "verdict": {
+      "take": "Take the review",
+      "approve": "Approve the design",
+      "return": "Return with a comment",
+      "mine": "You are reviewing this test.",
+      "sentToYou": "The author sent this test to you. Take the review to edit the plan and decide.",
+      "free": "The test is waiting for a review. Take it to edit the plan and decide.",
+      "approversOnly": "Only this team's approvers can review its tests.",
+      "authorComment": "Author's comment",
+      "openCatalog": "Open the metric catalog",
+      "approveTitle": "Approve the design?",
+      "approveHint": "Version {{number}} becomes final: the analysis will follow it. The author will get an email.",
+      "optionalComment": "Comment for the author (optional)",
+      "needsVerifiedSql": "The primary metric has no verified SQL: verify it in the catalog first.",
+      "returnTitle": "Return to the author",
+      "returnHint": "The author will get an email with your comment, and the test will come back to you after the edits.",
+      "editsLost": "Unsaved plan edits will be lost.",
+      "whatToFix": "What to fix",
+      "whichFields": "Which fields it is about",
+      "returnSend": "Return"
+    },
+    "history": {
+      "title": "Plan history",
+      "version": "Version {{number}}",
+      "changes": "What changed",
+      "changesOf": "What changed in version {{number}}",
+      "same": "No differences from the previous version.",
+      "approved": "{{name}}: design approved",
+      "returned": "{{name}}: design returned"
+    },
+    "sql": {
+      "title": "Baseline SQL",
+      "edit": "Edit SQL",
+      "collapse": "Collapse",
+      "hint": "The query measures the metric before the test: its value and the number of units. The sample size and duration depend on these numbers.",
+      "metric": "Primary metric:",
+      "text": "SQL",
+      "contract": "It must return one row with a value column, or with numerator and denominator; units and std are optional. The period goes into {start} and {end}; without dates it is the last 28 days.",
+      "run": "Estimate and run",
+      "fields": {
+        "baseline-from": "From",
+        "baseline-to": "To, not including this day",
+        "baseline-experiment": "Experiment",
+        "baseline-exposure": "Exposure event"
+      },
+      "lastRun": "Last query",
+      "running": "The query is running…",
+      "applied": "This query's numbers are already in the plan.",
+      "unusable": "These numbers cannot go into the plan: it takes one row with a value column, or with numerator and denominator.",
+      "apply": "Apply to the plan",
+      "save": "Save to the library",
+      "saved": "The example is saved as proposed."
     }
   }
 }

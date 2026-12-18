@@ -1,0 +1,13 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'A colleague' }} asks you to review the design of the test "{{ test_name }}".</p>
+  {% if comment %}
+  <p>Comment:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
+  {% endif %}
+  {% with label = 'Open the review' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this email because you approve this team's tests.
+{% endblock %}

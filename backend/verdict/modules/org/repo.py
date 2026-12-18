@@ -100,6 +100,19 @@ async def active_owners(
     return int(await session.scalar(stmt) or 0)
 
 
+async def active_owner_ids(session: AsyncSession, company_id: uuid.UUID) -> list[uuid.UUID]:
+    stmt = (
+        select(User.id)
+        .where(
+            User.company_id == company_id,
+            User.role == Role.OWNER,
+            User.status == UserStatus.ACTIVE,
+        )
+        .order_by(User.created_at)
+    )
+    return list(await session.scalars(stmt))
+
+
 async def users_by_ids(
     session: AsyncSession, company_id: uuid.UUID, ids: Sequence[uuid.UUID]
 ) -> list[User]:

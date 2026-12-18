@@ -17,8 +17,8 @@ import { MembersPage } from '@/pages/members/MembersPage'
 import { TeamPage } from '@/pages/members/TeamPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
 import { BoardPage } from '@/pages/tests/BoardPage'
-import { DesignPage } from '@/pages/tests/DesignPage'
 import { TestFormPage } from '@/pages/tests/TestFormPage'
+import { TestPage } from '@/pages/tests/TestPage'
 
 // Маршруты без привязки к типу роутера: браузер в приложении, память — в тестах.
 export const routes: RouteObject[] = [
@@ -47,7 +47,8 @@ export const routes: RouteObject[] = [
           // Экраны этапа 4: канбан (S6), форма (S7) и дизайн (S8).
           { path: '/tests', element: <BoardPage /> },
           { path: '/tests/new', element: <TestFormPage /> },
-          { path: '/tests/:testId', element: <DesignPage /> },
+          // Дизайн (S8) или проверка (S9): решают статус теста и кто смотрит.
+          { path: '/tests/:testId', element: <TestPage /> },
           { path: '/tests/:testId/form', element: <TestFormPage /> },
           ...ALL_SECTIONS.filter(
             (section) => section.stage > 2 && !REAL_STAGE_3.has(section.path),

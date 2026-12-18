@@ -13,6 +13,7 @@ from verdict.modules.warehouse.models import (
     ConnectionCheckRun,
     QueryLimit,
     QueryRun,
+    QuerySource,
     QueryStatus,
     VisibleTable,
 )
@@ -137,6 +138,47 @@ async def count_visible_tables(
         .group_by(VisibleTable.connection_id)
     )
     return {row[0]: row[1] for row in (await session.execute(stmt)).all()}
+
+
+async def object_runs(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    object_type: str,
+    object_id: uuid.UUID,
+    source: QuerySource,
+    limit: int,
+) -> list[QueryRun]:
+    """Запросы объекта из одного источника в любом состоянии, сверху последний."""
+    stmt = (
+        select(QueryRun)
+        .where(
+            QueryRun.company_id == company_id,
+            QueryRun.object_type == object_type,
+            QueryRun.object_id == object_id,
+            QueryRun.source == source,
+        )
+        .order_by(QueryRun.created_at.desc(), QueryRun.id.desc())
+        .limit(limit)
+    )
+    return list(await session.scalars(stmt))
+
+
+async def done_runs(
+    session: AsyncSession, *, company_id: uuid.UUID, object_type: str, object_id: uuid.UUID
+) -> list[QueryRun]:
+    """Выполненные запросы объекта, сверху последний."""
+    stmt = (
+        select(QueryRun)
+        .where(
+            QueryRun.company_id == company_id,
+            QueryRun.object_type == object_type,
+            QueryRun.object_id == object_id,
+            QueryRun.status == QueryStatus.DONE,
+        )
+        .order_by(QueryRun.created_at.desc())
+    )
+    return list((await session.scalars(stmt)).all())
 
 
 async def last_successful_run(

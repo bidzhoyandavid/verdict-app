@@ -54,6 +54,8 @@ class QuerySource(StrEnum):
     METRIC_CHECK = "metric_check"
     ASSISTANT = "assistant"
     ANALYSIS = "analysis"
+    # Базовые значения теста: правка SQL аналитиком на проверке (R4).
+    BASELINE = "baseline"
 
 
 class CheckStatus(StrEnum):
@@ -215,6 +217,9 @@ class QueryRun(IdMixin, Base):
     source: Mapped[str] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(20))
     sql: Mapped[str] = mapped_column(Text)
+    # Текст до подстановки: его правят и сохраняют в библиотеку. В `sql` на
+    # месте `{start}` уже стоит местозаполнитель драйвера.
+    sql_template: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Значения шаблона, связанные драйвером ({start}, {end}, {experiment}…).
     # Это границы периода и идентификатор теста, а не строки данных: по ним
     # потом видно, что именно считали, иначе текст запроса в журнале немой.

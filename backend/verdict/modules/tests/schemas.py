@@ -15,9 +15,10 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from verdict.modules.tests.models import BoardColumn, Platform, RandomizationUnit, TestStatus
+from verdict.modules.warehouse.models import QueryStatus
 
 Name = Field(max_length=200)
 Text = Field(default="", max_length=4000)
@@ -96,6 +97,8 @@ class CardOut(BaseModel):
     team_id: uuid.UUID
     author_id: uuid.UUID | None
     reviewer_id: uuid.UUID | None
+    # От кого ждут хода: один человек или весь пул проверки; пусто — ни от кого.
+    waiting_on: list[uuid.UUID]
     primary_metric_id: uuid.UUID | None
     platform: Platform
     planned_start: date | None
@@ -183,11 +186,141 @@ class TestOut(BaseModel):
     primary_metric_id: uuid.UUID | None
     author_id: uuid.UUID | None
     reviewer_id: uuid.UUID | None
+    # Взята ли проверка: пока нет, автор может отозвать тест (S8b).
+    review_taken_at: datetime | None
     waiting_days: int
     can_edit: bool
     missing_answers: list[str]
     plan: PlanVersionOut | None
     plan_versions: int
+
+
+# --- проверка дизайна (S8b, S9, S9b) --------------------------------------------------------
+
+
+class SubmitIn(BaseModel):
+    """«Отправить аналитику» (S8b). Без `reviewer_id` — в пул команды."""
+
+    reviewer_id: uuid.UUID | None = None
+    comment: str = Text
+
+
+class ReviewEditIn(BaseModel):
+    """Правка аналитика. `version_id` — версия на экране: правят то, что видели."""
+
+    version_id: uuid.UUID
+    fields: dict[str, Any] = Field(default_factory=dict)
+    answers: dict[str, Any] = Field(default_factory=dict)
+
+
+class ApproveIn(BaseModel):
+    version_id: uuid.UUID
+    comment: str = Text
+
+
+class ReturnIn(BaseModel):
+    version_id: uuid.UUID
+    # Пустой комментарий отклоняет сервис: там же, где остальные правила возврата.
+    comment: str = Text
+    field_refs: list[str] = Field(default_factory=list, max_length=50)
+
+
+class ChangeOut(BaseModel):
+    """«Поле — было — стало» (S9b-3)."""
+
+    group: str
+    field: str
+    before: Any = None
+    after: Any = None
+
+
+class PlanEditOut(BaseModel):
+    test: TestOut
+    changes: list[ChangeOut]
+
+
+class AttentionOut(BaseModel):
+    """«На что обратить внимание» (R2): текст по коду составляет экран."""
+
+    code: str
+    level: str
+    details: dict[str, Any]
+
+
+class ApprovalOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    decision: str
+    reviewer_id: uuid.UUID
+    plan_version_id: uuid.UUID
+    comment: str
+    field_refs: list[str]
+    created_at: datetime
+
+
+class ReviewerOut(BaseModel):
+    """Кому можно отправить (S8b): одобряющий команды и его текущая загрузка."""
+
+    user_id: uuid.UUID
+    open_reviews: int
+
+
+class ReviewOut(BaseModel):
+    reviewer_id: uuid.UUID | None
+    taken_at: datetime | None
+    comment: str
+    reviewers: list[ReviewerOut]
+    fixed_reviewer_id: uuid.UUID | None
+    # Что может тот, кто спрашивает: экран не повторяет правила 15.4.
+    can_take: bool
+    can_decide: bool
+    attention: list[AttentionOut]
+    approvals: list[ApprovalOut]
+
+
+class BaselineIn(BaseModel):
+    """SQL базовых значений (R4). Без периода — последние 28 дней."""
+
+    sql: str = Field(max_length=100_000)
+    start: AwareDatetime | None = None
+    end: AwareDatetime | None = None
+    experiment: str = Field(default="", max_length=200)
+    exposure: str = Field(default="", max_length=200)
+
+
+class BaselineRunOut(BaseModel):
+    id: uuid.UUID
+    status: QueryStatus
+    source: str
+    # Текст с `{start}` и `{end}`, как его писал человек: его можно править.
+    sql: str
+    params: dict[str, Any]
+    estimate_rows: int | None
+    estimate_bytes: int | None
+    estimate_cost: float | None
+    over_limit: bool
+    result_rows: int | None
+    result_aggregates: dict[str, Any]
+    # Что попадёт в план по «Применить»; null — применять нечего.
+    plan_fields: dict[str, Any] | None
+    elapsed_ms: int | None
+    error_code: str
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class BaselineApplyIn(BaseModel):
+    version_id: uuid.UUID
+
+
+class BaselineSaveIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    when_to_use: str = Text
+
+
+class SavedExampleOut(BaseModel):
+    example_id: uuid.UUID
+    status: str
 
 
 def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:

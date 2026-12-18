@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 
 RULES_EN = """You are Verdict's design assistant. You help a product manager design an A/B test.
@@ -32,6 +33,20 @@ REQUIRED_EN = """Required answers before the test can go to review: {names}.
 They are checked by code, so none of them can be skipped; ask for the ones still missing."""
 
 
+REVIEW_EN = """The test is in design review. You are talking to the analyst who reviews it, not to
+its author. Explain the choices and the numbers of the plan when asked. You cannot change the
+plan: when the analyst wants other parameters, call propose_plan_change and report what it
+returns. The analyst applies the change themselves."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewState:
+    """Что аналитик видит рядом с планом: ответы автора и предрасчёт."""
+
+    answers: dict[str, Any]
+    estimate: dict[str, Any]
+
+
 def build(
     *,
     locale: str = "ru",
@@ -40,6 +55,7 @@ def build(
     required_answers: tuple[str, ...] = (),
     missing_answers: list[str] | None = None,
     plan: dict[str, Any] | None = None,
+    review: ReviewState | None = None,
 ) -> str:
     """Системный промпт одного шага.
 
@@ -48,7 +64,9 @@ def build(
     их нынешнее состояние, а не то, что было в начале.
     """
     parts = [RULES_EN.format(locale=locale)]
-    if required_answers:
+    if review is not None:
+        parts.append(REVIEW_EN)
+    if required_answers and review is None:
         parts.append(REQUIRED_EN.format(names=", ".join(required_answers)))
     if missing_answers:
         parts.append("Still missing: " + ", ".join(missing_answers) + ".")
@@ -58,6 +76,9 @@ def build(
         parts.append("The test:\n" + _as_text(test))
     if plan:
         parts.append("The current plan draft:\n" + _as_text(plan))
+    if review is not None:
+        parts.append("The author's answers:\n" + _as_text(review.answers))
+        parts.append("The estimate computed by code:\n" + _as_text(review.estimate))
     return "\n\n".join(parts)
 
 

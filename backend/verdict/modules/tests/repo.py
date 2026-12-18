@@ -3,11 +3,21 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from verdict.modules.tests.models import Message, Test, TestPlanVersion, TestStatus
+from verdict.modules.tests.models import (
+    Approval,
+    ApprovalDecision,
+    ApprovalKind,
+    Message,
+    Test,
+    TestPlanVersion,
+    TestStatus,
+)
 
 
 async def get_test(
@@ -15,6 +25,92 @@ async def get_test(
 ) -> Test | None:
     stmt = select(Test).where(
         Test.id == test_id, Test.company_id == company_id, Test.deleted_at.is_(None)
+    )
+    return await session.scalar(stmt)
+
+
+async def lock_test(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> Test | None:
+    """Строка теста под блокировкой до конца транзакции.
+
+    `populate_existing` обязателен: без него сессия вернёт ранее прочитанный
+    объект, и проверка статуса пойдёт по устаревшим данным.
+    """
+    stmt = (
+        select(Test)
+        .where(Test.id == test_id, Test.company_id == company_id, Test.deleted_at.is_(None))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return await session.scalar(stmt)
+
+
+async def open_reviews(
+    session: AsyncSession, *, company_id: uuid.UUID, user_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """Сколько проверок сейчас за каждым: взятых и отправленных лично ему."""
+    stmt = (
+        select(Test.reviewer_id, func.count())
+        .where(
+            Test.company_id == company_id,
+            Test.reviewer_id.in_(user_ids),
+            Test.status.in_((TestStatus.DESIGN_REVIEW, TestStatus.CONCLUSION_REVIEW)),
+            Test.deleted_at.is_(None),
+        )
+        .group_by(Test.reviewer_id)
+    )
+    rows = (await session.execute(stmt)).all()
+    return {user_id: count for user_id, count in rows if user_id is not None}
+
+
+async def lock_untaken_reviews(session: AsyncSession, *, sent_before: datetime) -> list[Test]:
+    """Отправленные, но никем не взятые тесты всех компаний — для напоминания.
+
+    Занятые строки пропускаем: их как раз берут в работу или отзывают, а
+    следующий проход через час увидит итог.
+    """
+    stmt = (
+        select(Test)
+        .where(
+            Test.status == TestStatus.DESIGN_REVIEW,
+            Test.review_taken_at.is_(None),
+            Test.review_reminded_at.is_(None),
+            Test.status_changed_at <= sent_before,
+            Test.deleted_at.is_(None),
+        )
+        .order_by(Test.status_changed_at)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    return list(await session.scalars(stmt))
+
+
+async def list_approvals(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[Approval]:
+    stmt = (
+        select(Approval)
+        .where(Approval.test_id == test_id, Approval.company_id == company_id)
+        .order_by(Approval.created_at.desc(), Approval.id.desc())
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def last_return(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> Approval | None:
+    """Последний возврат дизайна: к этому аналитику тест и вернётся (15.4)."""
+    stmt = (
+        select(Approval)
+        .where(
+            Approval.test_id == test_id,
+            Approval.company_id == company_id,
+            Approval.kind == ApprovalKind.DESIGN,
+            Approval.decision == ApprovalDecision.RETURNED,
+        )
+        .order_by(Approval.created_at.desc(), Approval.id.desc())
+        .limit(1)
     )
     return await session.scalar(stmt)
 

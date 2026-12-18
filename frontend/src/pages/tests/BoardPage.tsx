@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 
+import { useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
-import { useTeams } from '@/api/org'
+import { useMemberName, useTeams } from '@/api/org'
 import {
   type Card as TestCardRow,
   COLUMNS,
@@ -25,8 +26,9 @@ export function BoardPage() {
   const { t } = useTranslation()
   const [teamId, setTeamId] = useState('')
   const [mine, setMine] = useState(false)
+  const [waiting, setWaiting] = useState(false)
   const [idea, setIdea] = useState(false)
-  const board = useBoard({ teamId: teamId || undefined, mine })
+  const board = useBoard({ teamId: teamId || undefined, mine, waiting })
   const teams = useTeams()
   const canManage = usePermission('tests.manage')
 
@@ -78,10 +80,20 @@ export function BoardPage() {
           />
           {t('tests.filters.mine')}
         </Label>
+        <Label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={waiting}
+            onChange={(event) => setWaiting(event.target.checked)}
+          />
+          {t('tests.filters.waiting')}
+        </Label>
       </div>
 
       {total === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('tests.empty')}</p>
+        <p className="text-sm text-muted-foreground">
+          {t(teamId || mine || waiting ? 'tests.nothingFound' : 'tests.empty')}
+        </p>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((name) => {
@@ -111,7 +123,17 @@ export function BoardPage() {
 
 function BoardCard({ card }: { card: TestCardRow }) {
   const { t } = useTranslation()
+  const me = useMe()
+  const nameOf = useMemberName()
   const late = card.waiting_days > WAITING_ALERT_DAYS
+  const [holder, ...others] = card.waiting_on
+
+  /** «У кого сейчас»: человек или пул проверки, где взять может любой. */
+  function heldBy(userId: string): string {
+    if (others.length > 0) return t('tests.card.pool')
+    return userId === me.data?.id ? t('tests.card.you') : nameOf(userId)
+  }
+
   return (
     <Card>
       <CardContent className="space-y-2 p-3">
@@ -119,6 +141,16 @@ function BoardCard({ card }: { card: TestCardRow }) {
           {card.name}
         </Link>
         <p className="text-xs text-muted-foreground">{t(`tests.statuses.${card.status}`)}</p>
+        {card.author_id ? (
+          <p className="text-xs text-muted-foreground">
+            {t('tests.card.author', { name: nameOf(card.author_id) })}
+          </p>
+        ) : null}
+        {holder ? (
+          <p className="text-xs text-muted-foreground">
+            {t('tests.card.holder', { name: heldBy(holder) })}
+          </p>
+        ) : null}
         <p className={`text-xs ${late ? 'text-destructive' : 'text-muted-foreground'}`}>
           {t('tests.waiting', { count: card.waiting_days })}
         </p>

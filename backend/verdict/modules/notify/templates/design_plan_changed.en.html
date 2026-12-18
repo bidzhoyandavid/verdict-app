@@ -1,0 +1,14 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>The plan of the test "{{ test_name }}" was changed during the review. Reviewer: {{ actor_name or 'A colleague' }}.</p>
+  <ul>
+  {% for change in changes %}
+    <li>{{ change.name }}: {% if change.before is none %}changed{% else %}{{ change.before }} → {{ change.after }}{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% with label = 'See the plan' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this email because you are the author of the test.
+{% endblock %}

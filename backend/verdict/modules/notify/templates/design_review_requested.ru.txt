@@ -1,0 +1,10 @@
+Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!
+
+{{ actor_name or 'Коллега' }} просит проверить дизайн теста «{{ test_name }}».
+
+{% if comment %}
+Комментарий:
+{{ comment }}
+
+{% endif %}
+Открыть проверку: {{ link }}

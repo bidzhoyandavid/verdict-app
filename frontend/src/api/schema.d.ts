@@ -968,6 +968,8 @@ export interface paths {
         /**
          * Board
          * @description Канбан (S6): семь колонок со счётчиками, карточки внутри.
+         *
+         *     `mine` — мои тесты, `waiting` — тесты, где следующий ход за мной (N2).
          */
         get: operations["board_api_v1_tests_get"];
         put?: never;
@@ -1147,6 +1149,287 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit
+         * @description «Отправить аналитику»: план замораживается, тест уходит в пул или человеку.
+         */
+        post: operations["submit_api_v1_tests__test_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw
+         * @description «Отозвать с проверки»: пока никто не взял.
+         */
+        post: operations["withdraw_api_v1_tests__test_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review
+         * @description Всё для S8b и S9, кроме самого плана: кто проверяет, риски, прошлые решения.
+         */
+        get: operations["get_review_api_v1_tests__test_id__review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/review/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take
+         * @description «Взять в работу»: закрепляется первый нажавший (15.4).
+         */
+        post: operations["take_api_v1_tests__test_id__review_take_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/review/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit Plan
+         * @description Правка аналитика (S9b-3) или принятое предложение ассистента (R3).
+         */
+        patch: operations["edit_plan_api_v1_tests__test_id__review_plan_patch"];
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/review/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve
+         * @description «Одобрить дизайн» (S9b-1): подпись под версией, которая была на экране.
+         */
+        post: operations["approve_api_v1_tests__test_id__review_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/review/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Back
+         * @description «Вернуть с комментарием» (S9b-2).
+         */
+        post: operations["send_back_api_v1_tests__test_id__review_return_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/plan/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plan Changes
+         * @description «Было — стало» двух версий плана (S9b-3, H1); без `against` — с предыдущей.
+         */
+        get: operations["plan_changes_api_v1_tests__test_id__plan_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Baselines
+         * @description Запросы аналитика по этому тесту, сверху последний: экран переживает перезагрузку.
+         */
+        get: operations["list_baselines_api_v1_tests__test_id__baseline_get"];
+        put?: never;
+        /**
+         * Start Baseline
+         * @description «Изменить SQL»: разбор и оценка. Выполняет воркер, дороже лимита — после решения.
+         */
+        post: operations["start_baseline_api_v1_tests__test_id__baseline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/baseline/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Baseline
+         * @description «Показать запрос» (S8) и ход выполнения. Строк ответа здесь нет, только агрегаты.
+         */
+        get: operations["get_baseline_api_v1_tests__test_id__baseline__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/baseline/{run_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Baseline
+         * @description «Подтверждаю» для запроса выше лимита (15.1): в очередь — только после этого.
+         */
+        post: operations["confirm_baseline_api_v1_tests__test_id__baseline__run_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/baseline/{run_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse Baseline */
+        post: operations["refuse_baseline_api_v1_tests__test_id__baseline__run_id__refuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/baseline/{run_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Baseline
+         * @description Перенести числа запроса в план: новая версия со ссылкой на запрос.
+         */
+        post: operations["apply_baseline_api_v1_tests__test_id__baseline__run_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/baseline/{run_id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Baseline
+         * @description «Сохранить в библиотеку как пример» (M4): попадает в «предложенные».
+         */
+        post: operations["save_baseline_api_v1_tests__test_id__baseline__run_id__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tests/{test_id}/messages": {
         parameters: {
             query?: never;
@@ -1201,6 +1484,64 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApprovalOut */
+        ApprovalOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Decision */
+            decision: string;
+            /**
+             * Reviewer Id
+             * Format: uuid
+             */
+            reviewer_id: string;
+            /**
+             * Plan Version Id
+             * Format: uuid
+             */
+            plan_version_id: string;
+            /** Comment */
+            comment: string;
+            /** Field Refs */
+            field_refs: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ApproveIn */
+        ApproveIn: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /**
+         * AttentionOut
+         * @description «На что обратить внимание» (R2): текст по коду составляет экран.
+         */
+        AttentionOut: {
+            /** Code */
+            code: string;
+            /** Level */
+            level: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * BacklogIn
          * @description «+ Идея в бэклог» (S6): название и пара слов, остальное потом.
@@ -1218,6 +1559,92 @@ export interface components {
              * @default
              */
             change: string;
+        };
+        /** BaselineApplyIn */
+        BaselineApplyIn: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+        };
+        /**
+         * BaselineIn
+         * @description SQL базовых значений (R4). Без периода — последние 28 дней.
+         */
+        BaselineIn: {
+            /** Sql */
+            sql: string;
+            /** Start */
+            start?: string | null;
+            /** End */
+            end?: string | null;
+            /**
+             * Experiment
+             * @default
+             */
+            experiment: string;
+            /**
+             * Exposure
+             * @default
+             */
+            exposure: string;
+        };
+        /** BaselineRunOut */
+        BaselineRunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["QueryStatus"];
+            /** Source */
+            source: string;
+            /** Sql */
+            sql: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Estimate Rows */
+            estimate_rows: number | null;
+            /** Estimate Bytes */
+            estimate_bytes: number | null;
+            /** Estimate Cost */
+            estimate_cost: number | null;
+            /** Over Limit */
+            over_limit: boolean;
+            /** Result Rows */
+            result_rows: number | null;
+            /** Result Aggregates */
+            result_aggregates: {
+                [key: string]: unknown;
+            };
+            /** Plan Fields */
+            plan_fields: {
+                [key: string]: unknown;
+            } | null;
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Error Code */
+            error_code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /** BaselineSaveIn */
+        BaselineSaveIn: {
+            /** Title */
+            title: string;
+            /**
+             * When To Use
+             * @default
+             */
+            when_to_use: string;
         };
         /**
          * BoardColumn
@@ -1253,6 +1680,8 @@ export interface components {
             author_id: string | null;
             /** Reviewer Id */
             reviewer_id: string | null;
+            /** Waiting On */
+            waiting_on: string[];
             /** Primary Metric Id */
             primary_metric_id: string | null;
             platform: components["schemas"]["Platform"];
@@ -1288,6 +1717,20 @@ export interface components {
             comment: string;
             /** Columns */
             columns?: components["schemas"]["verdict__modules__warehouse__schemas__ColumnOut"][];
+        };
+        /**
+         * ChangeOut
+         * @description «Поле — было — стало» (S9b-3).
+         */
+        ChangeOut: {
+            /** Group */
+            group: string;
+            /** Field */
+            field: string;
+            /** Before */
+            before?: unknown;
+            /** After */
+            after?: unknown;
         };
         /** ChatOut */
         ChatOut: {
@@ -2089,6 +2532,12 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** PlanEditOut */
+        PlanEditOut: {
+            test: components["schemas"]["TestOut"];
+            /** Changes */
+            changes: components["schemas"]["ChangeOut"][];
+        };
         /**
          * PlanIn
          * @description Правка полей плана (S8): приходит только то, что меняют.
@@ -2212,11 +2661,89 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ReturnIn */
+        ReturnIn: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Field Refs */
+            field_refs?: string[];
+        };
+        /**
+         * ReviewEditIn
+         * @description Правка аналитика. `version_id` — версия на экране: правят то, что видели.
+         */
+        ReviewEditIn: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Fields */
+            fields?: {
+                [key: string]: unknown;
+            };
+            /** Answers */
+            answers?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /** Reviewer Id */
+            reviewer_id: string | null;
+            /** Taken At */
+            taken_at: string | null;
+            /** Comment */
+            comment: string;
+            /** Reviewers */
+            reviewers: components["schemas"]["ReviewerOut"][];
+            /** Fixed Reviewer Id */
+            fixed_reviewer_id: string | null;
+            /** Can Take */
+            can_take: boolean;
+            /** Can Decide */
+            can_decide: boolean;
+            /** Attention */
+            attention: components["schemas"]["AttentionOut"][];
+            /** Approvals */
+            approvals: components["schemas"]["ApprovalOut"][];
+        };
+        /**
+         * ReviewerOut
+         * @description Кому можно отправить (S8b): одобряющий команды и его текущая загрузка.
+         */
+        ReviewerOut: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Open Reviews */
+            open_reviews: number;
+        };
         /**
          * Role
          * @enum {string}
          */
         Role: "owner" | "analyst" | "product";
+        /** SavedExampleOut */
+        SavedExampleOut: {
+            /**
+             * Example Id
+             * Format: uuid
+             */
+            example_id: string;
+            /** Status */
+            status: string;
+        };
         /**
          * SimilarOut
          * @description Похожий прошлый тест (H2–H4): подсказка, не значение для плана.
@@ -2266,6 +2793,19 @@ export interface components {
              * @default
              */
             dialect: string;
+        };
+        /**
+         * SubmitIn
+         * @description «Отправить аналитику» (S8b). Без `reviewer_id` — в пул команды.
+         */
+        SubmitIn: {
+            /** Reviewer Id */
+            reviewer_id?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
         };
         /** TeamDetailOut */
         TeamDetailOut: {
@@ -2416,6 +2956,8 @@ export interface components {
             author_id: string | null;
             /** Reviewer Id */
             reviewer_id: string | null;
+            /** Review Taken At */
+            review_taken_at: string | null;
             /** Waiting Days */
             waiting_days: number;
             /** Can Edit */
@@ -4412,6 +4954,7 @@ export interface operations {
             query?: {
                 team_id?: string | null;
                 mine?: boolean;
+                waiting?: boolean;
             };
             header?: never;
             path?: never;
@@ -4777,6 +5320,507 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimilarOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_api_v1_tests__test_id__submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_api_v1_tests__test_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_api_v1_tests__test_id__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_api_v1_tests__test_id__review_take_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_plan_api_v1_tests__test_id__review_plan_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanEditOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_api_v1_tests__test_id__review_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_back_api_v1_tests__test_id__review_return_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_changes_api_v1_tests__test_id__plan_changes_get: {
+        parameters: {
+            query: {
+                number: number;
+                against?: number | null;
+            };
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_baselines_api_v1_tests__test_id__baseline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineRunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_baseline_api_v1_tests__test_id__baseline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaselineIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_baseline_api_v1_tests__test_id__baseline__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_baseline_api_v1_tests__test_id__baseline__run_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refuse_baseline_api_v1_tests__test_id__baseline__run_id__refuse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_baseline_api_v1_tests__test_id__baseline__run_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaselineApplyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanEditOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_baseline_api_v1_tests__test_id__baseline__run_id__save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaselineSaveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedExampleOut"];
                 };
             };
             /** @description Validation Error */

@@ -268,6 +268,7 @@ async def test_member_joined_goes_to_inviter(
     assert member.email in letter.text
     # Ссылки с токеном в этом письме нет — только адрес экрана участников.
     assert "#token=" not in letter.text
+    assert f"{settings.public_url}/settings/members" in letter.text
 
 
 async def test_member_joined_without_inviter_is_not_queued(
@@ -381,6 +382,12 @@ def test_every_template_renders_in_both_languages(kind: NotificationKind, locale
             "link": "http://localhost:5180/invite#token=x",
             "expires_days": 7,
             "expires_minutes": 60,
+            "test_name": "Зелёная кнопка",
+            "actor_name": "Борис",
+            "comment": "Посмотрите базовое значение",
+            "fields": ["Аудитория"],
+            "changes": [{"name": "Аудитория", "before": "—", "after": "Новые"}],
+            "working_days": 2,
         },
         to_email="anna@example.com",
         to_name="Анна",

@@ -1,0 +1,9 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+The plan of the test "{{ test_name }}" was changed during the review. Reviewer: {{ actor_name or 'A colleague' }}.
+
+{% for change in changes %}
+- {{ change.name }}: {% if change.before is none %}changed{% else %}{{ change.before }} → {{ change.after }}{% endif %}{{ '\n' }}
+{%- endfor %}
+
+See the plan: {{ link }}

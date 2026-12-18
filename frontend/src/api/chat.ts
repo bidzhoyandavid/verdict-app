@@ -56,6 +56,17 @@ export function useChatStream(testId: string, lastMessageId: string | undefined)
 
     source.addEventListener('message', (event) => {
       const message = JSON.parse((event as MessageEvent<string>).data) as ChatMessage
+      const known = queryClient
+        .getQueryData<Chat>(chatKey(testId))
+        ?.messages.some((item) => item.id === message.id)
+      // Инструмент мог записать поле плана: без этого рядом с ответом ассистента
+      // стояли бы прежние числа. Саму переписку не перечитываем.
+      if (message.role === 'tool' && !known) {
+        void queryClient.invalidateQueries({
+          queryKey: [...TESTS_KEY, testId],
+          predicate: (query) => query.queryKey[2] !== 'chat',
+        })
+      }
       queryClient.setQueryData<Chat>(chatKey(testId), (chat) => {
         if (!chat) return chat
         if (chat.messages.some((item) => item.id === message.id)) return chat

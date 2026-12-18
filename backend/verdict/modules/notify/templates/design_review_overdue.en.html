@@ -1,0 +1,9 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>The test "{{ test_name }}" is waiting for a design review: nobody has taken it for {{ working_days }} working days. Author: {{ actor_name or 'A colleague' }}.</p>
+  {% with label = 'Open the review' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this email because you approve this team's tests or own the company in Verdict.
+{% endblock %}

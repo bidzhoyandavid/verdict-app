@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -230,13 +230,17 @@ class PostgresAdapter:
         self, sql: str, limits: Limits, params: Mapping[str, Any] | None = None
     ) -> Estimate:
         async with self._connect(limits) as conn:
-            rows = await _fetch(conn, f"EXPLAIN (FORMAT JSON) {sql}", dict(params or {}) or None)
-        plan = rows[0][0]
-        if isinstance(plan, str):
-            plan = json.loads(plan)
-        root = plan[0]["Plan"]
+            # VERBOSE — ради схемы таблицы: без неё не узнать её размер.
+            rows = await _fetch(
+                conn, f"EXPLAIN (FORMAT JSON, VERBOSE) {sql}", dict(params or {}) or None
+            )
+            plan = rows[0][0]
+            if isinstance(plan, str):
+                plan = json.loads(plan)
+            root = plan[0]["Plan"]
+            scanned = await _scanned_rows(conn, root)
         return Estimate(
-            rows=int(root.get("Plan Rows", 0)),
+            rows=scanned,
             cost=float(root.get("Total Cost", 0.0)),
             details={"node": root.get("Node Type", ""), "plan": plan},
         )
@@ -266,6 +270,50 @@ class PostgresAdapter:
             truncated=truncated,
             elapsed_seconds=time.monotonic() - started,
         )
+
+
+def _nodes(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    yield node
+    for child in node.get("Plans", []):
+        yield from _nodes(child)
+
+
+# Служебные байты строки на странице: заголовок (24) и указатель (4).
+ROW_OVERHEAD_BYTES = 28
+
+
+async def _scanned_rows(conn: psycopg.AsyncConnection[Any], root: dict[str, Any]) -> int:
+    """Сколько строк запрос прочитает, а не сколько вернёт (правило 15.1).
+
+    Корень плана у любого агрегата обещает одну строку, а запросы метрик — все
+    агрегаты: по нему лимит компании не сработал бы никогда. Последовательное
+    чтение читает таблицу целиком, даже если фильтр оставит от неё горсть строк,
+    поэтому для него берётся размер таблицы из статистики.
+    """
+    total = 0
+    widest = 0
+    for node in _nodes(root):
+        planned = int(node.get("Plan Rows", 0))
+        widest = max(widest, planned)
+        if node.get("Plans"):
+            continue
+        if node.get("Node Type") == "Seq Scan":
+            found = await _fetch(
+                conn,
+                "SELECT reltuples::bigint, pg_relation_size(c.oid) FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = %s AND c.relname = %s",
+                (node.get("Schema"), node.get("Relation Name")),
+            )
+            tuples, size = found[0] if found else (0, 0)
+            if tuples < 0:
+                # Статистики ещё нет (свежая таблица, autovacuum не дошёл), и план
+                # обещает строки после фильтра. Считаем по размеру на диске: грубо,
+                # но без этого лимит на такой таблице не сработал бы.
+                tuples = size // (int(node.get("Plan Width", 0)) + ROW_OVERHEAD_BYTES)
+            planned = max(planned, tuples)
+        total += planned
+    return max(total, widest)
 
 
 async def _fetch(

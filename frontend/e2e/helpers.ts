@@ -42,22 +42,25 @@ async function mailpit<T>(path: string): Promise<T> {
 
 /**
  * Ждёт письмо на адрес: воркер отправляет его не мгновенно, поэтому опрашиваем.
- * Берём самое свежее — так «отправить повторно» видно как новое письмо.
+ * Берём самое свежее — так «отправить повторно» видно как новое письмо. `subject` —
+ * начало темы: на проверке дизайна одному человеку приходит несколько писем подряд.
  */
-export async function lastLetter(to: string, { after = 0 } = {}): Promise<Letter> {
+export async function lastLetter(to: string, { after = 0, subject = '' } = {}): Promise<Letter> {
   const deadline = Date.now() + 30_000
   for (;;) {
-    const found = await mailpit<{ messages: { ID: string; Created: string }[] }>(
-      `/api/v1/search?query=${encodeURIComponent(`to:${to}`)}&limit=5`,
+    const found = await mailpit<{ messages: { ID: string; Created: string; Subject: string }[] }>(
+      `/api/v1/search?query=${encodeURIComponent(`to:${to}`)}&limit=20`,
     )
-    const fresh = found.messages.filter((message) => Date.parse(message.Created) >= after)
+    const fresh = found.messages.filter(
+      (message) => Date.parse(message.Created) >= after && message.Subject.startsWith(subject),
+    )
     if (fresh.length > 0) {
       const message = await mailpit<{ Subject: string; Text: string }>(
         `/api/v1/message/${fresh[0]!.ID}`,
       )
       return { subject: message.Subject, text: message.Text, to }
     }
-    if (Date.now() > deadline) throw new Error(`письмо на ${to} не пришло за 30 с`)
+    if (Date.now() > deadline) throw new Error(`письмо «${subject}» на ${to} не пришло за 30 с`)
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
 }

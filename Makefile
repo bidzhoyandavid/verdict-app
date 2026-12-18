@@ -2,7 +2,7 @@
 # `up` — всё в Docker; `api`, `worker`, `web` — те же процессы на хосте (для отладчика).
 
 COMPOSE_DEV := docker compose -f deploy/compose.dev.yml
-UP_TO ?= 1
+UP_TO ?= 5
 BACKEND := cd backend &&
 FRONTEND := cd frontend &&
 

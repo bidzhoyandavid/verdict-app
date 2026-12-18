@@ -27,6 +27,8 @@ dependencies = [
     "sqlalchemy[asyncio]>=2",
     "sqlglot>=28",
     "structlog>=26.1.0",
+    # Пояса для zoneinfo: в Windows и в урезанных образах Linux их нет.
+    "tzdata>=2026.1",
     "uuid-utils>=1.3.0",
     "uvicorn[standard]>=0.58.0",
 ]

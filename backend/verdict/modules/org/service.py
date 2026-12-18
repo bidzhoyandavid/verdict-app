@@ -143,6 +143,16 @@ async def get_company(session: AsyncSession, company_id: uuid.UUID) -> Company |
     return await repo.get_company(session, company_id)
 
 
+async def is_company_active(session: AsyncSession, company_id: uuid.UUID) -> bool:
+    company = await repo.get_company(session, company_id)
+    return company is not None and company.status == CompanyStatus.ACTIVE
+
+
+async def active_owner_ids(session: AsyncSession, company_id: uuid.UUID) -> list[uuid.UUID]:
+    """Действующие владельцы: им уходят напоминания компании."""
+    return await repo.active_owner_ids(session, company_id)
+
+
 async def set_company_status(session: AsyncSession, *, name: str, status: CompanyStatus) -> Company:
     """Отключить или вернуть доступ компании (администратор Verdict, S1). Данные остаются."""
     company = await repo.company_by_name(session, name.strip())
@@ -627,6 +637,20 @@ async def team_members(
     users = await repo.users_by_ids(session, company_id, member_ids)
     users.sort(key=lambda user: (user.name.lower(), user.email))
     return users, approver_ids
+
+
+async def active_approver_ids(
+    session: AsyncSession, *, company_id: uuid.UUID, team_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """Кто сейчас может проверять тесты команды (правило 15.4).
+
+    Приглашённый, но не вошедший, и отключённый — не в счёт: тест, отправленный
+    им, никто бы не взял.
+    """
+    users, approver_ids = await team_members(session, company_id=company_id, team_id=team_id)
+    return [
+        user.id for user in users if user.id in approver_ids and user.status == UserStatus.ACTIVE
+    ]
 
 
 # --- контекст компании (A6) ---------------------------------------------------------------
