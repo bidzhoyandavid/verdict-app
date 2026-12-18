@@ -968,6 +968,8 @@ export interface paths {
         /**
          * Board
          * @description Канбан (S6): семь колонок со счётчиками, карточки внутри.
+         *
+         *     `mine` — мои тесты, `waiting` — тесты, где следующий ход за мной (N2).
          */
         get: operations["board_api_v1_tests_get"];
         put?: never;
@@ -1678,6 +1680,8 @@ export interface components {
             author_id: string | null;
             /** Reviewer Id */
             reviewer_id: string | null;
+            /** Waiting On */
+            waiting_on: string[];
             /** Primary Metric Id */
             primary_metric_id: string | null;
             platform: components["schemas"]["Platform"];
@@ -4950,6 +4954,7 @@ export interface operations {
             query?: {
                 team_id?: string | null;
                 mine?: boolean;
+                waiting?: boolean;
             };
             header?: never;
             path?: never;

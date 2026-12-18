@@ -35,6 +35,8 @@ export const WAITING_ALERT_DAYS = 2
 export interface BoardFilter {
   teamId?: string
   mine?: boolean
+  /** «Ждут меня»: следующий ход за вошедшим (N2). */
+  waiting?: boolean
 }
 
 function useApi() {
@@ -47,6 +49,7 @@ function boardPath(filter: BoardFilter): string {
   const query = new URLSearchParams()
   if (filter.teamId) query.set('team_id', filter.teamId)
   if (filter.mine) query.set('mine', 'true')
+  if (filter.waiting) query.set('waiting', 'true')
   const tail = query.toString()
   return tail ? `/tests?${tail}` : '/tests'
 }
@@ -176,6 +179,9 @@ export function useReview(testId: string) {
   return useQuery({
     queryKey: [...TESTS_KEY, testId, 'review'],
     queryFn: ({ signal }) => api<Review>(`/tests/${testId}/review`, { signal }),
+    // Риски зависят и от каталога, и от других людей: SQL метрики подписывают на
+    // другом экране, и вернувшись, аналитик не должен упереться в прежний запрет.
+    staleTime: 0,
   })
 }
 
@@ -227,4 +233,98 @@ export function useBaselineRun(testId: string, runId: string | null) {
     queryFn: ({ signal }) => api<BaselineRun>(`/tests/${testId}/baseline/${runId}`, { signal }),
     enabled: runId !== null,
   })
+}
+
+export type ReviewEditIn = Payload<'/api/v1/tests/{test_id}/review/plan', 'patch'>
+export type ApproveIn = Payload<'/api/v1/tests/{test_id}/review/approve', 'post'>
+export type ReturnIn = Payload<'/api/v1/tests/{test_id}/review/return', 'post'>
+export type BaselineIn = Payload<'/api/v1/tests/{test_id}/baseline', 'post'>
+export type BaselineSaveIn = Payload<'/api/v1/tests/{test_id}/baseline/{run_id}/save', 'post'>
+
+/**
+ * Действие аналитика. Экран перечитывается и после отказа: отказ чаще всего
+ * значит, что тест уже взяли или план сменился. Перечитывания не ждём: после
+ * решения S9 уступает место другому экрану, и переход на доску потерялся бы.
+ */
+function useReviewAction<In, Out>(
+  call: (api: ReturnType<typeof useApi>, input: In) => Promise<Out>,
+) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: In) => call(api, input),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: TESTS_KEY })
+    },
+  })
+}
+
+export function useTakeReview(testId: string) {
+  return useReviewAction<void, TestCard>((api) =>
+    api(`/tests/${testId}/review/take`, { method: 'POST' }),
+  )
+}
+
+export function useReviewEdit(testId: string) {
+  return useReviewAction<ReviewEditIn, unknown>((api, body) =>
+    api(`/tests/${testId}/review/plan`, { method: 'PATCH', body }),
+  )
+}
+
+export function useApprove(testId: string) {
+  return useReviewAction<ApproveIn, unknown>((api, body) =>
+    api(`/tests/${testId}/review/approve`, { method: 'POST', body }),
+  )
+}
+
+export function useReturn(testId: string) {
+  return useReviewAction<ReturnIn, unknown>((api, body) =>
+    api(`/tests/${testId}/review/return`, { method: 'POST', body }),
+  )
+}
+
+// --- SQL базовых значений (R4) ---------------------------------------------------------
+
+/** Запрос ещё выполняет воркер: экран спрашивает, пока он не закончит. */
+const RUNNING = new Set<BaselineRun['status']>(['estimated', 'confirmed', 'running'])
+
+/** Запросы аналитика, сверху последний: экран переживает перезагрузку. */
+export function useBaselineRuns(testId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'baselines'],
+    queryFn: ({ signal }) => api<BaselineRun[]>(`/tests/${testId}/baseline`, { signal }),
+    refetchInterval: (query) => {
+      const last = query.state.data?.[0]
+      return last && RUNNING.has(last.status) ? 1000 : false
+    },
+  })
+}
+
+export function useStartBaseline(testId: string) {
+  return useReviewAction<BaselineIn, BaselineRun>((api, body) =>
+    api(`/tests/${testId}/baseline`, { method: 'POST', body }),
+  )
+}
+
+export function useBaselineDecision(testId: string, decision: 'confirm' | 'refuse') {
+  return useReviewAction<string, BaselineRun>((api, runId) =>
+    api(`/tests/${testId}/baseline/${runId}/${decision}`, { method: 'POST' }),
+  )
+}
+
+export function useApplyBaseline(testId: string) {
+  return useReviewAction<{ runId: string; versionId: string }, unknown>(
+    (api, { runId, versionId }) =>
+      api(`/tests/${testId}/baseline/${runId}/apply`, {
+        method: 'POST',
+        body: { version_id: versionId },
+      }),
+  )
+}
+
+export function useSaveBaseline(testId: string) {
+  return useReviewAction<BaselineSaveIn & { runId: string }, unknown>((api, { runId, ...body }) =>
+    api(`/tests/${testId}/baseline/${runId}/save`, { method: 'POST', body }),
+  )
 }

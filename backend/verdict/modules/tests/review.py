@@ -153,6 +153,40 @@ async def standing(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) ->
     )
 
 
+# Где следующий ход за автором: довести дизайн или запустить одобренный тест.
+# Идея в бэклоге никого не ждёт; статусы анализа добавятся на своих этапах.
+_AUTHOR_MOVES = service.DESIGN_STATUSES | {TestStatus.APPROVED}
+
+
+async def waiting_on(
+    session: AsyncSession, *, tests: Sequence[Test]
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """От кого ждут следующего хода (S6: «у кого сейчас» и «Ждут меня»).
+
+    Несколько человек — пул проверки: взять может любой. Правило закрепления то
+    же, что у «Взять в работу», иначе фильтр показывал бы то, чего не взять.
+    """
+    pools: dict[tuple[uuid.UUID, uuid.UUID], list[uuid.UUID]] = {}
+    found: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for test in tests:
+        status = TestStatus(test.status)
+        if status in _AUTHOR_MOVES:
+            found[test.id] = [test.author_id] if test.author_id else []
+        elif status is TestStatus.DESIGN_REVIEW:
+            # Одобряющих читаем один раз на команду, а не на каждую карточку.
+            team = (test.company_id, test.team_id)
+            if team not in pools:
+                pools[team] = await org.active_approver_ids(
+                    session, company_id=test.company_id, team_id=test.team_id
+                )
+            eligible = [user_id for user_id in pools[team] if user_id != test.author_id]
+            held = test.reviewer_id is not None and test.reviewer_id in eligible
+            found[test.id] = [test.reviewer_id] if held and test.reviewer_id else eligible
+        else:
+            found[test.id] = []
+    return found
+
+
 async def list_approvals(
     session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
 ) -> list[Approval]:

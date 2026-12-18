@@ -97,6 +97,8 @@ class CardOut(BaseModel):
     team_id: uuid.UUID
     author_id: uuid.UUID | None
     reviewer_id: uuid.UUID | None
+    # От кого ждут хода: один человек или весь пул проверки; пусто — ни от кого.
+    waiting_on: list[uuid.UUID]
     primary_metric_id: uuid.UUID | None
     platform: Platform
     planned_start: date | None

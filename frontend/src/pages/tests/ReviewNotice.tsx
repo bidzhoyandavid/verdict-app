@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { ChangeTable } from './ChangeTable'
 
 /** Поля короткой формы: правят их на S7, а не в плане. */
-const FORM_FIELDS = new Set([
+export const FORM_FIELDS = new Set([
   'name',
   'change',
   'hypothesis',
@@ -119,7 +119,7 @@ function Returned({ test, review }: { test: TestCard; review: Review }) {
  * Правки аналитика (S9b-3): от последней версии автора до нынешней. Как только
  * автор сохранит свою, список пуст — он их увидел и принял план обратно.
  */
-function AnalystChanges({ test }: { test: TestCard }) {
+export function AnalystChanges({ test }: { test: TestCard }) {
   const { t } = useTranslation()
   const versions = usePlanVersions(test.id)
   // Сервер отдаёт версии от новой к старой.

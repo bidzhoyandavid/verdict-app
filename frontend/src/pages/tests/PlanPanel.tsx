@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { useMetrics } from '@/api/catalog'
 import { ApiError } from '@/api/client'
 import {
-  type PlanIn,
   RANDOMIZATION_UNITS,
   REQUIRED_ANSWERS,
   type TestCard,
+  useReviewEdit,
   useUpdatePlan,
 } from '@/api/tests'
 import { Alert } from '@/components/ui/alert'
@@ -27,6 +27,9 @@ const NUMBER_FIELDS = [
   'units_per_day',
 ] as const
 const TEXT_FIELDS = ['guardrails', 'exclusions', 'audience', 'decision_rule', 'method'] as const
+
+/** Все поля плана на экране: к ним аналитик привязывает комментарий (S9b-2). */
+export const PLAN_FIELDS = ['randomization_unit', ...NUMBER_FIELDS, ...TEXT_FIELDS]
 
 type Draft = Record<string, string>
 
@@ -53,7 +56,7 @@ function draftOf(test: TestCard): Draft {
 }
 
 /** Что отправлять: обязательные ответы — в `answers`, остальное — в `fields`. */
-function payloadOf(draft: Draft, initial: Draft): PlanIn {
+function payloadOf(draft: Draft, initial: Draft) {
   const fields: Record<string, unknown> = {}
   const answers: Record<string, unknown> = {}
   for (const [name, text] of Object.entries(draft)) {
@@ -68,7 +71,7 @@ function payloadOf(draft: Draft, initial: Draft): PlanIn {
 }
 
 /**
- * S8. План теста: поля дизайна и предрасчёт.
+ * S8, S9. План теста: поля дизайна и предрасчёт.
  *
  * Пересчёт просит сервер той же правкой (`recompute` по умолчанию): показывать
  * рядом с новым полем старую выборку значит врать экраном.
@@ -79,12 +82,15 @@ function payloadOf(draft: Draft, initial: Draft): PlanIn {
 export function PlanPanel({
   test,
   canEdit,
+  reviewing = false,
   edits,
   onEdits,
   flagged = [],
 }: {
   test: TestCard
   canEdit: boolean
+  /** Правит аналитик на проверке (S9b-3): новая версия поверх той, что на экране. */
+  reviewing?: boolean
   edits: PlanEdits
   onEdits: (change: (current: PlanEdits) => PlanEdits) => void
   /** Поля, на которые указал аналитик, вернув тест (S9b-2). */
@@ -94,7 +100,9 @@ export function PlanPanel({
   const metrics = useMetrics()
   const initial = draftOf(test)
   const draft: Draft = { ...initial, ...edits }
-  const save = useUpdatePlan(test.id)
+  const authorSave = useUpdatePlan(test.id)
+  const reviewSave = useReviewEdit(test.id)
+  const save = reviewing ? reviewSave : authorSave
   const failure = save.error instanceof ApiError ? save.error : null
 
   const missing = new Set(test.missing_answers ?? [])
@@ -112,7 +120,8 @@ export function PlanPanel({
   function submit(event: React.FormEvent) {
     event.preventDefault()
     const sent = edits
-    save.mutate(payloadOf(draft, initial), {
+    const payload = payloadOf(draft, initial)
+    const done = {
       // Набранное, пока шёл запрос, остаётся правкой.
       onSuccess: () =>
         onEdits((current) =>
@@ -120,7 +129,13 @@ export function PlanPanel({
             Object.entries(current).filter(([name, value]) => sent[name] !== value),
           ),
         ),
-    })
+    }
+    if (!reviewing) {
+      authorSave.mutate(payload, done)
+    } else if (test.plan) {
+      const { fields, answers } = payload
+      reviewSave.mutate({ version_id: test.plan.id, fields, answers }, done)
+    }
   }
 
   /** Отметка аналитика у поля: цветом и текстом, чтобы её услышал и диктор. */

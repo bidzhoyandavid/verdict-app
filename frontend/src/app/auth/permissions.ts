@@ -10,6 +10,7 @@ export type Permission =
   | 'teams.manage'
   | 'company.context.edit'
   | 'connections.manage'
+  | 'query.confirm'
   | 'catalog.manage'
   | 'catalog.propose'
   | 'catalog.verify'

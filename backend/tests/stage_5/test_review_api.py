@@ -421,3 +421,67 @@ async def test_a_backward_period_is_refused(api: AsyncClient, crew: Crew) -> Non
     await taken(api, crew)
     body = {"sql": SQL, "start": "2026-12-10T00:00:00Z", "end": "2026-12-01T00:00:00Z"}
     assert await refused(api, crew, "POST", "/baseline", body) == (409, "baseline_bad_period")
+
+
+# --- доска: «у кого сейчас» и «Ждут меня» (S6, N2) ------------------------------------------
+
+
+async def waiting_for(api: AsyncClient, crew: Crew, user: User) -> list[str]:
+    """Что видит человек под фильтром «Ждут меня»: у теста — от кого ждут хода."""
+    await sign_in(api, user)
+    response = await api.get(f"{API}/tests?waiting=true")
+    assert response.status_code == 200, response.text
+    cards = [card for column in response.json()["columns"] for card in column["tests"]]
+    assert {card["id"] for card in cards} <= {str(crew.scene.test_id)}
+    return [user_id for card in cards for user_id in card["waiting_on"]]
+
+
+async def test_board_shows_whose_move_it_is(api: AsyncClient, crew: Crew) -> None:
+    author, first, second = crew.product, crew.first, crew.second
+    assert await waiting_for(api, crew, author) == [str(author.id)]
+    assert await waiting_for(api, crew, first) == []
+
+    # В пуле: ход за любым одобряющим, автор ждёт.
+    await sign_in(api, author)
+    await ok(api, crew, "POST", "/submit", {})
+    pool = {str(first.id), str(second.id)}
+    assert set(await waiting_for(api, crew, first)) == pool
+    assert set(await waiting_for(api, crew, second)) == pool
+    assert await waiting_for(api, crew, author) == []
+    # Владелец видит тест, но не одобряет в этой команде.
+    assert await waiting_for(api, crew, crew.owner) == []
+
+    # Взят: только за взявшим.
+    await sign_in(api, first)
+    await ok(api, crew, "POST", "/review/take")
+    assert await waiting_for(api, crew, first) == [str(first.id)]
+    assert await waiting_for(api, crew, second) == []
+
+    # Возвращён: снова за автором, хотя аналитик остаётся на карточке.
+    await sign_in(api, first)
+    version = await version_id(api, crew)
+    await ok(api, crew, "POST", "/review/return", {"version_id": version, "comment": "Эффект"})
+    assert await waiting_for(api, crew, author) == [str(author.id)]
+    assert await waiting_for(api, crew, first) == []
+
+
+async def test_review_of_a_former_approver_waits_for_the_others(
+    api: AsyncClient, crew: Crew, db: AsyncSession
+) -> None:
+    await taken(api, crew)
+    await org.set_team_members(
+        db,
+        company_id=crew.scene.company_id,
+        team_id=crew.scene.team_id,
+        user_ids=[crew.product.id, crew.second.id],
+        actor_id=crew.owner.id,
+    )
+    await db.commit()
+    assert await waiting_for(api, crew, crew.second) == [str(crew.second.id)]
+
+
+async def test_backlog_waits_for_nobody(api: AsyncClient, crew: Crew) -> None:
+    await sign_in(api, crew.product)
+    moved = await api.post(f"{crew.url}/backlog", headers=csrf(api))
+    assert moved.status_code == 200, moved.text
+    assert await waiting_for(api, crew, crew.product) == []

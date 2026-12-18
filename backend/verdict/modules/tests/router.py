@@ -18,7 +18,7 @@ from verdict.modules.auth.deps import DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.org.deps import requires
 from verdict.modules.org.permissions import Permission
-from verdict.modules.tests import service
+from verdict.modules.tests import review, service
 from verdict.modules.tests.deps import (
     ViewTests,
     VisibleTest,
@@ -45,7 +45,7 @@ router = APIRouter(prefix="/tests", tags=["tests"])
 ManageTests = Annotated[Principal, Depends(requires(Permission.MANAGE_TESTS))]
 
 
-def _card(test: Test) -> CardOut:
+def _card(test: Test, waiting_on: list[uuid.UUID]) -> CardOut:
     return CardOut(
         id=test.id,
         name=test.name,
@@ -54,6 +54,7 @@ def _card(test: Test) -> CardOut:
         team_id=test.team_id,
         author_id=test.author_id,
         reviewer_id=test.reviewer_id,
+        waiting_on=waiting_on,
         primary_metric_id=test.primary_metric_id,
         platform=test.platform,
         planned_start=test.planned_start,
@@ -112,9 +113,16 @@ async def test_out(session: DbSession, principal: Principal, test: Test) -> Test
 
 @router.get("", response_model=BoardOut)
 async def board(
-    session: DbSession, principal: ViewTests, team_id: uuid.UUID | None = None, mine: bool = False
+    session: DbSession,
+    principal: ViewTests,
+    team_id: uuid.UUID | None = None,
+    mine: bool = False,
+    waiting: bool = False,
 ) -> BoardOut:
-    """Канбан (S6): семь колонок со счётчиками, карточки внутри."""
+    """Канбан (S6): семь колонок со счётчиками, карточки внутри.
+
+    `mine` — мои тесты, `waiting` — тесты, где следующий ход за мной (N2).
+    """
     team_ids = await visible_team_ids(session, principal)
     if team_id is not None:
         # Фильтр сужает видимое, а не расширяет: чужая команда — пустая доска.
@@ -124,10 +132,13 @@ async def board(
     )
     if mine:
         tests = [test for test in tests if test.author_id == principal.user.id]
+    waiting_on = await review.waiting_on(session, tests=tests)
+    if waiting:
+        tests = [test for test in tests if principal.user.id in waiting_on[test.id]]
 
     by_column: dict[BoardColumn, list[CardOut]] = {column: [] for column in BoardColumn}
     for test in tests:
-        by_column[COLUMN_OF[TestStatus(test.status)]].append(_card(test))
+        by_column[COLUMN_OF[TestStatus(test.status)]].append(_card(test, waiting_on[test.id]))
     return BoardOut(
         columns=[
             ColumnOut(column=column, count=len(cards), tests=cards)

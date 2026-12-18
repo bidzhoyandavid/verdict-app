@@ -371,6 +371,7 @@ export const TEST_CARD = {
   team_id: TEAM.id,
   author_id: ME.id,
   reviewer_id: null,
+  waiting_on: [ME.id],
   primary_metric_id: METRIC.id,
   platform: 'ios',
   planned_start: '2027-01-15',
@@ -385,6 +386,7 @@ export const IDEA_CARD = {
   name: 'Идея про онбординг',
   status: 'backlog',
   column: 'backlog',
+  waiting_on: [],
   primary_metric_id: null,
   planned_start: null,
   // Ждёт четвёртый день: карточка должна покраснеть (S6).
@@ -428,6 +430,7 @@ export const TESTS_ROUTES: Record<string, Handler> = {
     status: 200,
     body: { ...ME, permissions: [...ME.permissions, 'tests.manage', 'tests.view'] },
   },
+  'GET /api/v1/members': { status: 200, body: MEMBERS },
   'GET /api/v1/teams': { status: 200, body: { teams: [TEAM] } },
   'GET /api/v1/catalog/metrics?include_archived=false': {
     status: 200,
