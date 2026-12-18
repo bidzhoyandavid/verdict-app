@@ -1,16 +1,15 @@
-"""Задачи модуля тестов: запрос базовых значений и напоминание о проверке (этап 5)."""
+"""Задачи модуля тестов: базовые значения, напоминания и перевод по дате."""
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from zoneinfo import ZoneInfo
 
 import structlog
 
 from verdict.config import get_settings
 from verdict.modules.notify import service as notify
-from verdict.modules.tests import baseline, letters
+from verdict.modules.tests import baseline, launch, letters
 from verdict.worker import app, worker_sessions
 
 log = structlog.get_logger(__name__)
@@ -40,11 +39,25 @@ async def baseline_later(query_run_id: uuid.UUID) -> None:
 @app.task(name="tests.remind_reviews", queue="mail")
 async def remind_reviews(timestamp: int | None = None) -> int:
     """Напоминает о тестах, которые 2 рабочих дня никто не взял (правило 15.4)."""
-    zone = ZoneInfo(get_settings().business_timezone)
     async with worker_sessions()() as session:
-        reminded = await letters.remind_overdue(session, zone=zone, now=datetime.now(UTC))
+        reminded = await letters.remind_overdue(session, now=datetime.now(UTC))
         await session.commit()
         await notify.deliver_queued(session)
     if reminded:
         log.info("design_reviews_reminded", count=reminded)
     return reminded
+
+
+# Сутки у каждой компании начинаются в свой час, а пояса бывают со сдвигом на
+# 15 и 30 минут: четверть часа — самый грубый шаг, который попадает во все.
+@app.periodic(cron="*/15 * * * *")
+@app.task(name="tests.finish_due", queue="mail")
+async def finish_due(timestamp: int | None = None) -> int:
+    """Переводит в «Пора анализировать» тесты, чья дата остановки наступила (L2)."""
+    async with worker_sessions()() as session:
+        finished = len(await launch.finish_due(session, now=datetime.now(UTC)))
+        await session.commit()
+        await notify.deliver_queued(session)
+    if finished:
+        log.info("tests_finished", count=finished)
+    return finished

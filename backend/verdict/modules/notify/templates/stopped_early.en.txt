@@ -1,0 +1,10 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+The test "{{ test_name }}" was stopped early. Stopped by: {{ actor_name or 'A colleague' }}. Reason: {{ stop_reason }}.
+
+Details:
+{{ details }}
+
+The analysis is still possible, but the report will say that the test was stopped early.
+
+Open the test: {{ link }}

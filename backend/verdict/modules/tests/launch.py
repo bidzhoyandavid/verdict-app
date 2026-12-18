@@ -24,7 +24,7 @@ from verdict.modules.audit import service as audit
 from verdict.modules.org import service as org
 from verdict.modules.org.models import User
 from verdict.modules.org.permissions import Permission, can
-from verdict.modules.tests import plan_diff, repo, review, service, transitions
+from verdict.modules.tests import letters, plan_diff, repo, review, service, transitions
 from verdict.modules.tests.models import (
     ApprovalDecision,
     ApprovalKind,
@@ -118,7 +118,7 @@ async def start(
     _require_status(test, TestStatus.APPROVED)
     await _require_no_pending(session, test=test)
 
-    zone = await _zone(session, test=test)
+    zone = await org.company_zone(session, test.company_id)
     approved_on = test.status_changed_at.astimezone(zone).date()
     if not approved_on <= started_on <= now.astimezone(zone).date():
         raise ConflictError("start_date_invalid")
@@ -157,7 +157,7 @@ async def move_start(
     test = await _lock(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
     _require_status(test, TestStatus.APPROVED)
     text = _require_reason(reason)
-    if planned_start < now.astimezone(await _zone(session, test=test)).date():
+    if planned_start < now.astimezone(await org.company_zone(session, test.company_id)).date():
         raise ConflictError("planned_start_in_past")
     before, test.planned_start = test.planned_start, planned_start
     audit.record(
@@ -214,7 +214,7 @@ async def request_change(
         actor_id=actor_id,
         draft=service.merge_edit(base, fields=fields, answers=answers),
     )
-    await _check_change(session, test=test, base=base, version=version, now=now)
+    diff = await _check_change(session, test=test, base=base, version=version, now=now)
     await service.freeze_plan_version(
         session, company_id=company_id, actor_id=actor_id, version_id=version.id
     )
@@ -233,6 +233,10 @@ async def request_change(
     _record(session, change=change, actor_id=actor_id, action="requested")
     if actor_id in reviewers:
         await _approve(session, test=test, change=change, actor_id=actor_id, comment="", now=now)
+    else:
+        await letters.change_requested(
+            session, test=test, change=change, approvers=reviewers, diff=diff
+        )
     return change
 
 
@@ -321,7 +325,7 @@ async def return_change(
     text = comment.strip()
     if not text:
         raise ConflictError("return_comment_required")
-    await review.record_decision(
+    approval = await review.record_decision(
         session,
         test=test,
         version=await _version(session, test=test, version_id=change.version_id),
@@ -331,6 +335,7 @@ async def return_change(
         kind=ApprovalKind.PLAN_CHANGE,
     )
     _close(change, PlanChangeStatus.RETURNED, now=now)
+    await letters.change_decided(session, test=test, change=change, approval=approval)
     await _finish_if_due(session, test=test, now=now)
     return change
 
@@ -385,13 +390,20 @@ async def stop_early(
     test.stopped_at = now.astimezone(UTC)
     test.stop_reason = reason
     test.stop_details = text
-    return await transitions.move(
+    await transitions.move(
         session,
         test=test,
         target=TestStatus.STOPPED_EARLY,
         actor_id=actor_id,
         details={"reason": reason.value},
     )
+    await letters.stopped_early(
+        session,
+        test=test,
+        actor_id=actor_id,
+        approvers=await review.eligible_reviewers(session, test=test),
+    )
+    return test
 
 
 async def finish_due(session: AsyncSession, *, now: datetime) -> list[Test]:
@@ -408,7 +420,9 @@ async def finish_due(session: AsyncSession, *, now: datetime) -> list[Test]:
     for test in candidates:
         if not await org.is_company_active(session, test.company_id):
             continue
-        if await repo.pending_change(session, company_id=test.company_id, test_id=test.id):
+        change = await repo.pending_change(session, company_id=test.company_id, test_id=test.id)
+        if change is not None:
+            await _remind_to_decide(session, test=test, change=change, now=now)
             continue
         if await _finish_if_due(session, test=test, now=now):
             finished.append(test)
@@ -444,7 +458,7 @@ class Overview:
 
 
 async def overview(session: AsyncSession, *, test: Test, actor: User, now: datetime) -> Overview:
-    zone = await _zone(session, test=test)
+    zone = await org.company_zone(session, test.company_id)
     today = now.astimezone(zone).date()
     versions = {
         version.id: version
@@ -505,7 +519,7 @@ async def _approve(
 ) -> None:
     base = await _version(session, test=test, version_id=change.base_version_id)
     version = await _version(session, test=test, version_id=change.version_id)
-    await review.record_decision(
+    approval = await review.record_decision(
         session,
         test=test,
         version=version,
@@ -517,6 +531,13 @@ async def _approve(
     test.planned_stop = _stop_under(test, base=base, version=version)
     test.approved_version_id = version.id
     _close(change, PlanChangeStatus.APPROVED, now=now)
+    await letters.change_decided(
+        session,
+        test=test,
+        change=change,
+        approval=approval,
+        diff=plan_diff.compare(base, version),
+    )
     # Пока просьба ждала, и новая дата могла пройти: тогда тест сразу в анализ.
     await _finish_if_due(session, test=test, now=now)
 
@@ -537,7 +558,7 @@ async def _check_change(
     review.require_ready(version)
     stop = _stop_under(test, base=base, version=version)
     if stop != test.planned_stop and stop is not None:
-        zone = await _zone(session, test=test)
+        zone = await org.company_zone(session, test.company_id)
         if stop < now.astimezone(zone).date():
             raise ConflictError("stop_date_in_past")
     return changes
@@ -552,12 +573,32 @@ def _stop_under(test: Test, *, base: TestPlanVersion, version: TestPlanVersion) 
     return test.started_on + timedelta(days=days)
 
 
-async def _finish_if_due(session: AsyncSession, *, test: Test, now: datetime) -> bool:
+async def _remind_to_decide(
+    session: AsyncSession, *, test: Test, change: PlanChange, now: datetime
+) -> None:
+    """Дата пришла, решения нет: один раз сказать, что тест его ждёт."""
+    if change.overdue_notified_at is not None or not await _is_due(session, test=test, now=now):
+        return
+    await letters.change_overdue(
+        session,
+        test=test,
+        change=change,
+        approvers=await review.eligible_reviewers(session, test=test),
+    )
+    change.overdue_notified_at = now.astimezone(UTC)
+
+
+async def _is_due(session: AsyncSession, *, test: Test, now: datetime) -> bool:
     if TestStatus(test.status) is not TestStatus.RUNNING or test.planned_stop is None:
         return False
-    zone = await _zone(session, test=test)
-    if now.astimezone(zone).date() < test.planned_stop:
+    zone = await org.company_zone(session, test.company_id)
+    return now.astimezone(zone).date() >= test.planned_stop
+
+
+async def _finish_if_due(session: AsyncSession, *, test: Test, now: datetime) -> bool:
+    if test.planned_stop is None or not await _is_due(session, test=test, now=now):
         return False
+    zone = await org.company_zone(session, test.company_id)
     # Факт остановки — начало плановых суток, а не момент, когда дошла задача:
     # по этой границе этап 7 возьмёт данные.
     test.stopped_at = _midnight(test.planned_stop, zone)
@@ -568,6 +609,7 @@ async def _finish_if_due(session: AsyncSession, *, test: Test, now: datetime) ->
         actor_id=None,
         details={"planned_stop": test.planned_stop.isoformat()},
     )
+    await letters.analysis_due(session, test=test)
     return True
 
 
@@ -653,10 +695,3 @@ async def _version(session: AsyncSession, *, test: Test, version_id: uuid.UUID) 
     if version is None:
         raise NotFoundError("test_plan_version")
     return version
-
-
-async def _zone(session: AsyncSession, *, test: Test) -> ZoneInfo:
-    company = await org.get_company(session, test.company_id)
-    if company is None:
-        raise NotFoundError("company")
-    return ZoneInfo(company.timezone)

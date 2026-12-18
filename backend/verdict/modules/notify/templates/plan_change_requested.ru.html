@@ -1,0 +1,16 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'Коллега' }} просит изменить план теста «{{ test_name }}». Нужно ваше одобрение: до него действует прежний план.</p>
+  <p>Причина:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ reason }}</p>
+  <ul>
+  {% for change in changes %}
+    <li>{{ change.name }}: {% if change.before is none %}изменено{% else %}{{ change.before }} → {{ change.after }}{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% with label = 'Рассмотреть изменение' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что вы одобряете тесты команды в Verdict.
+{% endblock %}

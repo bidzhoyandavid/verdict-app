@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -146,6 +147,14 @@ async def get_company(session: AsyncSession, company_id: uuid.UUID) -> Company |
 async def is_company_active(session: AsyncSession, company_id: uuid.UUID) -> bool:
     company = await repo.get_company(session, company_id)
     return company is not None and company.status == CompanyStatus.ACTIVE
+
+
+async def company_zone(session: AsyncSession, company_id: uuid.UUID) -> ZoneInfo:
+    """Пояс, по которому у компании начинаются сутки и рабочие дни."""
+    company = await repo.get_company(session, company_id)
+    if company is None:
+        raise NotFoundError("company")
+    return ZoneInfo(company.timezone)
 
 
 async def active_owner_ids(session: AsyncSession, company_id: uuid.UUID) -> list[uuid.UUID]:

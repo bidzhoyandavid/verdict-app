@@ -6,7 +6,6 @@ from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -97,24 +96,11 @@ class Settings(BaseSettings):
     invite_ttl_days: int = Field(default=7, ge=1)
     reset_ttl_minutes: int = Field(default=60, ge=5)
 
-    # По какому поясу считать рабочие дни в напоминаниях (правило 15.4).
-    business_timezone: str = "Europe/Moscow"
-
     @field_validator("database_url")
     @classmethod
     def _postgres_only(cls, value: str) -> str:
         if not value.startswith(("postgresql://", "postgres://", "postgresql+psycopg://")):
             raise ValueError("DATABASE_URL: поддерживается только PostgreSQL")
-        return value
-
-    @field_validator("business_timezone")
-    @classmethod
-    def _known_timezone(cls, value: str) -> str:
-        # Опечатка должна остановить запуск, а не напоминания через два дня.
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as error:
-            raise ValueError(f"BUSINESS_TIMEZONE: неизвестный пояс {value}") from error
         return value
 
     @model_validator(mode="after")

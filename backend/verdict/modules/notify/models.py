@@ -43,6 +43,13 @@ class NotificationKind(StrEnum):
     DESIGN_RETURNED = "design_returned"
     DESIGN_APPROVED = "design_approved"
     DESIGN_PLAN_CHANGED = "design_plan_changed"
+    # Тест после одобрения (этап 6, S15).
+    PLAN_CHANGE_REQUESTED = "plan_change_requested"
+    PLAN_CHANGE_APPROVED = "plan_change_approved"
+    PLAN_CHANGE_RETURNED = "plan_change_returned"
+    PLAN_CHANGE_OVERDUE = "plan_change_overdue"
+    ANALYSIS_DUE = "analysis_due"
+    STOPPED_EARLY = "stopped_early"
 
 
 class NotificationStatus(StrEnum):

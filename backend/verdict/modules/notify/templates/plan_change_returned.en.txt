@@ -1,0 +1,8 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+The plan change of the test "{{ test_name }}" was refused, and the old plan is in force. Decided by: {{ actor_name or 'A colleague' }}.
+
+Comment:
+{{ comment }}
+
+Open the test: {{ link }}

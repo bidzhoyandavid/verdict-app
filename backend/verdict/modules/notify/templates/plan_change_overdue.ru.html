@@ -1,0 +1,11 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>Дата остановки теста «{{ test_name }}» наступила ({{ planned_stop }}), а просьба изменить план не рассмотрена. Тест продолжает идти и ждёт решения аналитика.</p>
+  <p>Почему просят изменить план:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ reason }}</p>
+  {% with label = 'Открыть тест' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что вы одобряете тесты команды, ведёте этот тест или просили изменить план.
+{% endblock %}

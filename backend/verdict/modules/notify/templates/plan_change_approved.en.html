@@ -1,0 +1,18 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>The plan of the test "{{ test_name }}" has changed, and the new version is in force. Approved by: {{ actor_name or 'A colleague' }}.{% if planned_stop %} Planned stop: {{ planned_stop }}.{% endif %}</p>
+  <ul>
+  {% for change in changes %}
+    <li>{{ change.name }}: {% if change.before is none %}changed{% else %}{{ change.before }} → {{ change.after }}{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% if comment %}
+  <p>Comment:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
+  {% endif %}
+  {% with label = 'Open the test' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this email because you run this test or asked for the plan change.
+{% endblock %}

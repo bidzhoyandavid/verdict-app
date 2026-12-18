@@ -1,0 +1,16 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'A colleague' }} asks to change the plan of the test "{{ test_name }}". It needs your approval: until then the old plan is in force.</p>
+  <p>Reason:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ reason }}</p>
+  <ul>
+  {% for change in changes %}
+    <li>{{ change.name }}: {% if change.before is none %}changed{% else %}{{ change.before }} → {{ change.after }}{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% with label = 'Review the change' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this email because you approve this team's tests in Verdict.
+{% endblock %}

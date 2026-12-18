@@ -1,0 +1,14 @@
+Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!
+
+План теста «{{ test_name }}» изменён, новая версия действует. Одобрение: {{ actor_name or 'Коллега' }}.{% if planned_stop %} Плановая остановка: {{ planned_stop }}.{% endif %}
+
+{% for change in changes %}
+- {{ change.name }}: {% if change.before is none %}изменено{% else %}{{ change.before }} → {{ change.after }}{% endif %}{{ '\n' }}
+{%- endfor %}
+
+{% if comment %}
+Комментарий:
+{{ comment }}
+
+{% endif %}
+Открыть тест: {{ link }}

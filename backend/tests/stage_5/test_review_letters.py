@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -96,7 +95,7 @@ async def sent_at(db: AsyncSession, scene: Scene, moment: datetime) -> None:
 
 
 async def remind(db: AsyncSession, now: datetime) -> None:
-    await letters.remind_overdue(db, zone=MOSCOW, now=now)
+    await letters.remind_overdue(db, now=now)
     await db.commit()
 
 
@@ -275,11 +274,6 @@ def test_working_days_follow_the_local_calendar() -> None:
     assert add_working_days(start, 2, zone=MOSCOW) == datetime(2026, 12, 23, 1, tzinfo=MOSCOW)
 
 
-def test_unknown_timezone_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="BUSINESS_TIMEZONE"):
-        Settings(business_timezone="Europe/Moskva")
-
-
 # --- напоминание -----------------------------------------------------------------------------
 
 
@@ -308,6 +302,20 @@ async def test_reminder_about_a_chosen_analyst_skips_the_rest_of_the_pool(
     await sent_at(db, scene, WEDNESDAY)
     await remind(db, WEDNESDAY + timedelta(days=3))
     assert await sent_to(db, scene, K.DESIGN_REVIEW_OVERDUE) == {scene.owner_id, scene.second_id}
+
+
+async def test_working_days_follow_the_company_timezone(db: AsyncSession, scene: Scene) -> None:
+    """22:00 воскресенья по UTC: в Москве уже понедельник, в Лос-Анджелесе — нет."""
+    company = await org.get_company(db, scene.company_id)
+    assert company is not None
+    company.timezone = "America/Los_Angeles"
+    sunday = datetime(2026, 12, 20, 22, tzinfo=UTC)
+    await submit(db, scene)
+    await sent_at(db, scene, sunday)
+    await remind(db, sunday + timedelta(days=2))
+    assert await sent_to(db, scene, K.DESIGN_REVIEW_OVERDUE) == set()
+    await remind(db, sunday + timedelta(days=3))
+    assert scene.owner_id in await sent_to(db, scene, K.DESIGN_REVIEW_OVERDUE)
 
 
 async def test_weekend_does_not_count(db: AsyncSession, scene: Scene) -> None:

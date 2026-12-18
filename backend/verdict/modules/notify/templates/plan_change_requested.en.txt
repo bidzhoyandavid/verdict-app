@@ -1,0 +1,12 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+{{ actor_name or 'A colleague' }} asks to change the plan of the test "{{ test_name }}". It needs your approval: until then the old plan is in force.
+
+Reason:
+{{ reason }}
+
+{% for change in changes %}
+- {{ change.name }}: {% if change.before is none %}changed{% else %}{{ change.before }} → {{ change.after }}{% endif %}{{ '\n' }}
+{%- endfor %}
+
+Review the change: {{ link }}

@@ -1,0 +1,5 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+The test "{{ test_name }}" has reached its planned stop date ({{ planned_stop }}). Stop it in your split system and start the analysis by the approved plan.
+
+Open the test: {{ link }}

@@ -1,0 +1,18 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>План теста «{{ test_name }}» изменён, новая версия действует. Одобрение: {{ actor_name or 'Коллега' }}.{% if planned_stop %} Плановая остановка: {{ planned_stop }}.{% endif %}</p>
+  <ul>
+  {% for change in changes %}
+    <li>{{ change.name }}: {% if change.before is none %}изменено{% else %}{{ change.before }} → {{ change.after }}{% endif %}</li>
+  {% endfor %}
+  </ul>
+  {% if comment %}
+  <p>Комментарий:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
+  {% endif %}
+  {% with label = 'Открыть тест' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что вы ведёте этот тест или просили изменить план.
+{% endblock %}
