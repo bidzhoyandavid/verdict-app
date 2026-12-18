@@ -14,15 +14,23 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import ConflictError, ForbiddenError, register_messages
 from verdict.modules.audit import service as audit
 from verdict.modules.catalog import service as catalog
-from verdict.modules.catalog.models import MetricVersion
+from verdict.modules.catalog.models import CatalogStatus, MetricVersion
 from verdict.modules.org import service as org
-from verdict.modules.tests import repo, schemas, service, transitions
+from verdict.modules.tests import (
+    attention,
+    plan_diff,
+    repo,
+    schemas,
+    service,
+    transitions,
+)
 from verdict.modules.tests.models import (
     Approval,
     ApprovalDecision,
@@ -31,6 +39,7 @@ from verdict.modules.tests.models import (
     TestPlanVersion,
     TestStatus,
 )
+from verdict.modules.tests.overlaps import OverlapLevel
 
 register_messages(
     {
@@ -83,6 +92,10 @@ register_messages(
         "metric_sql_not_verified": {
             "ru": "У главной метрики нет проверенного SQL: сначала проверьте его в каталоге.",
             "en": "The primary metric has no verified SQL: verify it in the catalog first.",
+        },
+        "plan_unchanged": {
+            "ru": "В плане ничего не изменилось.",
+            "en": "Nothing in the plan has changed.",
         },
         "return_comment_required": {
             "ru": "Напишите, что исправить: без комментария вернуть нельзя.",
@@ -140,13 +153,7 @@ async def submit(
         raise ConflictError("test_not_in_design")
     service.require_form(test)
     version = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
-    missing = service.missing_answers(version)
-    if version is None or missing or not version.estimate:
-        raise ConflictError(
-            "review_not_ready",
-            {"missing_answers": missing, "estimate": bool(version and version.estimate)},
-        )
-
+    version = _require_ready(version)
     assigned = await _choose_reviewer(session, test=test, wanted=reviewer_id)
     version = await _pin_and_freeze(session, test=test, version=version, actor_id=actor_id)
     test.reviewer_id = assigned
@@ -214,6 +221,89 @@ async def take(
     return test
 
 
+async def edit_plan(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    version_id: uuid.UUID,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None = None,
+) -> tuple[TestPlanVersion, list[plan_diff.Change]]:
+    """Правка аналитика (S9b-3): новая версия с пересчётом и список «было — стало».
+
+    Меняет план только взявший проверку (раздел 16). Отправленная автором
+    версия цела: по списку изменений автор видит, что именно поправили.
+    """
+    test, before = await _open_review(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        test_id=test_id,
+        version_id=version_id,
+    )
+    after = await service.append_edit(
+        session, test=test, actor_id=actor_id, fields=fields, answers=answers
+    )
+    await service.recompute(session, version=after)
+    changes = plan_diff.compare(before, after)
+    if not any(change.group is plan_diff.ChangeGroup.PLAN for change in changes):
+        raise ConflictError("plan_unchanged")
+    await session.flush()
+    return after, changes
+
+
+async def find_attention(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[attention.Attention]:
+    """«На что обратить внимание» (R2): собрать факты и отдать их правилам."""
+    test = await service.get_test(session, company_id=company_id, test_id=test_id)
+    version = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
+    metric = (
+        await catalog.get_metric(session, company_id=company_id, metric_id=test.primary_metric_id)
+        if test.primary_metric_id is not None
+        else None
+    )
+    metric_version = await _metric_version(session, test=test)
+    pinned = version.metric_version_id if version is not None else None
+    overlapping = await service.find_overlaps(session, company_id=company_id, test_id=test_id)
+    similar = await service.similar_tests(session, company_id=company_id, test_id=test_id)
+    return attention.find(
+        attention.Facts(
+            randomization_unit=(
+                plan_diff.merged_fields(version).get("randomization_unit") if version else None
+            ),
+            estimate=dict(version.estimate or {}) if version else {},
+            metric_unit=metric.unit if metric else None,
+            metric_archived=metric is not None and metric.status == CatalogStatus.ARCHIVED,
+            metric_sql_verified=(
+                metric_version is not None and metric_version.verified_at is not None
+            ),
+            metric_sql_changed=(
+                pinned is not None and metric_version is not None and metric_version.id != pinned
+            ),
+            # Одной общей платформы мало: у веб-команды так пересекалось бы всё
+            # со всем, и на блок перестали бы смотреть. То же с «той же командой»
+            # у похожих тестов.
+            overlaps=tuple(
+                {
+                    "test_id": str(item.test_id),
+                    "name": item.name,
+                    "reasons": [reason.value for reason in item.reasons],
+                }
+                for item in overlapping
+                if item.level is not OverlapLevel.LOW
+            ),
+            similar=tuple(
+                {"test_id": str(item.test.id), "name": item.test.name}
+                for item in similar
+                if item.same_metric
+            ),
+        )
+    )
+
+
 async def approve(
     session: AsyncSession,
     *,
@@ -235,6 +325,8 @@ async def approve(
         test_id=test_id,
         version_id=version_id,
     )
+    # Аналитик сам мог убрать ответ или базовое значение своей правкой.
+    _require_ready(version)
     metric_version = await _metric_version(session, test=test)
     if metric_version is None or metric_version.verified_at is None:
         raise ConflictError("metric_sql_not_verified")
@@ -326,6 +418,17 @@ async def _choose_reviewer(
     if wanted is not None and wanted not in eligible:
         raise ConflictError("reviewer_not_eligible")
     return wanted
+
+
+def _require_ready(version: TestPlanVersion | None) -> TestPlanVersion:
+    """Обязательные ответы и предрасчёт (T3, S8b): без них подписывать нечего."""
+    missing = service.missing_answers(version)
+    if version is None or missing or not version.estimate:
+        raise ConflictError(
+            "review_not_ready",
+            {"missing_answers": missing, "estimate": bool(version and version.estimate)},
+        )
+    return version
 
 
 def _require_in_review(test: Test) -> None:

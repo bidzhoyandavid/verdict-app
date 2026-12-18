@@ -14,7 +14,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from verdict.modules.analysis import power
 from verdict.modules.auth.deps import DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.org import service as org
@@ -269,9 +268,7 @@ async def update_plan(
         answers=payload.answers,
     )
     if payload.recompute:
-        estimate = await _recompute(session, company_id=company_id, version=version)
-        if estimate is not None:
-            version.estimate = estimate
+        await service.recompute(session, version=version)
     await session.commit()
     return await _test_out(session, principal, test)
 
@@ -329,59 +326,3 @@ def _draft(payload: TestIn) -> service.TestDraft:
         planned_start=payload.planned_start,
         primary_metric_id=payload.primary_metric_id,
     )
-
-
-async def _recompute(
-    session: DbSession, *, company_id: uuid.UUID, version: TestPlanVersion
-) -> dict[str, object] | None:
-    """Предрасчёт по плану, если в нём уже есть базовое значение и эффект.
-
-    Нет их — предрасчёта нет: пустые числа честнее выдуманных, а экран в этом
-    состоянии показывает «нужно базовое значение» (S8).
-    """
-    plan = version.plan or {}
-    answers = version.answers or {}
-    baseline_value = plan.get("baseline_value")
-    effect = plan.get("expected_effect", answers.get("expected_effect"))
-    if baseline_value is None or effect is None:
-        return None
-
-    estimate = await service.estimate_for_test(
-        session,
-        company_id=company_id,
-        test_id=version.test_id,
-        baseline=power.Baseline(
-            value=float(baseline_value),
-            std=_float_or_none(plan.get("baseline_std")),
-            units_per_day=_float_or_none(plan.get("units_per_day")),
-        ),
-        effect=float(effect),
-        design=power.Design(
-            variants=int(plan.get("variants") or answers.get("variants") or 2),
-            shares=tuple(float(share) for share in plan.get("shares", []) or ()),
-        ),
-    )
-    return {
-        "metric_type": estimate.metric_type,
-        "baseline": estimate.baseline,
-        "mde_absolute": estimate.mde_absolute,
-        "mde_relative": estimate.mde_relative,
-        "alpha": estimate.alpha,
-        "power": estimate.power,
-        "comparisons": estimate.comparisons,
-        "alpha_per_comparison": estimate.alpha_per_comparison,
-        "sample_per_group": estimate.sample_per_group,
-        "sample_total": estimate.sample_total,
-        "days": estimate.days,
-        "units_per_day": estimate.units_per_day,
-        "shares": list(estimate.shares),
-    }
-
-
-def _float_or_none(value: object) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        return float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
