@@ -358,6 +358,7 @@ async def update_plan_fields(
     fields: dict[str, Any],
     answers: dict[str, Any] | None = None,
     estimate: dict[str, Any] | None = None,
+    baseline_run_id: uuid.UUID | None = None,
 ) -> TestPlanVersion:
     """Правка полей плана: поверх последней версии создаётся следующая.
 
@@ -370,7 +371,13 @@ async def update_plan_fields(
     if TestStatus(test.status) not in DESIGN_STATUSES:
         raise ConflictError("test_not_in_design")
     return await append_edit(
-        session, test=test, actor_id=actor_id, fields=fields, answers=answers, estimate=estimate
+        session,
+        test=test,
+        actor_id=actor_id,
+        fields=fields,
+        answers=answers,
+        estimate=estimate,
+        baseline_run_id=baseline_run_id,
     )
 
 
@@ -382,35 +389,52 @@ async def append_edit(
     fields: dict[str, Any],
     answers: dict[str, Any] | None = None,
     estimate: dict[str, Any] | None = None,
+    baseline_run_id: uuid.UUID | None = None,
 ) -> TestPlanVersion:
     """Правка поверх последней версии — автора в дизайне или аналитика на проверке.
 
     Тест уже под блокировкой, право править проверил вызывающий.
     """
     latest = await repo.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    draft = merge_edit(
+        latest,
+        fields=fields,
+        answers=answers,
+        estimate=estimate,
+        baseline_run_id=baseline_run_id,
+    )
+    return await append_version(session, test=test, actor_id=actor_id, draft=draft)
+
+
+def merge_edit(
+    latest: TestPlanVersion | None,
+    *,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None = None,
+    estimate: dict[str, Any] | None = None,
+    baseline_run_id: uuid.UUID | None = None,
+) -> PlanDraft:
+    """Что получится после правки. Отдельно от записи: ассистент правку показывает."""
+    old_plan = dict(latest.plan) if latest else {}
     answers = answers or {}
     # Одно имя может лежать и в плане, и в ответах, и главным считается план.
     # Новый ответ обязан вытеснить старое поле, иначе правка ничего не изменит.
-    kept = {
-        name: value
-        for name, value in (latest.plan if latest else {}).items()
-        if name not in answers
-    }
-    merged_plan = schemas.validate_plan({**kept, **fields})
-    # Предрасчёт при правке поля устаревает. Передали новый — берём его, не
-    # передали — версия приходит без него, и его считает `recompute`.
-    return await append_version(
-        session,
-        test=test,
-        actor_id=actor_id,
-        draft=PlanDraft(
-            plan=merged_plan,
-            estimate=estimate or {},
-            answers={**(latest.answers if latest else {}), **answers},
-            metric_version_id=latest.metric_version_id if latest else None,
-            example_version_id=latest.example_version_id if latest else None,
-            baseline_run_id=latest.baseline_run_id if latest else None,
-        ),
+    kept = {name: value for name, value in old_plan.items() if name not in answers}
+    plan = schemas.validate_plan({**kept, **fields})
+    # Базовое значение сменили, а запрос не назвали — значит, ввели руками, и
+    # ссылка на прежний запрос стала бы неправдой о том, откуда число.
+    same_baseline = plan.get("baseline_value") == old_plan.get("baseline_value")
+    if baseline_run_id is None and latest is not None and same_baseline:
+        baseline_run_id = latest.baseline_run_id
+    return PlanDraft(
+        plan=plan,
+        # Предрасчёт при правке поля устаревает. Передали новый — берём его, не
+        # передали — версия приходит без него, и его считает `recompute`.
+        estimate=estimate or {},
+        answers={**(latest.answers if latest else {}), **answers},
+        metric_version_id=latest.metric_version_id if latest else None,
+        example_version_id=latest.example_version_id if latest else None,
+        baseline_run_id=baseline_run_id,
     )
 
 
@@ -441,6 +465,35 @@ async def recompute(session: AsyncSession, *, version: TestPlanVersion) -> None:
         ),
     )
     version.estimate = estimate.as_dict()
+
+
+async def preview_edit(
+    session: AsyncSession,
+    *,
+    test: Test,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None = None,
+) -> tuple[TestPlanVersion, list[plan_diff.Change]]:
+    """Правка без записи: что изменится и какими станут числа (R3).
+
+    Возвращает версию, от которой считали, — применять правку нужно к ней же.
+    """
+    latest = await repo.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    if latest is None:
+        raise NotFoundError("test_plan_version")
+    draft = merge_edit(latest, fields=fields, answers=answers)
+    # Объект в сессию не добавляется: это черновик для сравнения, не строка.
+    shown = TestPlanVersion(
+        test_id=test.id,
+        company_id=test.company_id,
+        plan=draft.plan,
+        estimate=draft.estimate,
+        answers=draft.answers,
+        metric_version_id=draft.metric_version_id,
+        baseline_run_id=draft.baseline_run_id,
+    )
+    await recompute(session, version=shown)
+    return latest, plan_diff.compare(latest, shown)
 
 
 async def plan_changes(

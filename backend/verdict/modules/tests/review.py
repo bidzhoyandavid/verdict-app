@@ -230,6 +230,7 @@ async def edit_plan(
     version_id: uuid.UUID,
     fields: dict[str, Any],
     answers: dict[str, Any] | None = None,
+    baseline_run_id: uuid.UUID | None = None,
 ) -> tuple[TestPlanVersion, list[plan_diff.Change]]:
     """Правка аналитика (S9b-3): новая версия с пересчётом и список «было — стало».
 
@@ -244,11 +245,19 @@ async def edit_plan(
         version_id=version_id,
     )
     after = await service.append_edit(
-        session, test=test, actor_id=actor_id, fields=fields, answers=answers
+        session,
+        test=test,
+        actor_id=actor_id,
+        fields=fields,
+        answers=answers,
+        baseline_run_id=baseline_run_id,
     )
     await service.recompute(session, version=after)
     changes = plan_diff.compare(before, after)
-    if not any(change.group is plan_diff.ChangeGroup.PLAN for change in changes):
+    # Одни пересчитанные числа правкой не считаются, а новый запрос с тем же
+    # ответом — считается: сменилось то, под чем подписываются.
+    edited = {plan_diff.ChangeGroup.PLAN, plan_diff.ChangeGroup.BASELINE_SQL}
+    if not any(change.group in edited for change in changes):
         raise ConflictError("plan_unchanged")
     await session.flush()
     return after, changes
@@ -447,6 +456,16 @@ async def _require_eligible(
     return eligible
 
 
+async def require_reviewer(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) -> None:
+    """«Проверяющий» раздела 16: взял проверку и всё ещё вправе её вести."""
+    _require_in_review(test)
+    await _require_eligible(session, test=test, actor_id=actor_id)
+    if test.review_taken_at is None:
+        raise ConflictError("review_not_taken")
+    if test.reviewer_id != actor_id:
+        raise ConflictError("review_taken")
+
+
 async def _open_review(
     session: AsyncSession,
     *,
@@ -457,12 +476,7 @@ async def _open_review(
 ) -> tuple[Test, TestPlanVersion]:
     """Решает только взявший проверку и только о последней версии плана."""
     test = await service.lock_test(session, company_id=company_id, test_id=test_id)
-    _require_in_review(test)
-    await _require_eligible(session, test=test, actor_id=actor_id)
-    if test.review_taken_at is None:
-        raise ConflictError("review_not_taken")
-    if test.reviewer_id != actor_id:
-        raise ConflictError("review_taken")
+    await require_reviewer(session, test=test, actor_id=actor_id)
     version = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
     if version is None or version.id != version_id:
         raise ConflictError("plan_version_stale")

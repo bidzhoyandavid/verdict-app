@@ -21,6 +21,7 @@ TASK_MODULES = [
     "verdict.modules.notify.tasks",
     "verdict.modules.warehouse.tasks",
     "verdict.modules.catalog.tasks",
+    "verdict.modules.tests.tasks",
     "verdict.modules.assistant.tasks",
 ]
 

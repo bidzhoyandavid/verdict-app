@@ -139,6 +139,23 @@ async def count_visible_tables(
     return {row[0]: row[1] for row in (await session.execute(stmt)).all()}
 
 
+async def done_runs(
+    session: AsyncSession, *, company_id: uuid.UUID, object_type: str, object_id: uuid.UUID
+) -> list[QueryRun]:
+    """Выполненные запросы объекта, сверху последний."""
+    stmt = (
+        select(QueryRun)
+        .where(
+            QueryRun.company_id == company_id,
+            QueryRun.object_type == object_type,
+            QueryRun.object_id == object_id,
+            QueryRun.status == QueryStatus.DONE,
+        )
+        .order_by(QueryRun.created_at.desc())
+    )
+    return list((await session.scalars(stmt)).all())
+
+
 async def last_successful_run(
     session: AsyncSession, *, company_id: uuid.UUID, object_type: str, object_id: uuid.UUID
 ) -> QueryRun | None:

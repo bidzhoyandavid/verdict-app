@@ -20,6 +20,8 @@ class ChangeGroup(StrEnum):
     ESTIMATE = "estimate"
     # Закреплённая версия SQL метрики.
     METRIC_SQL = "metric_sql"
+    # Запрос, из которого взяты базовые значения.
+    BASELINE_SQL = "baseline_sql"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,15 +40,20 @@ def merged_fields(version: TestPlanVersion) -> dict[str, Any]:
 def compare(before: TestPlanVersion, after: TestPlanVersion) -> list[Change]:
     changes = _changed(ChangeGroup.PLAN, merged_fields(before), merged_fields(after))
     changes += _changed(ChangeGroup.ESTIMATE, before.estimate or {}, after.estimate or {})
-    if before.metric_version_id != after.metric_version_id:
-        changes.append(
-            Change(
-                group=ChangeGroup.METRIC_SQL,
-                field="metric_version_id",
-                before=str(before.metric_version_id) if before.metric_version_id else None,
-                after=str(after.metric_version_id) if after.metric_version_id else None,
+    for group, name in (
+        (ChangeGroup.METRIC_SQL, "metric_version_id"),
+        (ChangeGroup.BASELINE_SQL, "baseline_run_id"),
+    ):
+        old, new = getattr(before, name), getattr(after, name)
+        if old != new:
+            changes.append(
+                Change(
+                    group=group,
+                    field=name,
+                    before=str(old) if old else None,
+                    after=str(new) if new else None,
+                )
             )
-        )
     return changes
 
 

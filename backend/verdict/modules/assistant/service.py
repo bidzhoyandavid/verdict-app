@@ -25,6 +25,7 @@ from verdict.modules.assistant.tools import ToolBox, ToolCallContext
 from verdict.modules.llm.provider import get_provider
 from verdict.modules.llm.service import LLMClient
 from verdict.modules.org import service as org
+from verdict.modules.tests import review
 from verdict.modules.tests import service as tests
 from verdict.modules.tests.models import MessageRole, Test, TestStatus
 
@@ -33,8 +34,8 @@ log = structlog.get_logger(__name__)
 register_messages(
     {
         "assistant_not_in_design": {
-            "ru": "Ассистент работает, пока тест в дизайне.",
-            "en": "The assistant works while the test is in design.",
+            "ru": "Ассистент работает, пока тест в дизайне или на проверке.",
+            "en": "The assistant works while the test is in design or in review.",
         },
     }
 )
@@ -65,8 +66,7 @@ async def send_message(
     разговор с того же места.
     """
     test = await tests.get_test(session, company_id=company_id, test_id=test_id)
-    tests.require_author(test, actor_id)
-    _check_design(test)
+    await _require_speaker(session, test=test, actor_id=actor_id)
 
     history = await tests.list_messages(session, company_id=company_id, test_id=test_id)
     question = conversation.pending_question(history)
@@ -99,7 +99,9 @@ async def advance(
     """
     config = settings or get_settings()
     test = await tests.get_test(session, company_id=request.company_id, test_id=request.test_id)
-    _check_design(test)
+    # Ещё раз, уже в воркере: пока задача ждала очереди, тест могли отправить,
+    # вернуть или одобрить, и собеседник сменился.
+    await _require_speaker(session, test=test, actor_id=request.actor_id or test.author_id)
 
     history = await tests.list_messages(
         session, company_id=request.company_id, test_id=request.test_id
@@ -132,8 +134,9 @@ async def advance(
 def build_toolbox(test: Test, *, settings: Settings) -> ToolBox:
     """Инструменты, разрешённые в нынешнем статусе теста (tech-spec 5.2).
 
-    Набор зависит от статуса, а не от желания модели: план правят только в
-    дизайне, поэтому `update_plan_field` в других статусах просто нет.
+    Набор зависит от статуса, а не от желания модели: в дизайне план пишет
+    `update_plan_field`, на проверке он только предлагается
+    (`propose_plan_change`), а применяет правку аналитик.
     """
     return design.build(test, settings=settings)
 
@@ -156,9 +159,22 @@ async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str
         required_answers=tests.REQUIRED_ANSWERS,
         missing_answers=tests.missing_answers(latest),
         plan=dict(latest.plan) if latest and latest.plan else None,
+        review=(
+            prompt.ReviewState(answers=dict(latest.answers), estimate=dict(latest.estimate))
+            if latest and TestStatus(test.status) is TestStatus.DESIGN_REVIEW
+            else None
+        ),
     )
 
 
-def _check_design(test: Test) -> None:
-    if TestStatus(test.status) not in tests.DESIGN_STATUSES:
+async def _require_speaker(
+    session: AsyncSession, *, test: Test, actor_id: uuid.UUID | None
+) -> None:
+    """С кем ассистент говорит: в дизайне — автор, на проверке — взявший её (R3)."""
+    status = TestStatus(test.status)
+    if status in tests.DESIGN_STATUSES:
+        tests.require_author(test, actor_id)
+    elif status is TestStatus.DESIGN_REVIEW and actor_id is not None:
+        await review.require_reviewer(session, test=test, actor_id=actor_id)
+    else:
         raise ConflictError("assistant_not_in_design")

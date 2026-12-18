@@ -174,7 +174,7 @@ def aggregates(metric: Metric | None, result: QueryResult) -> dict[str, Any]:
 
     Договор с SQL метрики простой и проверяемый: колонка `units` — число
     единиц наблюдения, `value` — значение метрики, `numerator` и
-    `denominator` — для отношения. Чего нет, то не считается: выдумывать
+    `denominator` — для отношения, `std` — разброс среднего. Чего нет, то не считается: выдумывать
     значение по первой попавшейся числовой колонке опаснее, чем не показать
     его вовсе.
 
@@ -190,7 +190,7 @@ def aggregates(metric: Metric | None, result: QueryResult) -> dict[str, Any]:
     }
 
     first = result.rows[0] if result.rows else ()
-    for name in ("units", "value", "numerator", "denominator"):
+    for name in ("units", "value", "std", "numerator", "denominator"):
         index = columns.get(name)
         if index is not None and index < len(first):
             found[name] = _number(first[index])

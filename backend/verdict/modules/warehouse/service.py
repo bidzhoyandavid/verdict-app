@@ -682,6 +682,15 @@ async def successful_check(
     )
 
 
+async def done_runs(
+    session: AsyncSession, *, company_id: uuid.UUID, object_type: str, object_id: uuid.UUID
+) -> list[QueryRun]:
+    """Выполненные запросы объекта: по ним видно, откуда взялось число."""
+    return await repo.done_runs(
+        session, company_id=company_id, object_type=object_type, object_id=object_id
+    )
+
+
 async def list_active_connections(session: AsyncSession, company_id: uuid.UUID) -> list[Connection]:
     """Подключения, на которых можно выполнять запросы (S4b, S5b).
 
