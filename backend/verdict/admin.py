@@ -14,6 +14,7 @@ from verdict.config import get_settings
 from verdict.core.db import make_engine, make_sessionmaker
 from verdict.core.errors import AppError, translate
 from verdict.modules.auth import service as auth
+from verdict.modules.llm.errors import LLMError
 from verdict.modules.notify import service as notify
 from verdict.modules.notify.models import Notification
 from verdict.modules.org import service as org
@@ -95,3 +96,36 @@ async def run_create(*, name: str, owner_email: str, owner_name: str, locale: Lo
 
 async def run_set_status(*, name: str, status: CompanyStatus) -> int:
     return await _report(lambda sessions: set_company_status(sessions, name=name, status=status))
+
+
+async def check_llm() -> int:
+    """`verdict llm check` — кнопка «Проверить модель» до экранов (tech-spec 5.4).
+
+    Настройки провайдера живут в окружении, поэтому первый живой прогон по
+    ключу основателя делается отсюда, а не из браузера: UI настроек придёт
+    вместе с мастером первого запуска.
+    """
+    from verdict.modules.llm import service as llm
+    from verdict.modules.llm.provider import get_provider
+
+    settings = get_settings()
+    async with _sessions() as sessions:
+        try:
+            provider = get_provider(settings)
+        except LLMError as exc:
+            print(f"provider is not configured: {exc.code} ({exc.detail})")
+            return 1
+        result = await llm.check_model(provider, sessions)
+
+    print(f"provider {result.provider}, model {result.model}")
+    if not result.ok:
+        print(f"call failed: {result.error_code} ({result.detail})")
+        return 1
+    price = "unknown" if result.cost_usd is None else f"${result.cost_usd:.6f}"
+    print(
+        f"tools supported: {'yes' if result.tools_supported else 'no'}\n"
+        f"tokens in/out: {result.input_tokens}/{result.output_tokens}, cost estimate {price}\n"
+        f"took {result.duration_ms} ms"
+    )
+    # Модель без инструментов дизайн вести не может — это отказ, а не замечание.
+    return 0 if result.tools_supported else 2

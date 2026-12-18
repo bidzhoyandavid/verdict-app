@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, Numeric, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,6 +37,9 @@ class LLMCall(IdMixin, Base):
     input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     output_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     stop_reason: Mapped[str | None] = mapped_column(String(20))
+    # Оценка стоимости по открытому прайсу (`pricing.py`), а не счёт провайдера:
+    # у клиента цены бывают договорные. Пусто — модели нет в таблице цен.
+    cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 6))
     tool_calls: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     request: Mapped[dict[str, Any]] = mapped_column(JSONB)
     response: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

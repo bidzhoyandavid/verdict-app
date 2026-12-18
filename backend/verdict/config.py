@@ -52,7 +52,17 @@ class Settings(BaseSettings):
     ] = "fake"
     llm_model: str = ""
     llm_api_key: SecretStr = SecretStr("")
+    # Адрес: ресурс Azure или свой сервер OpenAI-совместимой модели.
     llm_base_url: str = ""
+    # Облако клиента: регион Bedrock или Vertex, проект GCP. Ключей здесь нет —
+    # доступ в AWS и GCP выдаётся ролью и сервисным аккаунтом (tech-spec 5.4).
+    llm_region: str = ""
+    llm_project: str = ""
+    llm_api_version: str = "2025-04-01-preview"
+    llm_timeout_seconds: float = 120.0
+    # Потолки цикла ассистента: шагов на одно сообщение и токенов на тест.
+    llm_max_steps: int = 12
+    llm_max_tokens_per_test: int = 400_000
 
     # memory — письма складываются в память процесса (тесты); smtp — настоящая
     # отправка, в dev её ловит Mailpit.

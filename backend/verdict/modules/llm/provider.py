@@ -22,11 +22,31 @@ class LLMProvider(Protocol):
 
 
 def get_provider(settings: Settings) -> LLMProvider:
-    """Провайдер из настроек; читаются в момент вызова, а не при импорте модуля."""
-    # Импорт внутри: настоящие провайдеры потянут SDK, которые не нужны тестам.
+    """Провайдер из настроек; читаются в момент вызова, а не при импорте модуля.
+
+    Импорты внутри функции намеренно: каждый провайдер тянет свой SDK, а в
+    прогонах на фиктивном провайдере они не нужны вовсе.
+    """
     if settings.llm_provider == "fake":
         from verdict.modules.llm.fake import FakeProvider
 
         return FakeProvider(model=settings.llm_model or "fake-model")
-    # Anthropic, Bedrock, Vertex, Azure OpenAI, OpenAI-совместимые — этап 4.
+
+    if settings.llm_provider in {"anthropic", "bedrock", "vertex"}:
+        from verdict.modules.llm.providers import claude
+
+        builders = {
+            "anthropic": claude.anthropic_provider,
+            "bedrock": claude.bedrock_provider,
+            "vertex": claude.vertex_provider,
+        }
+        return builders[settings.llm_provider](settings)
+
+    if settings.llm_provider in {"azure_openai", "openai_compatible"}:
+        from verdict.modules.llm.providers import openai_chat
+
+        if settings.llm_provider == "azure_openai":
+            return openai_chat.azure_provider(settings)
+        return openai_chat.openai_compatible_provider(settings)
+
     raise LLMError(LLMErrorCode.UNSUPPORTED_PROVIDER, detail=settings.llm_provider)
