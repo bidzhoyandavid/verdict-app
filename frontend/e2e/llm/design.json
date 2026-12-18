@@ -13,10 +13,10 @@
             "type": "tool_use",
             "id": "plan_unit",
             "name": "update_plan_field",
-            "input": {"field": "randomization_unit", "value": "user"}
+            "input": { "field": "randomization_unit", "value": "user" }
           }
         ],
-        "usage": {"input_tokens": 1800, "output_tokens": 80}
+        "usage": { "input_tokens": 1800, "output_tokens": 80 }
       }
     },
     {
@@ -29,7 +29,7 @@
             "text": "Записал: делим по пользователям. Теперь введите базовое значение метрики и ожидаемый эффект — посчитаю выборку и срок."
           }
         ],
-        "usage": {"input_tokens": 2000, "output_tokens": 90}
+        "usage": { "input_tokens": 2000, "output_tokens": 90 }
       }
     }
   ]

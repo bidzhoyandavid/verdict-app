@@ -108,7 +108,7 @@ test.describe('@stage4 дизайн теста с ассистентом', () =>
 
   test('ассистент отвечает через воркера и пишет поле плана', async ({ page }) => {
     await signIn(page, owner)
-    await page.goto('/tests');
+    await page.goto('/tests')
 
     await page.getByRole('link', { name: TEST_NAME }).click()
     await expect(page.getByRole('heading', { level: 1, name: TEST_NAME })).toBeVisible()
