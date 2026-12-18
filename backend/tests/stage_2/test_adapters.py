@@ -194,6 +194,20 @@ async def test_ch_lists_tables_and_reads_schema() -> None:
     assert columns["ts"].type == "DateTime"
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT count(*) FROM shop.orders",
+        # Фильтр оставит почти ничего, но прочитать придётся всю таблицу.
+        "SELECT avg(amount) FROM shop.orders WHERE status = 'no such status'",
+    ],
+)
+async def test_pg_estimate_counts_rows_read_not_returned(sql: str) -> None:
+    estimate = await pg().estimate(sql, LIMITS)
+    assert estimate.rows is not None
+    assert estimate.rows > 1000
+
+
 async def test_ch_estimate_before_execute() -> None:
     estimate = await ch().estimate(
         "SELECT user_id FROM shop.events WHERE ts > now() - toIntervalDay(7)", LIMITS
