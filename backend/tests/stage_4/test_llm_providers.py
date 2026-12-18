@@ -328,7 +328,7 @@ def settings_with(**fields: Any) -> Settings:
     return Settings(
         database_url="postgresql://verdict:verdict@localhost:5433/verdict",
         secret_key=SecretStr("test secret"),
-        encryption_keys=SecretStr("dGVzdC1lbmNyeXB0aW9uLWtleS0wMDAwMDAwMDAwMDA="),
+        encryption_keys=SecretStr("dmVyZGljdC10ZXN0LWVuY3J5cHRpb24ta2V5LTAwMDE="),
         **fields,
     )
 

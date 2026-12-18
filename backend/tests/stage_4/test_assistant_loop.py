@@ -101,7 +101,7 @@ async def make_design_test(
 def settings_for(*, max_steps: int = 12, max_tokens: int = 400_000) -> Settings:
     return Settings(
         secret_key="test secret",
-        encryption_keys="dGVzdC1lbmNyeXB0aW9uLWtleS0wMDAwMDAwMDAwMDA=",
+        encryption_keys="dmVyZGljdC10ZXN0LWVuY3J5cHRpb24ta2V5LTAwMDE=",
         llm_max_steps=max_steps,
         llm_max_tokens_per_test=max_tokens,
     )
