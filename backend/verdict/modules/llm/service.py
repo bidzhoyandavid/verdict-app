@@ -103,6 +103,15 @@ class LLMClient:
         )
 
 
+async def tokens_used(session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID) -> int:
+    """Расход токенов на тест (настройка `llm_max_tokens_per_test`).
+
+    Считается по журналу, а не по счётчику в тесте: журнал пишется на каждый
+    вызов, включая отказы, и его нельзя разойтись с правдой.
+    """
+    return await repo.tokens_for_test(session, company_id=company_id, test_id=test_id)
+
+
 async def recent_calls(
     session: AsyncSession, *, company_id: uuid.UUID | None, limit: int = 50
 ) -> list[LLMCall]:

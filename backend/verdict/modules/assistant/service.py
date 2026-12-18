@@ -1,0 +1,165 @@
+"""Публичный интерфейс ассистента: сообщение человека и шаг агента (T10).
+
+Разделение ролей простое. API принимает сообщение, пишет его в переписку и
+ставит задачу — и всё: к модели он не ходит (tech-spec 3.1). Воркер берёт
+задачу и крутит цикл (`loop.py`), пока не будет ответа, вопроса или лимита.
+
+Набор инструментов шага собирается здесь (`build_toolbox`): он зависит от
+статуса теста, а не от того, что модель захочет позвать. Сами инструменты
+дизайна приходят шагом 5 — пока набор пустой, и у модели есть только
+`ask_user`, то есть разговор без действий.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+
+import structlog
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from verdict.config import Settings, get_settings
+from verdict.core.errors import ConflictError, register_messages
+from verdict.modules.assistant import conversation, loop, prompt
+from verdict.modules.assistant.tools import ToolBox, ToolCallContext
+from verdict.modules.llm.provider import get_provider
+from verdict.modules.llm.service import LLMClient
+from verdict.modules.org import service as org
+from verdict.modules.tests import service as tests
+from verdict.modules.tests.models import MessageRole, Test, TestStatus
+
+log = structlog.get_logger(__name__)
+
+register_messages(
+    {
+        "assistant_not_in_design": {
+            "ru": "Ассистент работает, пока тест в дизайне.",
+            "en": "The assistant works while the test is in design.",
+        },
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class StepRequest:
+    """Что нужно шагу: чей тест и от чьего имени он идёт."""
+
+    company_id: uuid.UUID
+    test_id: uuid.UUID
+    actor_id: uuid.UUID | None = None
+    locale: str = "ru"
+
+
+async def send_message(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    test_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    text: str,
+) -> uuid.UUID:
+    """Сообщение человека в чат теста (T10). Шаг агента ставится задачей после commit.
+
+    Ответ на вопрос ассистента отличается от обычной реплики только ссылкой на
+    вызов `ask_user`: цикл по ней соберёт результат инструмента и продолжит
+    разговор с того же места.
+    """
+    test = await tests.get_test(session, company_id=company_id, test_id=test_id)
+    tests.require_author(test, actor_id)
+    _check_design(test)
+
+    history = await tests.list_messages(session, company_id=company_id, test_id=test_id)
+    question = conversation.pending_question(history)
+    context = {"tool_use_id": str(question.context.get("tool_use_id", ""))} if question else {}
+    message = await tests.add_message(
+        session,
+        company_id=company_id,
+        test_id=test_id,
+        role=MessageRole.USER,
+        text=text,
+        context=context,
+        author_id=actor_id,
+    )
+    return message.id
+
+
+async def advance(
+    session: AsyncSession,
+    sessions: async_sessionmaker[AsyncSession],
+    *,
+    request: StepRequest,
+    settings: Settings | None = None,
+    client: LLMClient | None = None,
+    toolbox: ToolBox | None = None,
+) -> loop.RunResult:
+    """Шаг агента в воркере: собрать разговор, покрутить цикл, записать итог.
+
+    `client` и `toolbox` передаются в тестах и эталонных диалогах; в бою
+    провайдер берётся из настроек, набор — из статуса теста.
+    """
+    config = settings or get_settings()
+    test = await tests.get_test(session, company_id=request.company_id, test_id=request.test_id)
+    _check_design(test)
+
+    history = await tests.list_messages(
+        session, company_id=request.company_id, test_id=request.test_id
+    )
+    system = await build_prompt(session, test=test, locale=request.locale)
+    result = await loop.run(
+        session,
+        client=client or LLMClient(get_provider(config), sessions),
+        toolbox=toolbox if toolbox is not None else build_toolbox(test),
+        context=ToolCallContext(
+            company_id=request.company_id,
+            test_id=request.test_id,
+            actor_id=request.actor_id or test.author_id,
+            locale=request.locale,
+        ),
+        system=system,
+        history=conversation.to_llm(history),
+        limits=loop.Limits.from_settings(config),
+    )
+    log.info(
+        "assistant_step",
+        test_id=str(request.test_id),
+        outcome=result.outcome,
+        steps=result.steps,
+        tools=result.tool_calls,
+    )
+    return result
+
+
+def build_toolbox(test: Test) -> ToolBox:
+    """Инструменты, разрешённые в нынешнем статусе теста (tech-spec 5.2).
+
+    Пустой набор — не заглушка: разговор без инструментов тоже должен
+    работать, иначе ассистент молчит, пока нет подключения к хранилищу.
+    Инструменты дизайна добавляются шагом 5.
+    """
+    return ToolBox()
+
+
+async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str:
+    """Системный промпт шага: контекст компании, тест и нынешний черновик плана."""
+    company = await org.get_company(session, test.company_id)
+    latest = await tests.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    return prompt.build(
+        locale=locale,
+        test={
+            "name": test.name,
+            "change": test.change,
+            "hypothesis": test.hypothesis,
+            "audience": test.audience,
+            "platform": test.platform,
+            "planned_start": test.planned_start,
+        },
+        company_context=dict(company.context) if company and company.context else None,
+        required_answers=tests.REQUIRED_ANSWERS,
+        missing_answers=tests.missing_answers(latest),
+        plan=dict(latest.plan) if latest and latest.plan else None,
+    )
+
+
+def _check_design(test: Test) -> None:
+    if TestStatus(test.status) not in tests.DESIGN_STATUSES:
+        raise ConflictError("assistant_not_in_design")

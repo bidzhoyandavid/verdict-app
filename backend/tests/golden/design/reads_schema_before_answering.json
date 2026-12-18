@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {"type": "text", "text": "Посмотрю, что есть в витрине."},
+          {
+            "type": "tool_use",
+            "id": "schema_1",
+            "name": "get_schema",
+            "input": {"table": "shop.orders"}
+          }
+        ],
+        "usage": {"input_tokens": 1700, "output_tokens": 60}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Базовую конверсию возьмём из shop.orders по полю user_id. Считать буду кодом."
+          }
+        ],
+        "usage": {"input_tokens": 2000, "output_tokens": 80}
+      }
+    }
+  ]
+}

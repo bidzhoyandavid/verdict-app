@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.modules.llm.models import LLMCall
@@ -26,3 +26,13 @@ async def list_recent(
         .limit(limit)
     )
     return list((await session.scalars(stmt)).all())
+
+
+async def tokens_for_test(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> int:
+    """Сколько токенов уже потрачено на тест: по нему считается лимит на тест."""
+    stmt = select(func.coalesce(func.sum(LLMCall.input_tokens + LLMCall.output_tokens), 0)).where(
+        LLMCall.company_id == company_id, LLMCall.test_id == test_id
+    )
+    return int((await session.scalar(stmt)) or 0)

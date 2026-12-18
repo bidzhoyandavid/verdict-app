@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "To size the test I need the expected effect. What lift would make this worth shipping?"
+          }
+        ],
+        "usage": {"input_tokens": 1500, "output_tokens": 50}
+      }
+    }
+  ]
+}
