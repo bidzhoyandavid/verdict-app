@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,11 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tests.stage_3.conftest import demo_connection, people
 from tests.stage_5.test_review import add_sql, approve, submit, take
 from tests.stage_5.test_review_api import Crew, crew
-from tests.stage_6.test_launch import start, stop
+from tests.stage_6.test_launch import load, start, stop
 from verdict.config import Settings
 from verdict.modules.tests import service as tests
 
-__all__ = ["analysable", "crew", "files_dir", "people"]
+__all__ = ["analysable", "crew", "files_dir", "longer", "people"]
 
 # Назначения витрины демо: 2000 пользователей поровну в control и variant.
 # Без колонки времени: число единиц не зависит от того, в котором часу идёт тест.
@@ -66,3 +67,10 @@ async def stopped(db: AsyncSession, settings: Settings, crew: Crew, fields: dict
     await start(db, scene)
     await stop(db, scene)
     return crew
+
+
+async def longer(db: AsyncSession, crew: Crew, days: int = 10) -> None:
+    """Демо-тест остановлен в день запуска; окну нужен период длиннее суток."""
+    test = await load(db, crew.scene)
+    test.started_on = (datetime.now(UTC) - timedelta(days=days)).date()
+    await db.commit()

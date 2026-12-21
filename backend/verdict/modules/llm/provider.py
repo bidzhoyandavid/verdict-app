@@ -21,7 +21,7 @@ class LLMProvider(Protocol):
     async def complete(self, request: LLMRequest) -> LLMResponse: ...
 
 
-def get_provider(settings: Settings) -> LLMProvider:
+def get_provider(settings: Settings, *, scenario: str = "design") -> LLMProvider:
     """Провайдер из настроек; читаются в момент вызова, а не при импорте модуля.
 
     Импорты внутри функции намеренно: каждый провайдер тянет свой SDK, а в
@@ -35,8 +35,13 @@ def get_provider(settings: Settings) -> LLMProvider:
         model = settings.llm_model or "fake-model"
         # Запись проигрывается с начала на каждый шаг агента: шаг — это одно
         # сообщение человека, и сценарий сквозного прогона пишется под него.
+        # Каталог записей — по файлу на стадию теста: у дизайна и анализа
+        # разные инструменты, и одна запись на оба не годится.
         if settings.llm_recording:
-            return FakeProvider.from_file(Path(settings.llm_recording), model=model)
+            recording = Path(settings.llm_recording)
+            if recording.is_dir():
+                recording = recording / f"{scenario}.json"
+            return FakeProvider.from_file(recording, model=model)
         return FakeProvider(model=model)
 
     if settings.llm_provider in {"anthropic", "bedrock", "vertex"}:

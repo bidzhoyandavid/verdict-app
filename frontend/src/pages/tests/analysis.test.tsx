@@ -39,7 +39,7 @@ const STOPPED = {
   changes: [],
 }
 
-function tested(status: string) {
+function cardIn(status: string) {
   return {
     ...TEST_IN_DESIGN,
     status,
@@ -109,7 +109,7 @@ function run(more: object = {}) {
 function routes(status: string, runs: object[], more: Record<string, Handler> = {}) {
   return {
     ...DESIGN_ROUTES,
-    [`GET ${API}`]: { status: 200, body: tested(status) },
+    [`GET ${API}`]: { status: 200, body: cardIn(status) },
     [`GET ${API}/analysis`]: { status: 200, body: runs },
     'GET /api/v1/catalog/metrics?include_archived=true': {
       status: 200,

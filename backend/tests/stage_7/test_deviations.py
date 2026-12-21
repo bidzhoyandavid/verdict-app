@@ -24,7 +24,7 @@ from tests.stage_4.conftest import sign_in
 from tests.stage_5.test_review_api import Crew
 from tests.stage_5.test_review_letters import sent_to
 from tests.stage_6.test_launch import load
-from tests.stage_7.conftest import METRIC_SQL
+from tests.stage_7.conftest import METRIC_SQL, longer
 from verdict.config import Settings
 from verdict.core.errors import AppError, ConflictError
 from verdict.modules.analysis import deviations, service, worker
@@ -163,13 +163,6 @@ def test_stored_deviations_skip_what_code_no_longer_knows() -> None:
 # --- прогон -------------------------------------------------------------------------------
 
 
-async def _longer(db: AsyncSession, crew: Crew, days: int = 10) -> None:
-    """Демо-тест остановлен в день запуска; окну нужен период длиннее суток."""
-    test = await load(db, crew.scene)
-    test.started_on = (datetime.now(UTC) - timedelta(days=days)).date()
-    await db.commit()
-
-
 async def _draft(db: AsyncSession, crew: Crew, settings: Settings) -> AnalysisRun:
     run = await service.start(
         db,
@@ -208,7 +201,7 @@ async def _query(db: AsyncSession, run: AnalysisRun) -> Any:
 async def test_query_deviations_rebuild_the_sql(
     db: AsyncSession, settings: Settings, analysable: Crew
 ) -> None:
-    await _longer(db, analysable)
+    await longer(db, analysable)
     run = await _draft(db, analysable, settings)
     before = await _query(db, run)
 
@@ -350,7 +343,7 @@ async def test_a_window_runs_end_to_end(
 ) -> None:
     """Подтверждённое окно доходит до данных: запрос с суженным периодом выполняется."""
     scene = analysable.scene
-    await _longer(db, analysable)
+    await longer(db, analysable)
     run = await _draft(db, analysable, settings)
     run = await _set(db, analysable, settings, run, [{"type": "window", "drop_last_days": 1}])
     run = await service.launch(

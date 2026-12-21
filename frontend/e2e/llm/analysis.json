@@ -1,0 +1,37 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "e2e-model",
+        "stop_reason": "tool_use",
+        "content": [
+          { "type": "text", "text": "Обрежу выбросы сверху по 99-му перцентилю." },
+          {
+            "type": "tool_use",
+            "id": "outliers",
+            "name": "set_analysis_deviations",
+            "input": {
+              "deviations": [
+                { "type": "outliers", "upper_q": 0.99, "instruction": "Обрежь выбросы сверху" }
+              ]
+            }
+          }
+        ],
+        "usage": { "input_tokens": 2100, "output_tokens": 80 }
+      }
+    },
+    {
+      "response": {
+        "model": "e2e-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Записал отклонение. Выборка та же, крайние значения ограничены. Запуск — после подтверждения аналитика, подписавшего план."
+          }
+        ],
+        "usage": { "input_tokens": 2400, "output_tokens": 70 }
+      }
+    }
+  ]
+}

@@ -30,7 +30,8 @@ const backendEnv = {
   // без сети, а цикл агента, инструменты и очередь работают по-настоящему.
   LLM_PROVIDER: 'fake',
   LLM_MODEL: 'e2e-model',
-  LLM_RECORDING: fileURLToPath(new URL('./e2e/llm/design.json', import.meta.url)),
+  // Каталог: по записи на стадию теста — design.json и analysis.json.
+  LLM_RECORDING: fileURLToPath(new URL('./e2e/llm/', import.meta.url)),
   LOG_LEVEL: 'WARNING',
   PYTHONUTF8: '1',
 }

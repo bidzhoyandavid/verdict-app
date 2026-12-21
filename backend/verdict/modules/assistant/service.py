@@ -113,7 +113,7 @@ async def advance(
     system = await build_prompt(session, test=test, locale=request.locale)
     result = await loop.run(
         session,
-        client=client or LLMClient(get_provider(config), sessions),
+        client=client or LLMClient(get_provider(config, scenario=_scenario(test)), sessions),
         toolbox=toolbox if toolbox is not None else build_toolbox(test, settings=config),
         context=ToolCallContext(
             company_id=request.company_id,
@@ -215,3 +215,8 @@ async def _require_speaker(
         return
     else:
         raise ConflictError("assistant_not_in_design")
+
+
+def _scenario(test: Test) -> str:
+    """Стадия разговора для записанной модели (`LLM_RECORDING` — каталог)."""
+    return "analysis" if TestStatus(test.status) in ANALYSIS_STATUSES else "design"
