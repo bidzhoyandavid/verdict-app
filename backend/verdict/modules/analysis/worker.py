@@ -20,11 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.config import Settings
 from verdict.core.errors import AppError, register_messages
-from verdict.modules.analysis import data, query, service
+from verdict.modules.analysis import data, pipeline, query, service, steps
 from verdict.modules.analysis.models import AnalysisRun, AnalysisSource, AnalysisStatus
 from verdict.modules.files import service as files
 from verdict.modules.files import storage
-from verdict.modules.tests import service as tests
 from verdict.modules.warehouse import runner
 
 register_messages(
@@ -41,14 +40,8 @@ register_messages(
 )
 
 
-class StepStatus:
-    RUNNING = "running"
-    DONE = "done"
-    FAILED = "failed"
-
-
-# Конвейер шага 5 подставляет сюда свой расчёт; без него прогон заканчивается
-# на данных — так шаг 4 проверяется отдельно.
+# Расчёт после данных: по умолчанию — конвейер по плану; тесты шага данных
+# подставляют свой, чтобы проверять получение данных отдельно.
 Pipeline = Callable[[AsyncSession, AnalysisRun, dict[str, pd.DataFrame]], Any]
 
 
@@ -57,7 +50,7 @@ async def execute(
     *,
     run_id: uuid.UUID,
     settings: Settings,
-    pipeline: Pipeline | None = None,
+    compute: Pipeline | None = pipeline.compute,
 ) -> AnalysisRun:
     run = await service.get_run_any_company(session, run_id=run_id)
     if run.status != AnalysisStatus.QUEUED:
@@ -68,10 +61,10 @@ async def execute(
 
     try:
         frames = await _fetch(session, run=run, settings=settings)
-        if pipeline is not None:
-            await pipeline(session, run, frames)
+        if compute is not None:
+            await compute(session, run, frames)
     except AppError as error:
-        _fail_step(run)
+        steps.fail_running(run)
         run.status = AnalysisStatus.FAILED
         run.error_code = error.code
         run.error_detail = str(error.details)[:2000]
@@ -90,16 +83,16 @@ async def _fetch(
     session: AsyncSession, *, run: AnalysisRun, settings: Settings
 ) -> dict[str, pd.DataFrame]:
     """Шаг «данные получены»: таблица на метрику и числа о ней."""
-    _step(run, "data", StepStatus.RUNNING)
+    steps.record(run, "data", steps.StepStatus.RUNNING)
     await session.flush()
     if run.source == AnalysisSource.FILE:
         frames = await _from_file(session, run=run, settings=settings)
     else:
         frames = await _from_warehouse(session, run=run, settings=settings)
-    _step(
+    steps.record(
         run,
         "data",
-        StepStatus.DONE,
+        steps.StepStatus.DONE,
         {metric_id: describe(frame) for metric_id, frame in frames.items()},
     )
     await session.flush()
@@ -133,7 +126,7 @@ async def _from_file(
     dataset = await files.get(
         session, company_id=run.company_id, test_id=run.test_id, dataset_id=run.dataset_id
     )
-    version = await _version(session, run=run)
+    version = await service.plan_version(session, run=run)
     return data.from_file(
         storage.path_of(settings, dataset.storage_key),
         file_format=dataset.file_format,
@@ -141,15 +134,6 @@ async def _from_file(
         metrics=[item for item in run.queries if not item.get("skipped")],
         segments=list((version.plan or {}).get("segment_columns") or ()),
     )
-
-
-async def _version(session: AsyncSession, *, run: AnalysisRun) -> Any:
-    for version in await tests.list_plan_versions(
-        session, company_id=run.company_id, test_id=run.test_id
-    ):
-        if version.id == run.plan_version_id:
-            return version
-    raise AppError("analysis_not_due")
 
 
 def describe(frame: pd.DataFrame) -> dict[str, Any]:
@@ -167,17 +151,3 @@ def describe(frame: pd.DataFrame) -> dict[str, Any]:
         else {},
         "units_in_several_variants": int((frame[query.SEEN] > 1).sum()) if len(frame) else 0,
     }
-
-
-def _step(run: AnalysisRun, name: str, status: str, details: dict[str, Any] | None = None) -> None:
-    """Записать шаг заново списком: JSONB меняется присваиванием, не мутацией."""
-    steps = [step for step in run.steps if step["name"] != name]
-    steps.append({"name": name, "status": status, "details": details or {}})
-    run.steps = steps
-
-
-def _fail_step(run: AnalysisRun) -> None:
-    run.steps = [
-        {**step, "status": StepStatus.FAILED} if step["status"] == StepStatus.RUNNING else step
-        for step in run.steps
-    ]

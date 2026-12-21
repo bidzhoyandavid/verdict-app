@@ -22,6 +22,7 @@ from verdict.modules.analysis.schemas import (
     AnalysisMetricOut,
     AnalysisQueryOut,
     AnalysisRunOut,
+    AnswersIn,
     ColumnMapIn,
     DatasetOut,
 )
@@ -135,6 +136,27 @@ async def cancel_analysis(
         actor_id=principal.user.id,
         test_id=test_id,
         run_id=run_id,
+    )
+    await session.commit()
+    return await _run_out(session, principal, run)
+
+
+@router.post("/analysis/{run_id}/answers", response_model=AnalysisRunOut)
+async def answer_analysis(
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    payload: AnswersIn,
+    session: DbSession,
+    principal: RunAnalysis,
+) -> AnalysisRunOut:
+    """Ответ на вопрос конвейера (S11): данные разошлись с планом — продолжить или нет."""
+    run = await service.answer(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        test_id=test_id,
+        run_id=run_id,
+        answers=payload.answers,
     )
     await session.commit()
     return await _run_out(session, principal, run)
@@ -294,7 +316,9 @@ async def _run_out(session: DbSession, principal: Principal, run: AnalysisRun) -
         confirmed_at=run.confirmed_at,
         steps=run.steps,
         questions=run.questions,
-        results=run.results,
+        # Результат открывается только готовым: пока ждут ответа на вопрос о
+        # данных, числа не должны подталкивать к ответу.
+        results=run.results if run.status == AnalysisStatus.DONE else {},
         error_code=run.error_code,
         created_by=run.created_by,
         created_at=run.created_at,

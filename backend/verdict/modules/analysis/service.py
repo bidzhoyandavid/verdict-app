@@ -47,6 +47,18 @@ from verdict.modules.warehouse.models import QueryRun, QuerySource, QueryStatus
 
 register_messages(
     {
+        "analysis_not_waiting": {
+            "ru": "Анализ не ждёт ответа.",
+            "en": "The analysis is not waiting for an answer.",
+        },
+        "analysis_answer_invalid": {
+            "ru": "Такого вопроса или ответа нет.",
+            "en": "There is no such question or answer.",
+        },
+        "analysis_stopped": {
+            "ru": "Анализ остановлен ответом на вопрос.",
+            "en": "The analysis was stopped by an answer.",
+        },
         "analysis_not_due": {
             "ru": "Анализ начинают, когда тест остановлен или пора анализировать.",
             "en": "The analysis starts once the test is stopped or due.",
@@ -316,6 +328,69 @@ async def _plan_query(
         object_id=run.id,
     )
     return verdict.run.id
+
+
+async def plan_version(session: AsyncSession, *, run: AnalysisRun) -> TestPlanVersion:
+    """Версия плана, по которой начат прогон: она заморожена и не меняется."""
+    for version in await tests.list_plan_versions(
+        session, company_id=run.company_id, test_id=run.test_id
+    ):
+        if version.id == run.plan_version_id:
+            return version
+    raise NotFoundError()
+
+
+async def answer(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    answers: dict[str, str],
+) -> AnalysisRun:
+    """Ответы на вопросы конвейера: «продолжить с отметкой» или «остановить».
+
+    Расчёт при «продолжить» уже сделан — ответ открывает результат или
+    закрывает прогон. Отклонение данных остаётся в результате при любом ответе:
+    его взвешивает проверка вывода.
+    """
+    run = await _lock_run(session, company_id=company_id, test_id=test_id, run_id=run_id)
+    if run.status != AnalysisStatus.WAITING_ANSWER:
+        raise ConflictError("analysis_not_waiting")
+    known = {question["id"]: question for question in run.questions}
+    for question_id, value in answers.items():
+        question = known.get(question_id)
+        if question is None or value not in question["options"]:
+            raise ConflictError("analysis_answer_invalid", {"question": question_id})
+    now = datetime.now(UTC)
+    questions = []
+    for question in run.questions:
+        if question["id"] in answers:
+            question = {
+                **question,
+                "answer": answers[question["id"]],
+                "answered_by": str(actor_id),
+                "answered_at": now.isoformat(),
+            }
+        questions.append(question)
+    run.questions = questions
+    if all(question["answer"] for question in questions):
+        stopped = any(question["answer"] == "stop" for question in questions)
+        run.status = AnalysisStatus.CANCELLED if stopped else AnalysisStatus.DONE
+        run.error_code = "analysis_stopped" if stopped else ""
+        run.finished_at = now
+    await session.flush()
+    audit.record(
+        session,
+        action="analysis.run.answered",
+        object_type=OBJECT_TYPE,
+        object_id=run.id,
+        company_id=company_id,
+        actor_id=actor_id,
+        details={"answers": answers, "status": run.status},
+    )
+    return run
 
 
 async def query_runs(session: AsyncSession, *, run: AnalysisRun) -> list[QueryRun]:

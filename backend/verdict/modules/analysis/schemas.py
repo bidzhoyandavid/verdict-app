@@ -21,6 +21,12 @@ class AnalysisIn(BaseModel):
     dataset_id: uuid.UUID | None = None
 
 
+class AnswersIn(BaseModel):
+    """Ответы на вопросы конвейера: id вопроса → continue или stop."""
+
+    answers: dict[str, str] = Field(min_length=1, max_length=20)
+
+
 class AnalysisQueryOut(BaseModel):
     """Запрос анализа одной метрики: S11a показывает SQL, объём и стоимость."""
 

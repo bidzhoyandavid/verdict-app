@@ -141,6 +141,21 @@ async def _work(db: AsyncSession, run: AnalysisRun, settings: Settings) -> Analy
     return done
 
 
+async def _answer(
+    db: AsyncSession, crew: Crew, run: AnalysisRun, value: str = "continue"
+) -> AnalysisRun:
+    answered = await service.answer(
+        db,
+        company_id=crew.scene.company_id,
+        actor_id=crew.scene.product_id,
+        test_id=crew.scene.test_id,
+        run_id=run.id,
+        answers={question["id"]: value for question in run.questions},
+    )
+    await db.commit()
+    return answered
+
+
 async def test_the_product_runs_the_analysis_strictly_by_plan(
     db: AsyncSession, settings: Settings, analysable: Crew
 ) -> None:
@@ -161,16 +176,31 @@ async def test_the_product_runs_the_analysis_strictly_by_plan(
     assert run.status == AnalysisStatus.QUEUED
     run = await _work(db, run, settings)
 
-    assert run.status == AnalysisStatus.DONE, run.error_detail
-    [step] = run.steps
+    # Демо-тест остановлен в день запуска: выборка не добрана — это вопрос,
+    # а не молчаливый вывод «эффекта нет».
+    assert run.status == AnalysisStatus.WAITING_ANSWER, run.error_detail
+    assert [question["code"] for question in run.questions] == ["undersampled"]
+    assert [step["name"] for step in run.steps] == [
+        "data",
+        "checks",
+        "effects",
+        "segments",
+        "verdict",
+    ]
+    step = run.steps[0]
     details = step["details"][metric["metric_id"]]
-    assert step["name"] == "data"
     assert details["units"] == 2000
     assert details["variants"] == {"control": 1000, "variant": 1000}
     assert details["units_in_several_variants"] == 0
     # Строки в журнал не попали: только их число.
     query_run = await runner.get_run(db, company_id=run.company_id, run_id=query_run.id)
     assert query_run.result_rows == 2000
+
+    run = await _answer(db, analysable, run)
+    assert run.status == AnalysisStatus.DONE
+    assert run.results["verdict"]["code"] == "inconclusive"
+    assert run.results["verdict"]["caveats"] == ["stopped_early", "undersampled"]
+    assert run.results["metrics"][0]["method"] == "z_test_proportions"
 
 
 async def test_one_live_analysis_at_a_time(
@@ -292,7 +322,8 @@ async def test_analysis_has_its_own_row_limit(
         ),
         settings,
     )
-    assert run.status == AnalysisStatus.DONE
+    assert run.status == AnalysisStatus.WAITING_ANSWER
+    await _answer(db, analysable, run, "stop")
 
     # Прогон закрыт — следующий можно начинать.
     limits.max_analysis_rows = 100
@@ -330,6 +361,7 @@ async def test_a_file_gives_the_same_data_as_the_warehouse(
         await _launch(db, analysable, await _start(db, analysable, settings), scene.product_id),
         settings,
     )
+    first = await _answer(db, analysable, first)
     rows = await _warehouse_rows(db, first)
     # Файл называет колонки по-своему: сопоставление говорит, где что.
     upload = rows.rename(columns={"unit_id": "user", "variant": "group", "value": "paid"})[
@@ -368,8 +400,30 @@ async def test_a_file_gives_the_same_data_as_the_warehouse(
     second = await _work(
         db, await service.get_run_any_company(db, run_id=uuid.UUID(started.json()["id"])), settings
     )
-    assert second.status == AnalysisStatus.DONE, second.error_detail
-    assert second.steps[0]["details"] == first.steps[0]["details"]
+    assert second.status == AnalysisStatus.WAITING_ANSWER, second.error_detail
+    run_url = f"{base}/analysis/{second.id}"
+    waiting = (await api.get(run_url)).json()
+    # Пока ждут ответа, числа закрыты: они не должны подталкивать к ответу.
+    assert waiting["results"] == {}
+    assert [question["code"] for question in waiting["questions"]] == ["undersampled"]
+
+    wrong = await api.post(
+        f"{run_url}/answers", json={"answers": {"undersampled": "maybe"}}, headers=csrf(api)
+    )
+    assert wrong.status_code == 409
+    assert wrong.json()["code"] == "analysis_answer_invalid"
+    answered = await api.post(
+        f"{run_url}/answers", json={"answers": {"undersampled": "continue"}}, headers=csrf(api)
+    )
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["status"] == "done"
+    assert answered.json()["questions"][0]["answered_by"] == str(analysable.product.id)
+
+    # Хранилище = файл: тот же ход и те же числа до последнего знака.
+    second = await service.get_run_any_company(db, run_id=second.id)
+    await db.refresh(second)
+    assert [step["details"] for step in second.steps] == [step["details"] for step in first.steps]
+    assert second.results == first.results
 
 
 @pytest.mark.parametrize(
@@ -453,3 +507,9 @@ async def test_roles_and_companies(api: AsyncClient, analysable: Crew) -> None:
 
     await sign_in(api, analysable.stranger)
     assert (await api.get(f"{base}/analysis/{body['id']}")).status_code == 404
+    answers = await api.post(
+        f"{base}/analysis/{body['id']}/answers",
+        json={"answers": {"srm": "continue"}},
+        headers=csrf(api),
+    )
+    assert answers.status_code == 404

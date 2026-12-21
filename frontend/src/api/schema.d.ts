@@ -1868,6 +1868,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/analysis/{run_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Analysis
+         * @description Ответ на вопрос конвейера (S11): данные разошлись с планом — продолжить или нет.
+         */
+        post: operations["answer_analysis_api_v1_tests__test_id__analysis__run_id__answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tests/{test_id}/analysis/{run_id}/queries/{query_run_id}/confirm": {
         parameters: {
             query?: never;
@@ -2062,6 +2082,16 @@ export interface components {
          * @enum {string}
          */
         AnalysisStatus: "draft" | "awaiting_confirmation" | "queued" | "running" | "waiting_answer" | "done" | "failed" | "cancelled";
+        /**
+         * AnswersIn
+         * @description Ответы на вопросы конвейера: id вопроса → continue или stop.
+         */
+        AnswersIn: {
+            /** Answers */
+            answers: {
+                [key: string]: string;
+            };
+        };
         /** ApprovalOut */
         ApprovalOut: {
             /**
@@ -7646,6 +7676,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_analysis_api_v1_tests__test_id__analysis__run_id__answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswersIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -93,10 +93,11 @@ follow_untyped_imports = true
 module = ["abex.*"]
 ignore_missing_imports = true
 
-# pandas и pyarrow без типов: таблицы анализа живут в двух узких модулях
-# (`analysis/data.py`, `files/service.py`), а числа наружу — уже обычные float.
+# pandas, pyarrow и scipy без типов: таблицы анализа живут в узких модулях
+# (`analysis/data.py`, `analysis/domain`, `files/service.py`), а числа наружу —
+# уже обычные float.
 [[tool.mypy.overrides]]
-module = ["pandas.*", "pyarrow.*"]
+module = ["pandas.*", "pyarrow.*", "scipy.*"]
 ignore_missing_imports = true
 
 # Клиент BigQuery типизирован частично; адаптер оборачивает его узким портом,
