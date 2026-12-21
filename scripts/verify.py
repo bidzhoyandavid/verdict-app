@@ -31,8 +31,12 @@ BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
 COMPOSE_TEST = ROOT / "deploy" / "compose.test.yml"
 COMPOSE_TEST_DB = "postgresql://verdict:verdict@localhost:5434/verdict_test"
-# Окружение проверок из deploy/compose.test.yml: Mailpit на сдвинутых портах.
-COMPOSE_TEST_MAIL = {"E2E_SMTP_PORT": "1026", "E2E_MAILPIT_URL": "http://127.0.0.1:8026"}
+# Окружение проверок из deploy/compose.test.yml: Mailpit на сдвинутых портах. Порт SMTP
+# переопределяется: Windows бывает резервирует 1024–1123, и compose читает ту же переменную.
+COMPOSE_TEST_MAIL = {
+    "E2E_SMTP_PORT": os.environ.get("E2E_SMTP_PORT", "1026"),
+    "E2E_MAILPIT_URL": "http://127.0.0.1:8026",
+}
 # Витрины клиента оттуда же (этап 2): адаптеры ходят в них по этим портам.
 COMPOSE_TEST_WAREHOUSE = {"TEST_WAREHOUSE_PG_PORT": "5436", "TEST_WAREHOUSE_CH_PORT": "9124"}
 LAST_STAGE = 10
@@ -203,17 +207,57 @@ INTEGRITY_CHECKS: tuple[tuple[str, str], ...] = (
         """,
     ),
     (
-        "дизайн одобрен, а под последней версией плана подписи нет",
+        # С этапа 6 действующая версия — поле теста, а не последняя: последней
+        # может оказаться просьба об изменении, которую ещё не подписали.
+        "тест после одобрения без действующей версии плана",
         """
         select t.id from test t
-        where t.status = 'approved' and not exists (
+        where t.status not in ('backlog', 'design', 'design_returned', 'design_review')
+          and t.approved_version_id is null
+        """,
+    ),
+    (
+        "под действующей версией плана нет подписи",
+        """
+        select t.id from test t
+        where t.approved_version_id is not null and not exists (
             select 1 from approval a
-            join test_plan_version v on v.id = a.plan_version_id
-            where a.test_id = t.id and a.kind = 'design' and a.decision = 'approved'
-              and v.number = (
-                  select max(last.number) from test_plan_version last where last.test_id = t.id
-              )
+            where a.test_id = t.id and a.plan_version_id = t.approved_version_id
+              and a.kind in ('design', 'plan_change') and a.decision = 'approved'
         )
+        """,
+    ),
+    (
+        "запущенный тест без дат или с остановкой не позже запуска",
+        """
+        select t.id from test t
+        where t.status in ('running', 'stopped_early', 'analysis_due')
+          and (t.started_on is null or t.planned_stop is null
+               or t.planned_stop <= t.started_on)
+        """,
+    ),
+    (
+        # Пока просьба ждёт, тест держит свой статус (решение основателя 2026-12-18).
+        "открытая просьба об изменении у теста, который не одобрен и не идёт",
+        """
+        select c.id from plan_change c
+        join test t on t.id = c.test_id
+        where c.status = 'pending' and t.status not in ('approved', 'running')
+        """,
+    ),
+    (
+        "просьба об изменении: закрыта без времени или открыта со временем закрытия",
+        """
+        select id from plan_change
+        where (status = 'pending') = (closed_at is not null)
+        """,
+    ),
+    (
+        "просьба об изменении и тест из разных компаний",
+        """
+        select c.id from plan_change c
+        join test t on t.id = c.test_id
+        where c.company_id <> t.company_id
         """,
     ),
 )
