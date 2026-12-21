@@ -113,6 +113,16 @@ describe('[stage5] отправка аналитику (S8b)', () => {
           details: { sample_per_group: 400, threshold: 1000 },
         },
         { code: 'overlap', level: 'warning', details: { tests: [{ name: 'Новый онбординг' }] } },
+        {
+          code: 'assignments_missing',
+          level: 'warning',
+          details: { fields: ['assignment_table', 'control_variant'] },
+        },
+        {
+          code: 'assignments_problem',
+          level: 'warning',
+          details: { findings: ['control_missing', 'units_in_several_variants'] },
+        },
       ],
     })
     await user.click(await screen.findByRole('button', { name: 'Отправить аналитику' }))
@@ -122,6 +132,12 @@ describe('[stage5] отправка аналитику (S8b)', () => {
     expect(list.getByText(/\(Сессия\) не совпадает с единицей метрики \(Заказ\)/)).toBeVisible()
     expect(list.getByText(/400 на группу при пороге 1000/)).toBeInTheDocument()
     expect(list.getByText(/Новый онбординг/)).toBeInTheDocument()
+    expect(
+      list.getByText(/не указаны назначения: Таблица назначений, Контрольная группа/),
+    ).toBeInTheDocument()
+    expect(
+      list.getByText(/контрольной группы нет среди вариантов; есть единицы в нескольких/),
+    ).toBeInTheDocument()
   })
 
   it('возвращённый тест идёт тому же аналитику, выбора нет', async () => {

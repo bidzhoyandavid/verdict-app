@@ -56,6 +56,8 @@ class QuerySource(StrEnum):
     ANALYSIS = "analysis"
     # Базовые значения теста: правка SQL аналитиком на проверке (R4).
     BASELINE = "baseline"
+    # Проверка назначений теста: запрос собирает код по полям плана (этап 7).
+    ASSIGNMENT_CHECK = "assignment_check"
 
 
 class CheckStatus(StrEnum):

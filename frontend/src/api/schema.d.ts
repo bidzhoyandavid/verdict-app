@@ -1447,6 +1447,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/assignment-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Assignment Checks */
+        get: operations["list_assignment_checks_api_v1_tests__test_id__assignment_checks_get"];
+        put?: never;
+        /**
+         * Start Assignment Check
+         * @description «Проверить назначения»: запрос по полям последней версии плана. Выполняет воркер.
+         */
+        post: operations["start_assignment_check_api_v1_tests__test_id__assignment_checks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/assignment-checks/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Assignment Check */
+        get: operations["get_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/assignment-checks/{run_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Assignment Check
+         * @description «Подтверждаю» для проверки выше лимита (15.1).
+         */
+        post: operations["confirm_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/assignment-checks/{run_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse Assignment Check */
+        post: operations["refuse_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__refuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tests/{test_id}/run": {
         parameters: {
             query?: never;
@@ -1699,6 +1774,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AnalysisPlanOut
+         * @description Как тест посчитают (этап 7): метод по метрике и поправки по роли — выбор кода.
+         */
+        AnalysisPlanOut: {
+            /** Alpha */
+            alpha: number;
+            /** Variants */
+            variants: number;
+            /** Comparisons Per Metric */
+            comparisons_per_metric: number;
+            /** Corrections */
+            corrections: {
+                [key: string]: string;
+            };
+            /** Metrics */
+            metrics: components["schemas"]["ComparedMetricOut"][];
+        };
         /** ApprovalOut */
         ApprovalOut: {
             /**
@@ -1742,6 +1835,51 @@ export interface components {
              * @default
              */
             comment: string;
+        };
+        /**
+         * AssignmentCheckOut
+         * @description «Проверить назначения»: запрос собирает код, наружу — числа и выводы кода.
+         */
+        AssignmentCheckOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["QueryStatus"];
+            /** Sql */
+            sql: string;
+            /** Estimate Rows */
+            estimate_rows: number | null;
+            /** Estimate Bytes */
+            estimate_bytes: number | null;
+            /** Over Limit */
+            over_limit: boolean;
+            /** Variants */
+            variants: components["schemas"]["VariantCountOut"][];
+            /** Units */
+            units: number | null;
+            /** Crossed */
+            crossed: number | null;
+            /** Segments */
+            segments: {
+                [key: string]: number;
+            };
+            /** First At */
+            first_at: string | null;
+            /** Last At */
+            last_at: string | null;
+            /** Findings */
+            findings: string[];
+            /** Error Code */
+            error_code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
         };
         /**
          * AttentionOut
@@ -2241,6 +2379,20 @@ export interface components {
         CompanyTimezoneIn: {
             /** Timezone */
             timezone: string;
+        };
+        /** ComparedMetricOut */
+        ComparedMetricOut: {
+            /**
+             * Metric Id
+             * Format: uuid
+             */
+            metric_id: string;
+            /** Role */
+            role: string;
+            /** Metric Type */
+            metric_type: string;
+            /** Method */
+            method: string;
         };
         /**
          * ConnectionIn
@@ -2988,6 +3140,7 @@ export interface components {
             answers: {
                 [key: string]: unknown;
             };
+            analysis?: components["schemas"]["AnalysisPlanOut"] | null;
             /** Metric Version Id */
             metric_version_id: string | null;
             /** Example Version Id */
@@ -3461,6 +3614,15 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VariantCountOut */
+        VariantCountOut: {
+            /** Variant */
+            variant: string;
+            /** Units */
+            units: number;
+            /** Crossed */
+            crossed: number;
         };
         /** VersionOut */
         VersionOut: {
@@ -6327,6 +6489,164 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedExampleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assignment_checks_api_v1_tests__test_id__assignment_checks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_assignment_check_api_v1_tests__test_id__assignment_checks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refuse_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__refuse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"];
                 };
             };
             /** @description Validation Error */

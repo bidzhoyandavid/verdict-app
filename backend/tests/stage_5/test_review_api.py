@@ -51,6 +51,12 @@ ENDPOINTS: list[tuple[str, str, Any, frozenset[Role]]] = [
     ("POST", "/baseline/{run_id}/refuse", None, REVIEWERS),
     ("POST", "/baseline/{run_id}/apply", {"version_id": NOBODY}, REVIEWERS),
     ("POST", "/baseline/{run_id}/save", {"title": "x"}, REVIEWERS),
+    # Проверку назначений запускает автор на дизайне или взявший проверку (этап 7).
+    ("POST", "/assignment-checks", None, EVERYONE),
+    ("GET", "/assignment-checks", None, EVERYONE),
+    ("GET", "/assignment-checks/{run_id}", None, EVERYONE),
+    ("POST", "/assignment-checks/{run_id}/confirm", None, REVIEWERS),
+    ("POST", "/assignment-checks/{run_id}/refuse", None, REVIEWERS),
 ]
 IDS = [f"{method} {path}" for method, path, _, _ in ENDPOINTS]
 CASES = [(method, path, body) for method, path, body, _ in ENDPOINTS]

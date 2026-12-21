@@ -13,9 +13,18 @@ export function AttentionList({ items }: { items: Item[] }) {
   if (items.length === 0) return null
 
   function text(item: Item): string {
-    const { unit, metric_unit, tests, ...numbers } = item.details as Record<string, unknown>
+    const { unit, metric_unit, tests, fields, findings, ...numbers } = item.details as Record<
+      string,
+      unknown
+    >
     return t(`tests.attention.codes.${item.code}`, {
       ...numbers,
+      fields: ((fields ?? []) as string[])
+        .map((name) => t(`tests.plan.fields.${name}`, name))
+        .join(', '),
+      findings: ((findings ?? []) as string[])
+        .map((code) => t(`tests.assignments.findings.${code}`, code))
+        .join('; '),
       unit: unit ? t(`tests.plan.units.${String(unit)}`, String(unit)) : '',
       metricUnit: metric_unit ? t(`tests.plan.units.${String(metric_unit)}`, '') : '',
       tests: ((tests ?? []) as { name: string }[]).map((test) => test.name).join(', '),

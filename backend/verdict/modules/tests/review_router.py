@@ -19,13 +19,14 @@ from verdict.modules.auth.deps import AppSettings, DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.org.deps import requires
 from verdict.modules.org.permissions import Permission
-from verdict.modules.tests import baseline, plan_diff, review, service, tasks
+from verdict.modules.tests import assignments, baseline, plan_diff, review, service, tasks
 from verdict.modules.tests.deps import ViewTests, VisibleTest, commit_and_notify, visible_test
 from verdict.modules.tests.models import Approval
 from verdict.modules.tests.router import ManageTests, test_out
 from verdict.modules.tests.schemas import (
     ApprovalOut,
     ApproveIn,
+    AssignmentCheckOut,
     AttentionOut,
     BaselineApplyIn,
     BaselineIn,
@@ -40,6 +41,7 @@ from verdict.modules.tests.schemas import (
     SavedExampleOut,
     SubmitIn,
     TestOut,
+    VariantCountOut,
 )
 from verdict.modules.warehouse import template
 from verdict.modules.warehouse.models import QueryRun, QueryStatus
@@ -354,6 +356,105 @@ def _approval_out(approval: Approval) -> ApprovalOut:
         comment=approval.comment,
         field_refs=list(approval.field_refs),
         created_at=approval.created_at,
+    )
+
+
+# --- Проверка назначений (этап 7) -----------------------------------------------------
+
+
+@router.post(
+    "/assignment-checks",
+    response_model=AssignmentCheckOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_assignment_check(
+    test_id: uuid.UUID, session: DbSession, principal: ViewTests, settings: AppSettings
+) -> AssignmentCheckOut:
+    """«Проверить назначения»: запрос по полям последней версии плана. Выполняет воркер."""
+    verdict = await assignments.start(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        test_id=test_id,
+        settings=settings,
+    )
+    await session.commit()
+    if verdict.may_run and verdict.run.status == QueryStatus.ESTIMATED:
+        await tasks.assignment_check_later(verdict.run.id)
+    return _check_out(verdict.run)
+
+
+@router.get("/assignment-checks", response_model=list[AssignmentCheckOut])
+async def list_assignment_checks(
+    test_id: uuid.UUID, session: DbSession, principal: ViewTests
+) -> list[AssignmentCheckOut]:
+    runs = await assignments.list_runs(
+        session, company_id=principal.user.company_id, test_id=test_id
+    )
+    return [_check_out(run) for run in runs]
+
+
+@router.get("/assignment-checks/{run_id}", response_model=AssignmentCheckOut)
+async def get_assignment_check(
+    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ViewTests
+) -> AssignmentCheckOut:
+    run = await assignments.get_run(
+        session, company_id=principal.user.company_id, test_id=test_id, run_id=run_id
+    )
+    return _check_out(run)
+
+
+@router.post("/assignment-checks/{run_id}/confirm", response_model=AssignmentCheckOut)
+async def confirm_assignment_check(
+    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
+) -> AssignmentCheckOut:
+    """«Подтверждаю» для проверки выше лимита (15.1)."""
+    run = await assignments.confirm(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        test_id=test_id,
+        run_id=run_id,
+    )
+    await session.commit()
+    await tasks.assignment_check_later(run.id)
+    return _check_out(run)
+
+
+@router.post("/assignment-checks/{run_id}/refuse", response_model=AssignmentCheckOut)
+async def refuse_assignment_check(
+    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
+) -> AssignmentCheckOut:
+    run = await assignments.refuse(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        test_id=test_id,
+        run_id=run_id,
+    )
+    await session.commit()
+    return _check_out(run)
+
+
+def _check_out(run: QueryRun) -> AssignmentCheckOut:
+    found = run.result_aggregates or {}
+    return AssignmentCheckOut(
+        id=run.id,
+        status=QueryStatus(run.status),
+        sql=run.sql_template or run.sql,
+        estimate_rows=run.estimate_rows,
+        estimate_bytes=run.estimate_bytes,
+        over_limit=run.over_limit,
+        variants=[VariantCountOut.model_validate(item) for item in found.get("variants", [])],
+        units=found.get("units"),
+        crossed=found.get("crossed"),
+        segments=found.get("segments", {}),
+        first_at=found.get("first_at"),
+        last_at=found.get("last_at"),
+        findings=found.get("findings", []),
+        error_code=run.error_code,
+        created_at=run.created_at,
+        finished_at=run.finished_at,
     )
 
 

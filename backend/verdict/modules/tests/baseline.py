@@ -99,7 +99,7 @@ async def start(
         session,
         company_id=company_id,
         actor_id=actor_id,
-        connection_id=await _connection_id(session, test=test),
+        connection_id=await connection_for(session, test=test),
         sql=sql,
         source=QuerySource.BASELINE,
         settings=settings,
@@ -276,7 +276,7 @@ async def save_example(
     return example
 
 
-async def _connection_id(session: AsyncSession, *, test: Test) -> uuid.UUID:
+async def connection_for(session: AsyncSession, *, test: Test) -> uuid.UUID:
     """Где выполнять: там же, где считали раньше, иначе где живёт метрика."""
     active = [
         connection.id

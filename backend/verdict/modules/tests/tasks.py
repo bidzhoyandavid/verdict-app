@@ -9,7 +9,7 @@ import structlog
 
 from verdict.config import get_settings
 from verdict.modules.notify import service as notify
-from verdict.modules.tests import baseline, launch, letters
+from verdict.modules.tests import assignments, baseline, launch, letters
 from verdict.worker import app, worker_sessions
 
 log = structlog.get_logger(__name__)
@@ -31,6 +31,22 @@ async def run_baseline(query_run_id: str) -> str:
 async def baseline_later(query_run_id: uuid.UUID) -> None:
     """Поставить запрос в очередь. Только после commit: иначе воркер не найдёт строку."""
     await run_baseline.defer_async(query_run_id=str(query_run_id))
+
+
+@app.task(name="tests.run_assignment_check", queue="warehouse")
+async def run_assignment_check(query_run_id: str) -> str:
+    async with worker_sessions()() as session:
+        status = await assignments.finish(
+            session, run_id=uuid.UUID(query_run_id), settings=get_settings()
+        )
+        await session.commit()
+    log.info("assignment_check_finished", query_run_id=query_run_id, status=status)
+    return str(status)
+
+
+async def assignment_check_later(query_run_id: uuid.UUID) -> None:
+    """В очередь — только после commit, как и запрос базовых значений."""
+    await run_assignment_check.defer_async(query_run_id=str(query_run_id))
 
 
 # Раз в час: срок наступает в то же время суток, когда тест отправили, и письмо

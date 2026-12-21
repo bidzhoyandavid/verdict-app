@@ -429,7 +429,15 @@
         "platform": "Platform",
         "planned_start": "Planned start",
         "primary_metric_id": "Primary metric",
-        "duration_days": "Test duration, days"
+        "duration_days": "Test duration, days",
+        "assignment_table": "Assignment table",
+        "assignment_unit_column": "Unit column",
+        "assignment_variant_column": "Variant column",
+        "assignment_experiment_column": "Experiment column",
+        "experiment_key": "Experiment key",
+        "assignment_time_column": "Assignment time column",
+        "control_variant": "Control group",
+        "segment_columns": "Segment columns"
       },
       "units": {
         "user": "User",
@@ -540,7 +548,10 @@
         "long_duration": "long test: {{days}} days, the threshold is {{threshold}}.",
         "duration_unknown": "unknown duration: the plan has no units per day.",
         "overlap": "overlaps with running tests: {{tests}}.",
-        "similar_test": "similar past tests: {{tests}}."
+        "similar_test": "similar past tests: {{tests}}.",
+        "assignments_missing": "assignments are not set: {{fields}}. Without them the analysis cannot tell who is in which group.",
+        "assignments_unchecked": "assignments are not checked against data.",
+        "assignments_problem": "assignment check: {{findings}}."
       },
       "none": "No common risks found in the plan."
     },
@@ -712,6 +723,15 @@
         "returned": "declined",
         "withdrawn": "withdrawn",
         "cancelled": "dropped when the test stopped"
+      }
+    },
+    "assignments": {
+      "findings": {
+        "no_assignments": "no assignments with this key yet",
+        "control_missing": "the control group is not among the variants",
+        "variants_mismatch": "the number of variants differs from the plan",
+        "too_many_variants": "too many variants: the variant column looks wrong",
+        "units_in_several_variants": "some units are in several variants"
       }
     }
   }

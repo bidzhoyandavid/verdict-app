@@ -296,6 +296,9 @@ class TestPlanVersion(IdMixin, Base):
     plan: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     # Предрасчёт: выборка, срок, мощность, MDE. Считает код (`abex`), не модель.
     estimate: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # План сравнений: метод и поправки по метрикам (`analysis/comparisons.py`).
+    # Замораживается с версией: анализ не выбирает метод заново.
+    analysis: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     # Ответы на обязательные вопросы ассистента: без полного набора тест не
     # уходит на проверку (T3). Список вопросов — в коде, не в промпте.
     answers: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")

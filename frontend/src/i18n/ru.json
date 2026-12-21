@@ -429,7 +429,15 @@
         "platform": "Платформа",
         "planned_start": "Желаемая дата запуска",
         "primary_metric_id": "Главная метрика",
-        "duration_days": "Срок теста, дней"
+        "duration_days": "Срок теста, дней",
+        "assignment_table": "Таблица назначений",
+        "assignment_unit_column": "Колонка единицы",
+        "assignment_variant_column": "Колонка варианта",
+        "assignment_experiment_column": "Колонка теста",
+        "experiment_key": "Ключ теста",
+        "assignment_time_column": "Колонка времени назначения",
+        "control_variant": "Контрольная группа",
+        "segment_columns": "Колонки сегментов"
       },
       "units": {
         "user": "Пользователь",
@@ -540,7 +548,10 @@
         "long_duration": "долгий тест: {{days}} дн. при пороге {{threshold}}.",
         "duration_unknown": "срок неизвестен: не указано, сколько единиц приходит в день.",
         "overlap": "пересекается с идущими тестами: {{tests}}.",
-        "similar_test": "похожее уже проверяли: {{tests}}."
+        "similar_test": "похожее уже проверяли: {{tests}}.",
+        "assignments_missing": "не указаны назначения: {{fields}}. Без них анализ не узнает, кто в какой группе.",
+        "assignments_unchecked": "назначения не проверены на данных.",
+        "assignments_problem": "проверка назначений: {{findings}}."
       },
       "none": "Типовых рисков в плане не найдено."
     },
@@ -712,6 +723,15 @@
         "returned": "отказано",
         "withdrawn": "отозвано",
         "cancelled": "снято остановкой теста"
+      }
+    },
+    "assignments": {
+      "findings": {
+        "no_assignments": "назначений с этим ключом пока нет",
+        "control_missing": "контрольной группы нет среди вариантов",
+        "variants_mismatch": "вариантов не столько, сколько в плане",
+        "too_many_variants": "вариантов слишком много — похоже, перепутана колонка варианта",
+        "units_in_several_variants": "есть единицы в нескольких вариантах"
       }
     }
   }
