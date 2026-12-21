@@ -119,4 +119,4 @@ filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 [tool.uv.sources]
 # abex живёт в своём репозитории и правится там. Сюда — только коммит:
 # обновление = новый rev + прогон тестов abex и бэкенда.
-abex = { git = "https://github.com/bidzhoyandavid/abex", rev = "875dde4" }
+abex = { git = "https://github.com/bidzhoyandavid/abex", rev = "a68bd4b" }

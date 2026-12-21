@@ -10,7 +10,7 @@ resolution-markers = [
 [[package]]
 name = "abex"
 version = "0.1.0"
-source = { git = "https://github.com/bidzhoyandavid/abex?rev=875dde4#875dde4436b881c41ea354b3e72972f8dcd6b6f4" }
+source = { git = "https://github.com/bidzhoyandavid/abex?rev=a68bd4b#a68bd4bae5846765dae5d477340c1d2aa90595e4" }
 dependencies = [
     { name = "numpy" },
     { name = "pandas" },
@@ -1781,7 +1781,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "abex", extras = ["viz"], git = "https://github.com/bidzhoyandavid/abex?rev=875dde4" },
+    { name = "abex", extras = ["viz"], git = "https://github.com/bidzhoyandavid/abex?rev=a68bd4b" },
     { name = "aiohttp", specifier = ">=3.14" },
     { name = "aiosmtplib", specifier = ">=5.0.0" },
     { name = "alembic", specifier = ">=1.20.1" },
