@@ -23,11 +23,13 @@ from verdict.modules.notify import repo
 from verdict.modules.notify.mailer import Letter, Mailer, MailerError, get_mailer
 from verdict.modules.notify.models import Notification, NotificationKind, NotificationStatus
 from verdict.modules.notify.render import (
+    day,
     describe_changes,
     field_name,
     normalize_locale,
     render,
     role_name,
+    stop_reason,
 )
 from verdict.modules.org import service as org
 from verdict.modules.org.models import Company, User, UserStatus
@@ -234,6 +236,10 @@ def build_letter(notification: Notification, settings: Settings, token: str | No
         context["link"] = _link(settings, TEST_PATH.format(test_id=context["test_id"]))
         context["changes"] = describe_changes(payload.get("changes") or [], locale)
         context["fields"] = [field_name(name, locale) for name in payload.get("fields") or []]
+        if "planned_stop" in payload:
+            context["planned_stop"] = day(payload["planned_stop"], locale)
+        if "stop_reason" in payload:
+            context["stop_reason"] = stop_reason(str(payload["stop_reason"]), locale)
     return render(
         kind, locale, context, to_email=notification.to_email, to_name=recipient_name or ""
     )

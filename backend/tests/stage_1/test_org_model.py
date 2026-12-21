@@ -205,6 +205,7 @@ SECTION_16 = {
     # «Брать в работу, одобрять, возвращать» (строка этапа 5): у продакта прочерк,
     # «одобряющий команды, не автор» держит сервис.
     Permission.REVIEW_TESTS: {Role.OWNER, Role.ANALYST},
+    Permission.RUN_ANY_TEST: {Role.OWNER, Role.ANALYST},
 }
 
 

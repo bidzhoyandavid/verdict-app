@@ -101,7 +101,10 @@
     "businessHint": "Product, market, how you make money.",
     "dataNotes": "Data notes",
     "dataNotesHint": "Where things live, known skews, what not to look at.",
-    "readOnly": "Only an owner or an analyst can edit the context."
+    "readOnly": "Only an owner or an analyst can edit the context.",
+    "timezone": "Company time zone",
+    "timezoneHint": "Test days start in this zone: the stop date and “time to analyze”. Days of tests already running do not move.",
+    "saveTimezone": "Save time zone"
   },
   "members": {
     "title": "Members",
@@ -424,7 +427,8 @@
         "hypothesis": "Hypothesis",
         "platform": "Platform",
         "planned_start": "Planned start",
-        "primary_metric_id": "Primary metric"
+        "primary_metric_id": "Primary metric",
+        "duration_days": "Test duration, days"
       },
       "units": {
         "user": "User",
@@ -441,7 +445,9 @@
         "power": "Power",
         "sample_per_group": "Sample per group",
         "sample_total": "Sample total",
-        "days": "Days"
+        "days": "Days",
+        "duration_days": "Planned duration, days",
+        "duration_mde_relative": "Effect detectable in this time"
       }
     },
     "chat": {
@@ -459,7 +465,8 @@
       },
       "proposal": "Proposed plan change",
       "applyProposal": "Apply the change",
-      "oldProposal": "Proposed for an earlier version of the plan."
+      "oldProposal": "Proposed for an earlier version of the plan.",
+      "emptyTask": "Ask the assistant to draft the task or to edit its text."
     },
     "design": {
       "steps": "Design steps",
@@ -541,7 +548,9 @@
       "author": "Author: {{name}}",
       "holder": "Now with: {{name}}",
       "pool": "any analyst of the team",
-      "you": "you"
+      "you": "you",
+      "stop": "Stops: {{date}}",
+      "changePending": "Plan change awaits a decision"
     },
     "verdict": {
       "take": "Take the review",
@@ -595,6 +604,114 @@
       "apply": "Apply to the plan",
       "save": "Save to the library",
       "saved": "The example is saved as proposed."
+    },
+    "task": {
+      "title": "Development task",
+      "updated": "{{name}}, {{date}}",
+      "fields": {
+        "flag_key": "Flag key",
+        "summary": "What to build",
+        "logging": "Logging",
+        "acceptance": "Acceptance criteria"
+      },
+      "parameters": "Experiment parameters",
+      "parametersHint": "They come from the approved plan and cannot be edited here.",
+      "duration": "Duration, days",
+      "planVersion": "Plan version",
+      "outdated": "The plan has changed since the task was last edited: read the text again.",
+      "stillValid": "The text is up to date",
+      "conflict": "This section was changed while you were editing. It now says:",
+      "takeTheirs": "Use this text",
+      "keepMine": "Keep mine",
+      "save": "Save the task",
+      "reviewerHint": "The analyst who reviewed the design is told about edits to logging and acceptance criteria.",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "copySaved": "Save your edits first.",
+      "copyByHand": "The browser did not allow copying. The task text:",
+      "draft": "Draft with the assistant",
+      "draftHint": "There is no task yet. The assistant can draft it from the approved plan, or write it yourself.",
+      "drafting": "The assistant is drafting the task…",
+      "draftRequest": "Draft the development task from the approved plan."
+    },
+    "launch": {
+      "open": "Mark as launched",
+      "title": "Mark as launched",
+      "hint": "Give the day the test was switched on for users.",
+      "startedOn": "Launch date",
+      "plannedStop": "Planned stop date",
+      "noDuration": "The plan has no duration, so a stop date is needed.",
+      "willStop": "Planned stop: {{date}}. Planned duration, days: {{days}}.",
+      "unsaved": "The task has unsaved edits: save them, the task cannot be changed after the launch.",
+      "confirm": "The test is live",
+      "changePending": "A plan change is waiting for an analyst: the test cannot be launched until then."
+    },
+    "run": {
+      "dates": "Test dates",
+      "startedOn": "Launched",
+      "plannedStop": "Planned stop",
+      "stoppedOn": "Stopped",
+      "reason": "Reason",
+      "details": "Details",
+      "reasons": {
+        "harm": "A failure or harm",
+        "not_needed": "The test is not needed",
+        "already_visible": "\"Already visible\""
+      },
+      "progress": "Day {{current}} of {{total}}",
+      "noPeeking": "Do not draw conclusions before the stop date: interim numbers fluctuate, and an early conclusion is often wrong.",
+      "changePending": "A plan change is waiting for an analyst. The previous plan applies until then.",
+      "decisionOverdue": "The stop date has come, but a plan change is still waiting for an analyst. The test counts as running until then.",
+      "analysisDue": "The test has run its course: time to analyse it."
+    },
+    "dates": {
+      "open": "Change dates",
+      "title": "Change dates",
+      "startHint": "The test has not started: the new start date applies at once, with no new plan version.",
+      "stopHint": "The test is running: a new stop date changes the plan duration. A new version appears and an analyst must approve it. Until then the current plan stays in force.",
+      "plannedStart": "Planned start date",
+      "plannedStop": "New stop date",
+      "current": "Current stop: {{date}}.",
+      "days_one": "Duration: {{count}} day",
+      "days_few": "Duration: {{count}} days",
+      "days_many": "Duration: {{count}} days",
+      "days_other": "Duration: {{count}} days",
+      "recount": "Power recount",
+      "needsApproval": "The change goes to the team analysts for approval.",
+      "selfSigned": "You approve this team’s tests: the change applies at once.",
+      "reason": "Reason",
+      "apply": "Apply",
+      "askApproval": "Send for approval"
+    },
+    "stop": {
+      "open": "Stop early",
+      "title": "Stop early",
+      "hint": "The test becomes “Stopped early” and the analyst gets an email. The analysis will be flagged, and only the analyst can decide to ship.",
+      "peeking": "Interim numbers swing: “already visible” is often chance. The report will be flagged and the analyst will check the conclusion.",
+      "confirm": "Stop the test"
+    },
+    "change": {
+      "title": "Plan changes",
+      "pending": "Awaiting a decision",
+      "history": "Past changes",
+      "asked": "{{name}} asks to change the plan: version {{from}} → {{to}}.",
+      "newStop": "If approved, the test stops on {{date}}.",
+      "approve": "Approve the change",
+      "return": "Decline",
+      "withdraw": "Withdraw the request",
+      "approveTitle": "Approve the plan change",
+      "approveHint": "Version {{number}} comes into force and is frozen; the previous one stays in history.",
+      "returnTitle": "Decline the change",
+      "returnHint": "The test continues on the current plan. The author gets an email with your explanation.",
+      "why": "Why you decline",
+      "closed": "Version {{from}} → {{to}}: {{status}}, {{date}}",
+      "statuses": {
+        "pending": "awaiting a decision",
+        "approved": "approved",
+        "returned": "declined",
+        "withdrawn": "withdrawn",
+        "cancelled": "dropped when the test stopped"
+      }
     }
   }
 }

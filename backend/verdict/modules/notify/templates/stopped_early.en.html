@@ -1,0 +1,12 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>The test "{{ test_name }}" was stopped early. Stopped by: {{ actor_name or 'A colleague' }}. Reason: {{ stop_reason }}.</p>
+  <p>Details:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ details }}</p>
+  <p>The analysis is still possible, but the report will say that the test was stopped early.</p>
+  {% with label = 'Open the test' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this email because you are the author of the test or reviewed its design.
+{% endblock %}

@@ -1,0 +1,8 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+The stop date of the test "{{ test_name }}" has come ({{ planned_stop }}), but the plan change request has no decision. The test keeps running and waits for an analyst.
+
+Why the change was requested:
+{{ reason }}
+
+Open the test: {{ link }}

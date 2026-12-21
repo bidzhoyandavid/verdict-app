@@ -1,0 +1,12 @@
+Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!
+
+{{ actor_name or 'Коллега' }} просит изменить план теста «{{ test_name }}». Нужно ваше одобрение: до него действует прежний план.
+
+Причина:
+{{ reason }}
+
+{% for change in changes %}
+- {{ change.name }}: {% if change.before is none %}изменено{% else %}{{ change.before }} → {{ change.after }}{% endif %}{{ '\n' }}
+{%- endfor %}
+
+Рассмотреть изменение: {{ link }}

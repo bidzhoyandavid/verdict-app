@@ -1,4 +1,4 @@
-"""Письма проверки дизайна (S15, N3): кому и о чём.
+"""Письма о тесте (S15, N3): кому и о чём.
 
 Строка письма пишется в той же транзакции, что и само действие: «одобрено» без
 письма автору или письмо об отменённом действии невозможны. Отправку в очередь
@@ -11,9 +11,8 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +21,7 @@ from verdict.modules.notify import service as notify
 from verdict.modules.notify.models import NotificationKind
 from verdict.modules.org import service as org
 from verdict.modules.tests import plan_diff, repo
-from verdict.modules.tests.models import Approval, ApprovalDecision, Test
+from verdict.modules.tests.models import Approval, ApprovalDecision, PlanChange, Test
 
 # Правило 15.4.
 REMIND_AFTER_WORKING_DAYS = 2
@@ -66,17 +65,7 @@ async def plan_changed(
         to=[test.author_id],
         kind=NotificationKind.DESIGN_PLAN_CHANGED,
         actor_id=actor_id,
-        payload={
-            "changes": [
-                {
-                    "group": change.group.value,
-                    "field": change.field,
-                    "before": change.before,
-                    "after": change.after,
-                }
-                for change in changes
-            ]
-        },
+        payload={"changes": _change_lines(changes)},
     )
 
 
@@ -92,7 +81,132 @@ async def decided(session: AsyncSession, *, test: Test, approval: Approval) -> N
     )
 
 
-async def remind_overdue(session: AsyncSession, *, zone: ZoneInfo, now: datetime) -> int:
+async def change_requested(
+    session: AsyncSession,
+    *,
+    test: Test,
+    change: PlanChange,
+    approvers: Sequence[uuid.UUID],
+    diff: Sequence[plan_diff.Change],
+) -> None:
+    """Просьба изменить план — проверявшему дизайн, а если его нет, всему пулу."""
+    await _send(
+        session,
+        test=test,
+        to=_reviewer_or_pool(test, approvers),
+        kind=NotificationKind.PLAN_CHANGE_REQUESTED,
+        actor_id=change.requested_by,
+        payload={"reason": change.reason, "changes": _change_lines(diff)},
+    )
+
+
+async def change_decided(
+    session: AsyncSession,
+    *,
+    test: Test,
+    change: PlanChange,
+    approval: Approval,
+    diff: Sequence[plan_diff.Change] = (),
+) -> None:
+    """Решение — автору теста и тому, кто просил. Сам себе аналитик не пишет."""
+    returned = approval.decision == ApprovalDecision.RETURNED
+    await _send(
+        session,
+        test=test,
+        to=[
+            user_id
+            for user_id in (test.author_id, change.requested_by)
+            if user_id != approval.reviewer_id
+        ],
+        kind=NotificationKind.PLAN_CHANGE_RETURNED
+        if returned
+        else NotificationKind.PLAN_CHANGE_APPROVED,
+        actor_id=approval.reviewer_id,
+        payload={
+            "comment": approval.comment,
+            "changes": _change_lines(diff),
+            "planned_stop": _iso(test.planned_stop),
+        },
+    )
+
+
+async def change_overdue(
+    session: AsyncSession, *, test: Test, change: PlanChange, approvers: Sequence[uuid.UUID]
+) -> None:
+    """Дата остановки пришла, а решения нет: всем, кто может его принять или ускорить."""
+    await _send(
+        session,
+        test=test,
+        to=[*approvers, test.author_id, change.requested_by],
+        kind=NotificationKind.PLAN_CHANGE_OVERDUE,
+        actor_id=change.requested_by,
+        payload={"reason": change.reason, "planned_stop": _iso(test.planned_stop)},
+    )
+
+
+async def analysis_due(session: AsyncSession, *, test: Test) -> None:
+    await _send(
+        session,
+        test=test,
+        to=[test.author_id, test.reviewer_id],
+        kind=NotificationKind.ANALYSIS_DUE,
+        actor_id=None,
+        payload={"planned_stop": _iso(test.planned_stop)},
+    )
+
+
+async def stopped_early(
+    session: AsyncSession, *, test: Test, actor_id: uuid.UUID, approvers: Sequence[uuid.UUID]
+) -> None:
+    people = [*_reviewer_or_pool(test, approvers), test.author_id]
+    await _send(
+        session,
+        test=test,
+        to=[user_id for user_id in people if user_id != actor_id],
+        kind=NotificationKind.STOPPED_EARLY,
+        actor_id=actor_id,
+        payload={"stop_reason": test.stop_reason, "details": test.stop_details},
+    )
+
+
+async def dev_task_edited(
+    session: AsyncSession, *, test: Test, actor_id: uuid.UUID, sections: Sequence[str]
+) -> None:
+    """Руками поправили логирование или критерии готовности — проверявшему (S16)."""
+    await _send(
+        session,
+        test=test,
+        to=[test.reviewer_id],
+        kind=NotificationKind.DEV_TASK_EDITED,
+        actor_id=actor_id,
+        payload={"fields": list(sections)},
+    )
+
+
+def _reviewer_or_pool(test: Test, approvers: Sequence[uuid.UUID]) -> list[uuid.UUID]:
+    """Кто проверял дизайн; если он больше не одобряет в команде — все одобряющие."""
+    if test.reviewer_id is not None and test.reviewer_id in approvers:
+        return [test.reviewer_id]
+    return list(approvers)
+
+
+def _change_lines(changes: Sequence[plan_diff.Change]) -> list[dict[str, Any]]:
+    return [
+        {
+            "group": change.group.value,
+            "field": change.field,
+            "before": change.before,
+            "after": change.after,
+        }
+        for change in changes
+    ]
+
+
+def _iso(day: date | None) -> str | None:
+    return day.isoformat() if day else None
+
+
+async def remind_overdue(session: AsyncSession, *, now: datetime) -> int:
     """Напомнить о тестах, которые 2 рабочих дня никто не взял (15.4, N14).
 
     Работает по всем компаниям сразу: это плановая задача воркера, а не запрос
@@ -104,8 +218,10 @@ async def remind_overdue(session: AsyncSession, *, zone: ZoneInfo, now: datetime
     )
     reminded = 0
     for test in candidates:
-        due = add_working_days(test.status_changed_at, REMIND_AFTER_WORKING_DAYS, zone=zone)
-        if due > now or not await org.is_company_active(session, test.company_id):
+        if not await org.is_company_active(session, test.company_id):
+            continue
+        zone = await org.company_zone(session, test.company_id)
+        if add_working_days(test.status_changed_at, REMIND_AFTER_WORKING_DAYS, zone=zone) > now:
             continue
         await _overdue(session, test=test)
         test.review_reminded_at = now.astimezone(UTC)

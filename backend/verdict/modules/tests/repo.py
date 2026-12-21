@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +13,10 @@ from verdict.modules.tests.models import (
     Approval,
     ApprovalDecision,
     ApprovalKind,
+    DevTask,
     Message,
+    PlanChange,
+    PlanChangeStatus,
     Test,
     TestPlanVersion,
     TestStatus,
@@ -84,6 +87,63 @@ async def lock_untaken_reviews(session: AsyncSession, *, sent_before: datetime) 
         .execution_options(populate_existing=True)
     )
     return list(await session.scalars(stmt))
+
+
+async def lock_finishing(session: AsyncSession, *, stop_by: date) -> list[Test]:
+    """Идущие тесты всех компаний, у которых дата остановки не позже `stop_by`."""
+    stmt = (
+        select(Test)
+        .where(
+            Test.status == TestStatus.RUNNING,
+            Test.planned_stop <= stop_by,
+            Test.deleted_at.is_(None),
+        )
+        .order_by(Test.planned_stop)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    return list(await session.scalars(stmt))
+
+
+async def pending_change(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> PlanChange | None:
+    stmt = select(PlanChange).where(
+        PlanChange.test_id == test_id,
+        PlanChange.company_id == company_id,
+        PlanChange.status == PlanChangeStatus.PENDING,
+    )
+    return await session.scalar(stmt)
+
+
+async def list_changes(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> list[PlanChange]:
+    """Просьбы изменить план, сверху последняя (H1)."""
+    stmt = (
+        select(PlanChange)
+        .where(PlanChange.test_id == test_id, PlanChange.company_id == company_id)
+        .order_by(PlanChange.created_at.desc(), PlanChange.id.desc())
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def tests_with_pending_change(
+    session: AsyncSession, *, company_id: uuid.UUID, test_ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    stmt = select(PlanChange.test_id).where(
+        PlanChange.company_id == company_id,
+        PlanChange.test_id.in_(test_ids),
+        PlanChange.status == PlanChangeStatus.PENDING,
+    )
+    return set(await session.scalars(stmt))
+
+
+async def get_dev_task(
+    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+) -> DevTask | None:
+    stmt = select(DevTask).where(DevTask.test_id == test_id, DevTask.company_id == company_id)
+    return await session.scalar(stmt.execution_options(populate_existing=True))
 
 
 async def list_approvals(

@@ -237,6 +237,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/company/timezone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Company Timezone */
+        put: operations["update_company_timezone_api_v1_company_timezone_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -1430,6 +1447,204 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run
+         * @description Экран S10: даты, просьбы об изменении и что можно сделать этому человеку.
+         */
+        get: operations["get_run_api_v1_tests__test_id__run_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/dev-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dev Task
+         * @description Экран S16: текст задачи и параметры из действующего плана.
+         */
+        get: operations["get_dev_task_api_v1_tests__test_id__dev_task_get"];
+        /**
+         * Save Dev Task
+         * @description Правка руками; о логировании и критериях узнаёт проверявший аналитик.
+         */
+        put: operations["save_dev_task_api_v1_tests__test_id__dev_task_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description «Отметить запуск»: дата факта; остановка считается из срока плана.
+         */
+        post: operations["start_api_v1_tests__test_id__launch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/launch/planned-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move Start
+         * @description Сдвиг запуска одобренного теста: сразу, без новой версии (15.3).
+         */
+        put: operations["move_start_api_v1_tests__test_id__launch_planned_start_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/plan-changes/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Change
+         * @description «Пересчёт мощности» до отправки (S10b): ничего не сохраняет.
+         */
+        post: operations["preview_change_api_v1_tests__test_id__plan_changes_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/plan-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Change
+         * @description Просьба изменить план; правка одобряющего аналитика действует сразу.
+         */
+        post: operations["request_change_api_v1_tests__test_id__plan_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/plan-changes/{change_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Change */
+        post: operations["approve_change_api_v1_tests__test_id__plan_changes__change_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/plan-changes/{change_id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return Change
+         * @description Отказ с комментарием: действует прежний план.
+         */
+        post: operations["return_change_api_v1_tests__test_id__plan_changes__change_id__return_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/plan-changes/{change_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw Change */
+        post: operations["withdraw_change_api_v1_tests__test_id__plan_changes__change_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Early
+         * @description «Остановить досрочно» (S10b): причина и подробности обязательны.
+         */
+        post: operations["stop_early_api_v1_tests__test_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tests/{test_id}/messages": {
         parameters: {
             query?: never;
@@ -1654,6 +1869,11 @@ export interface components {
         BoardColumn: "backlog" | "design" | "design_review" | "development" | "running" | "analysis" | "decision";
         /** BoardOut */
         BoardOut: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
             /** Columns */
             columns: components["schemas"]["verdict__modules__tests__schemas__ColumnOut"][];
         };
@@ -1687,6 +1907,12 @@ export interface components {
             platform: components["schemas"]["Platform"];
             /** Planned Start */
             planned_start: string | null;
+            /** Started On */
+            started_on: string | null;
+            /** Planned Stop */
+            planned_stop: string | null;
+            /** Change Pending */
+            change_pending: boolean;
             /** Waiting Days */
             waiting_days: number;
             /**
@@ -1718,6 +1944,14 @@ export interface components {
             /** Columns */
             columns?: components["schemas"]["verdict__modules__warehouse__schemas__ColumnOut"][];
         };
+        /** ChangeDecisionIn */
+        ChangeDecisionIn: {
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
         /**
          * ChangeOut
          * @description «Поле — было — стало» (S9b-3).
@@ -1731,6 +1965,91 @@ export interface components {
             before?: unknown;
             /** After */
             after?: unknown;
+        };
+        /** ChangePreviewIn */
+        ChangePreviewIn: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Fields */
+            fields?: {
+                [key: string]: unknown;
+            };
+            /** Answers */
+            answers?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ChangePreviewOut */
+        ChangePreviewOut: {
+            /** Diff */
+            diff: components["schemas"]["ChangeOut"][];
+            /** Planned Stop */
+            planned_stop: string | null;
+            /** Needs Approval */
+            needs_approval: boolean;
+        };
+        /** ChangeRequestIn */
+        ChangeRequestIn: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Fields */
+            fields?: {
+                [key: string]: unknown;
+            };
+            /** Answers */
+            answers?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /**
+         * ChangeRequestOut
+         * @description Просьба изменить план: что, почему, чем кончилось.
+         */
+        ChangeRequestOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["PlanChangeStatus"];
+            /** Reason */
+            reason: string;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /** Base Number */
+            base_number: number;
+            /** Number */
+            number: number;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Planned Stop */
+            planned_stop: string | null;
+            /** Diff */
+            diff: components["schemas"]["ChangeOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Closed At */
+            closed_at: string | null;
         };
         /** ChatOut */
         ChatOut: {
@@ -1916,6 +2235,14 @@ export interface components {
             data_notes: string;
         };
         /**
+         * CompanyTimezoneIn
+         * @description По этому поясу считаются сутки тестов (правило 15.3).
+         */
+        CompanyTimezoneIn: {
+            /** Timezone */
+            timezone: string;
+        };
+        /**
          * ConnectionIn
          * @description Поля формы подключения. Пароль или ключ — в `secret`.
          */
@@ -2019,6 +2346,67 @@ export interface components {
              * @default
              */
             reason: string;
+        };
+        /**
+         * DevTaskIn
+         * @description Правка задачи: пусто — раздел не трогали. `revision` — что было на экране.
+         */
+        DevTaskIn: {
+            /** Revision */
+            revision: number;
+            /** Flag Key */
+            flag_key?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Logging */
+            logging?: string | null;
+            /** Acceptance */
+            acceptance?: string | null;
+        };
+        /** DevTaskOut */
+        DevTaskOut: {
+            /** Revision */
+            revision: number;
+            /** Flag Key */
+            flag_key: string;
+            /** Summary */
+            summary: string;
+            /** Logging */
+            logging: string;
+            /** Acceptance */
+            acceptance: string;
+            parameters: components["schemas"]["DevTaskParameters"] | null;
+            /** Outdated */
+            outdated: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Updated By */
+            updated_by: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * DevTaskParameters
+         * @description Из действующего плана; в задаче их не правят.
+         */
+        DevTaskParameters: {
+            platform: components["schemas"]["Platform"];
+            /** Variants */
+            variants: number;
+            /** Shares */
+            shares: number[];
+            /** Randomization Unit */
+            randomization_unit: string | null;
+            /** Audience */
+            audience: string;
+            /** Exclusions */
+            exclusions: string;
+            /** Duration Days */
+            duration_days: number | null;
+            /** Planned Start */
+            planned_start: string | null;
+            /** Plan Version */
+            plan_version: number;
         };
         /**
          * DiffOut
@@ -2246,6 +2634,19 @@ export interface components {
         InviteTokenIn: {
             /** Token */
             token: string;
+        };
+        /**
+         * LaunchIn
+         * @description «Отметить запуск». `planned_stop` — только для плана без срока.
+         */
+        LaunchIn: {
+            /**
+             * Started On
+             * Format: date
+             */
+            started_on: string;
+            /** Planned Stop */
+            planned_stop?: string | null;
         };
         /**
          * LimitsIn
@@ -2532,6 +2933,12 @@ export interface components {
             /** Password */
             password: string;
         };
+        /**
+         * PlanChangeStatus
+         * @description Просьба изменить одобренный план (правило 15.3).
+         * @enum {string}
+         */
+        PlanChangeStatus: "pending" | "approved" | "returned" | "withdrawn" | "cancelled";
         /** PlanEditOut */
         PlanEditOut: {
             test: components["schemas"]["TestOut"];
@@ -2596,6 +3003,19 @@ export interface components {
             created_at: string;
             /** Frozen At */
             frozen_at: string | null;
+        };
+        /** PlannedStartIn */
+        PlannedStartIn: {
+            /**
+             * Planned Start
+             * Format: date
+             */
+            planned_start: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /**
          * Platform
@@ -2734,6 +3154,42 @@ export interface components {
          * @enum {string}
          */
         Role: "owner" | "analyst" | "product";
+        /**
+         * RunOut
+         * @description Экран S10. Даты — сутки по поясу компании.
+         */
+        RunOut: {
+            /** Timezone */
+            timezone: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Planned Start */
+            planned_start: string | null;
+            /** Started On */
+            started_on: string | null;
+            /** Planned Stop */
+            planned_stop: string | null;
+            /** Duration Days */
+            duration_days: number | null;
+            /** Stopped At */
+            stopped_at: string | null;
+            stop_reason: components["schemas"]["StopReason"] | null;
+            /** Stop Details */
+            stop_details: string;
+            /** Decision Overdue */
+            decision_overdue: boolean;
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can Decide */
+            can_decide: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            /** Changes */
+            changes: components["schemas"]["ChangeRequestOut"][];
+        };
         /** SavedExampleOut */
         SavedExampleOut: {
             /**
@@ -2794,6 +3250,21 @@ export interface components {
              */
             dialect: string;
         };
+        /** StopIn */
+        StopIn: {
+            reason: components["schemas"]["StopReason"];
+            /**
+             * Details
+             * @default
+             */
+            details: string;
+        };
+        /**
+         * StopReason
+         * @description Почему остановили досрочно (S10b).
+         * @enum {string}
+         */
+        StopReason: "harm" | "not_needed" | "already_visible";
         /**
          * SubmitIn
          * @description «Отправить аналитику» (S8b). Без `reviewer_id` — в пул команды.
@@ -3063,6 +3534,8 @@ export interface components {
             name: string;
             /** Status */
             status: string;
+            /** Timezone */
+            timezone: string;
             context: components["schemas"]["CompanyContext"];
         };
         /** ColumnOut */
@@ -3458,6 +3931,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CompanyContext"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["verdict__modules__org__schemas__CompanyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_company_timezone_api_v1_company_timezone_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyTimezoneIn"];
             };
         };
         responses: {
@@ -5821,6 +6327,382 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedExampleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_tests__test_id__run_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dev_task_api_v1_tests__test_id__dev_task_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevTaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_dev_task_api_v1_tests__test_id__dev_task_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevTaskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevTaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_tests__test_id__launch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_start_api_v1_tests__test_id__launch_planned_start_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannedStartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_change_api_v1_tests__test_id__plan_changes_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangePreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_change_api_v1_tests__test_id__plan_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_change_api_v1_tests__test_id__plan_changes__change_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    return_change_api_v1_tests__test_id__plan_changes__change_id__return_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_change_api_v1_tests__test_id__plan_changes__change_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_early_api_v1_tests__test_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
                 };
             };
             /** @description Validation Error */

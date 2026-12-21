@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -146,6 +147,14 @@ async def get_company(session: AsyncSession, company_id: uuid.UUID) -> Company |
 async def is_company_active(session: AsyncSession, company_id: uuid.UUID) -> bool:
     company = await repo.get_company(session, company_id)
     return company is not None and company.status == CompanyStatus.ACTIVE
+
+
+async def company_zone(session: AsyncSession, company_id: uuid.UUID) -> ZoneInfo:
+    """Пояс, по которому у компании начинаются сутки и рабочие дни."""
+    company = await repo.get_company(session, company_id)
+    if company is None:
+        raise NotFoundError("company")
+    return ZoneInfo(company.timezone)
 
 
 async def active_owner_ids(session: AsyncSession, company_id: uuid.UUID) -> list[uuid.UUID]:
@@ -677,5 +686,25 @@ async def update_company_context(
         actor_id=actor_id,
         # Текст контекста в журнал не пишем — только то, какие поля заполнены.
         details={"fields": sorted(key for key, value in context.items() if value)},
+    )
+    return company
+
+
+async def update_company_timezone(
+    session: AsyncSession, *, company_id: uuid.UUID, timezone: str, actor_id: uuid.UUID
+) -> Company:
+    """Пояс компании: от него зависит, в какой момент тест пора анализировать."""
+    company = await repo.get_company(session, company_id)
+    if company is None:
+        raise NotFoundError()
+    before, company.timezone = company.timezone, timezone
+    audit.record(
+        session,
+        action="company.timezone_updated",
+        object_type="company",
+        object_id=company.id,
+        company_id=company.id,
+        actor_id=actor_id,
+        details={"from": before, "to": timezone},
     )
     return company

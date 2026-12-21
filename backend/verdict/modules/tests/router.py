@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, status
 
@@ -25,7 +27,7 @@ from verdict.modules.tests.deps import (
     visible_team_ids,
     visible_test,
 )
-from verdict.modules.tests.models import COLUMN_OF, BoardColumn, Test, TestPlanVersion, TestStatus
+from verdict.modules.tests.models import BoardColumn, Test, TestPlanVersion, TestStatus
 from verdict.modules.tests.schemas import (
     BacklogIn,
     BoardOut,
@@ -45,7 +47,7 @@ router = APIRouter(prefix="/tests", tags=["tests"])
 ManageTests = Annotated[Principal, Depends(requires(Permission.MANAGE_TESTS))]
 
 
-def _card(test: Test, waiting_on: list[uuid.UUID]) -> CardOut:
+def _card(test: Test, waiting_on: list[uuid.UUID], *, changing: bool) -> CardOut:
     return CardOut(
         id=test.id,
         name=test.name,
@@ -58,6 +60,9 @@ def _card(test: Test, waiting_on: list[uuid.UUID]) -> CardOut:
         primary_metric_id=test.primary_metric_id,
         platform=test.platform,
         planned_start=test.planned_start,
+        started_on=test.started_on,
+        planned_stop=test.planned_stop,
+        change_pending=changing,
         waiting_days=service.waiting_days(test),
         status_changed_at=test.status_changed_at,
     )
@@ -81,7 +86,7 @@ def plan_out(version: TestPlanVersion) -> PlanVersionOut:
 
 async def test_out(session: DbSession, principal: Principal, test: Test) -> TestOut:
     company_id = principal.user.company_id
-    latest = await service.latest_plan_version(session, company_id=company_id, test_id=test.id)
+    latest = await service.current_plan(session, test=test)
     versions = await service.list_plan_versions(session, company_id=company_id, test_id=test.id)
     return TestOut(
         id=test.id,
@@ -132,18 +137,23 @@ async def board(
     )
     if mine:
         tests = [test for test in tests if test.author_id == principal.user.id]
-    waiting_on = await review.waiting_on(session, tests=tests)
+    changing = await service.tests_with_pending_change(
+        session, company_id=principal.user.company_id, tests=tests
+    )
+    waiting_on = await review.waiting_on(session, tests=tests, changing=changing)
     if waiting:
         tests = [test for test in tests if principal.user.id in waiting_on[test.id]]
 
     by_column: dict[BoardColumn, list[CardOut]] = {column: [] for column in BoardColumn}
     for test in tests:
-        by_column[COLUMN_OF[TestStatus(test.status)]].append(_card(test, waiting_on[test.id]))
+        card = _card(test, waiting_on[test.id], changing=test.id in changing)
+        by_column[card.column].append(card)
     return BoardOut(
+        today=datetime.now(ZoneInfo(principal.company.timezone)).date(),
         columns=[
             ColumnOut(column=column, count=len(cards), tests=cards)
             for column, cards in by_column.items()
-        ]
+        ],
     )
 
 

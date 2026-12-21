@@ -5,8 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from zoneinfo import available_timezones
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from verdict.modules.org.models import Locale, Role
 
@@ -35,7 +36,21 @@ class CompanyOut(BaseModel):
     id: uuid.UUID
     name: str
     status: str
+    timezone: str
     context: CompanyContext
+
+
+class CompanyTimezoneIn(BaseModel):
+    """По этому поясу считаются сутки тестов (правило 15.3)."""
+
+    timezone: str = Field(max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known(cls, value: str) -> str:
+        if value not in available_timezones():
+            raise ValueError("unknown timezone")
+        return value
 
 
 class MemberOut(BaseModel):

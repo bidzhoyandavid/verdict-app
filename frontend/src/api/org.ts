@@ -5,6 +5,7 @@ import { type Json, type Payload, request } from './client'
 
 export type Company = Json<'/api/v1/company', 'get'>
 export type CompanyContext = Payload<'/api/v1/company/context', 'put'>
+export type CompanyTimezoneIn = Payload<'/api/v1/company/timezone', 'put'>
 export type Members = Json<'/api/v1/members', 'get'>
 export type Member = Members['members'][number]
 export type MemberState = Member['state']
@@ -52,6 +53,20 @@ export function useUpdateContext() {
   return useMutation({
     mutationFn: (body: CompanyContext) => api<Company>('/company/context', { method: 'PUT', body }),
     onSuccess: (company) => queryClient.setQueryData(COMPANY_KEY, company),
+  })
+}
+
+/** Пояс меняет «сегодня» у всех тестов: даты и ход перечитываются. */
+export function useUpdateTimezone() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CompanyTimezoneIn) =>
+      api<Company>('/company/timezone', { method: 'PUT', body }),
+    onSuccess: (company) => {
+      queryClient.setQueryData(COMPANY_KEY, company)
+      void queryClient.invalidateQueries({ queryKey: ['tests'] })
+    },
   })
 }
 

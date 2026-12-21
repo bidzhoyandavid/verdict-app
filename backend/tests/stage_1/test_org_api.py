@@ -100,6 +100,12 @@ def _endpoints(fixture: Fixture) -> list[tuple[str, str, dict[str, Any] | None, 
             {"business": "Доставка", "data_notes": "События в ClickHouse"},
             Permission.EDIT_COMPANY_CONTEXT,
         ),
+        (
+            "PUT",
+            "/company/timezone",
+            {"timezone": "Asia/Yerevan"},
+            Permission.EDIT_COMPANY_CONTEXT,
+        ),
         ("GET", "/members", None, Permission.VIEW_COMPANY_SETTINGS),
         (
             "POST",

@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 
 import { BaselineQuery } from './BaselineQuery'
+import { percent } from './ChangeTable'
 
 /** Поля плана на экране. Обязательные ответы (T3) уходят в `answers`. */
 const NUMBER_FIELDS = [
@@ -247,7 +248,7 @@ export function PlanPanel({
 
 /** Предрасчёт (T7): числа считает код, экран их только показывает. */
 function Estimate({ test }: { test: TestCard }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const estimate = (test.plan?.estimate ?? {}) as Record<string, number | null>
 
   // Нет базового значения или эффекта — предрасчёта нет. Пустые числа честнее
@@ -265,6 +266,14 @@ function Estimate({ test }: { test: TestCard }) {
     ['sample_total', String(estimate.sample_total)],
     ['days', estimate.days === null ? '—' : String(estimate.days)],
   ]
+  // Срок задан руками (продление, S10b): рядом — какой эффект за него поймаем.
+  const fixed = Number(test.plan?.plan.duration_days) || null
+  if (fixed) {
+    rows.push(['duration_days', String(fixed)])
+    if (estimate.duration_mde_relative != null) {
+      rows.push(['duration_mde_relative', percent(estimate.duration_mde_relative, i18n.language)])
+    }
+  }
 
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm" aria-label={t('tests.plan.estimate')}>

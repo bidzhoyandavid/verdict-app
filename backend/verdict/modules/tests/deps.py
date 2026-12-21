@@ -14,6 +14,7 @@ from fastapi import Depends
 from verdict.core.errors import NotFoundError
 from verdict.modules.auth.deps import DbSession
 from verdict.modules.auth.service import Principal
+from verdict.modules.notify import service as notify
 from verdict.modules.org import service as org
 from verdict.modules.org.deps import requires
 from verdict.modules.org.models import Role
@@ -46,3 +47,9 @@ async def visible_test(test_id: uuid.UUID, session: DbSession, principal: ViewTe
 
 
 VisibleTest = Annotated[Test, Depends(visible_test)]
+
+
+async def commit_and_notify(session: DbSession) -> None:
+    """Сохранить и отправить письма. Порядок важен: воркер ищет строку письма в базе."""
+    await session.commit()
+    await notify.deliver_queued(session)

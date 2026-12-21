@@ -17,7 +17,14 @@ from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from verdict.modules.tests.models import BoardColumn, Platform, RandomizationUnit, TestStatus
+from verdict.modules.tests.models import (
+    BoardColumn,
+    PlanChangeStatus,
+    Platform,
+    RandomizationUnit,
+    StopReason,
+    TestStatus,
+)
 from verdict.modules.warehouse.models import QueryStatus
 
 Name = Field(max_length=200)
@@ -49,6 +56,8 @@ class PlanDoc(BaseModel):
     baseline_std: float | None = None
     units_per_day: float | None = None
     expected_effect: float | None = None
+    # Срок, если он не равен расчётному: появляется при продлении или сокращении.
+    duration_days: int | None = Field(default=None, ge=1, le=365)
     notes: str = Text
 
 
@@ -102,6 +111,11 @@ class CardOut(BaseModel):
     primary_metric_id: uuid.UUID | None
     platform: Platform
     planned_start: date | None
+    # День запуска и когда пора анализировать; есть у запущенного теста.
+    started_on: date | None
+    planned_stop: date | None
+    # Просьба изменить план ждёт аналитика (15.3).
+    change_pending: bool
     waiting_days: int
     status_changed_at: datetime
 
@@ -113,6 +127,8 @@ class ColumnOut(BaseModel):
 
 
 class BoardOut(BaseModel):
+    # «Сегодня» по поясу компании: по нему карточка считает день теста.
+    today: date
     columns: list[ColumnOut]
 
 
@@ -347,3 +363,123 @@ def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:
             },
         ) from error
     return checked.model_dump(mode="json", exclude_defaults=True)
+
+
+# --- запуск, изменение плана, остановка (S10, S10b) -------------------------------------------
+
+
+class LaunchIn(BaseModel):
+    """«Отметить запуск». `planned_stop` — только для плана без срока."""
+
+    started_on: date
+    planned_stop: date | None = None
+
+
+class PlannedStartIn(BaseModel):
+    planned_start: date
+    # Пустую причину отклоняет сервис — здесь и ниже: там же, где остальные правила.
+    reason: str = Text
+
+
+class ChangePreviewIn(BaseModel):
+    version_id: uuid.UUID
+    fields: dict[str, Any] = Field(default_factory=dict)
+    answers: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChangeRequestIn(ChangePreviewIn):
+    reason: str = Text
+
+
+class ChangeDecisionIn(BaseModel):
+    comment: str = Text
+
+
+class StopIn(BaseModel):
+    reason: StopReason
+    details: str = Text
+
+
+class ChangePreviewOut(BaseModel):
+    diff: list[ChangeOut]
+    planned_stop: date | None
+    needs_approval: bool
+
+
+class ChangeRequestOut(BaseModel):
+    """Просьба изменить план: что, почему, чем кончилось."""
+
+    id: uuid.UUID
+    status: PlanChangeStatus
+    reason: str
+    requested_by: uuid.UUID
+    base_number: int
+    number: int
+    version_id: uuid.UUID
+    # Дата остановки, если одобрят; у закрытой просьбы — пусто.
+    planned_stop: date | None
+    diff: list[ChangeOut]
+    created_at: datetime
+    closed_at: datetime | None
+
+
+class RunOut(BaseModel):
+    """Экран S10. Даты — сутки по поясу компании."""
+
+    timezone: str
+    today: date
+    planned_start: date | None
+    started_on: date | None
+    planned_stop: date | None
+    # Срок действующего плана; пусто — дату остановки назовут при запуске.
+    duration_days: int | None
+    stopped_at: datetime | None
+    stop_reason: StopReason | None
+    stop_details: str
+    # Дата остановки прошла, тест держит нерассмотренная просьба.
+    decision_overdue: bool
+    can_manage: bool
+    can_decide: bool
+    can_withdraw: bool
+    changes: list[ChangeRequestOut]
+
+
+# --- задача на разработку (S16) ---------------------------------------------------------------
+
+
+class DevTaskIn(BaseModel):
+    """Правка задачи: пусто — раздел не трогали. `revision` — что было на экране."""
+
+    revision: int = Field(ge=0)
+    flag_key: str | None = Field(default=None, max_length=100)
+    summary: str | None = Field(default=None, max_length=8000)
+    logging: str | None = Field(default=None, max_length=8000)
+    acceptance: str | None = Field(default=None, max_length=8000)
+
+
+class DevTaskParameters(BaseModel):
+    """Из действующего плана; в задаче их не правят."""
+
+    platform: Platform
+    variants: int
+    shares: list[float]
+    randomization_unit: str | None
+    audience: str
+    exclusions: str
+    duration_days: int | None
+    planned_start: date | None
+    plan_version: int
+
+
+class DevTaskOut(BaseModel):
+    # 0 — задачи ещё нет, разделы пустые.
+    revision: int
+    flag_key: str
+    summary: str
+    logging: str
+    acceptance: str
+    parameters: DevTaskParameters | None
+    outdated: bool
+    can_edit: bool
+    updated_by: uuid.UUID | None
+    updated_at: datetime | None

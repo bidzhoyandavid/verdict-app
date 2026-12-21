@@ -6,11 +6,17 @@ import { useTest } from '@/api/tests'
 import { usePermission } from '@/app/auth/permissions'
 
 import { DesignPage } from './DesignPage'
+import { DevTaskPage } from './DevTaskPage'
 import { ReviewPage } from './ReviewPage'
+import { RunPage } from './RunPage'
+
+/** Тест запущен: идёт, остановлен досрочно или дошёл до даты остановки. */
+const LAUNCHED = new Set(['running', 'stopped_early', 'analysis_due'])
 
 /**
  * Адрес у теста один: письма и карточки ведут на `/tests/{id}`, а экран
- * выбирает статус. На проверке аналитик видит S9, автор и продакт — S8.
+ * выбирает статус. На проверке аналитик видит S9, автор и продакт — S8;
+ * после одобрения — задача на разработку (S16), после запуска — S10.
  */
 export function TestPage() {
   const { t } = useTranslation()
@@ -25,5 +31,7 @@ export function TestPage() {
   const reviewing =
     test.data.status === 'design_review' && canReview && test.data.author_id !== me.data.id
   // key: несохранённые правки одного теста не должны переехать в другой.
+  if (test.data.status === 'approved') return <DevTaskPage key={testId} test={test.data} />
+  if (LAUNCHED.has(test.data.status)) return <RunPage key={testId} test={test.data} />
   return reviewing ? <ReviewPage key={testId} test={test.data} /> : <DesignPage key={testId} />
 }

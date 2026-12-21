@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -153,26 +153,32 @@ async def standing(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) ->
     )
 
 
-# Где следующий ход за автором: довести дизайн или запустить одобренный тест.
-# Идея в бэклоге никого не ждёт; статусы анализа добавятся на своих этапах.
-_AUTHOR_MOVES = service.DESIGN_STATUSES | {TestStatus.APPROVED}
+# Где следующий ход за автором: довести дизайн, запустить одобренный тест,
+# начать анализ. Идея в бэклоге и идущий тест никого не ждут.
+_AUTHOR_MOVES = service.DESIGN_STATUSES | {TestStatus.APPROVED, TestStatus.ANALYSIS_DUE}
+# Где ход за аналитиком, закреплённым за тестом, а без него — за всем пулом.
+_ANALYST_MOVES = frozenset({TestStatus.DESIGN_REVIEW, TestStatus.STOPPED_EARLY})
 
 
 async def waiting_on(
-    session: AsyncSession, *, tests: Sequence[Test]
+    session: AsyncSession, *, tests: Sequence[Test], changing: Collection[uuid.UUID] = ()
 ) -> dict[uuid.UUID, list[uuid.UUID]]:
     """От кого ждут следующего хода (S6: «у кого сейчас» и «Ждут меня»).
 
     Несколько человек — пул проверки: взять может любой. Правило закрепления то
     же, что у «Взять в работу», иначе фильтр показывал бы то, чего не взять.
+
+    `changing` — тесты с просьбой изменить план: её может решить любой
+    одобряющий, поэтому ждут весь пул, в каком бы статусе ни был тест (15.3).
     """
     pools: dict[tuple[uuid.UUID, uuid.UUID], list[uuid.UUID]] = {}
     found: dict[uuid.UUID, list[uuid.UUID]] = {}
     for test in tests:
         status = TestStatus(test.status)
-        if status in _AUTHOR_MOVES:
+        asked = test.id in changing
+        if status in _AUTHOR_MOVES and not asked:
             found[test.id] = [test.author_id] if test.author_id else []
-        elif status is TestStatus.DESIGN_REVIEW:
+        elif asked or status in _ANALYST_MOVES:
             # Одобряющих читаем один раз на команду, а не на каждую карточку.
             team = (test.company_id, test.team_id)
             if team not in pools:
@@ -180,7 +186,7 @@ async def waiting_on(
                     session, company_id=test.company_id, team_id=test.team_id
                 )
             eligible = [user_id for user_id in pools[team] if user_id != test.author_id]
-            held = test.reviewer_id is not None and test.reviewer_id in eligible
+            held = not asked and test.reviewer_id in eligible
             found[test.id] = [test.reviewer_id] if held and test.reviewer_id else eligible
         else:
             found[test.id] = []
@@ -214,7 +220,7 @@ async def submit(
         raise ConflictError("test_not_in_design")
     service.require_form(test)
     version = await repo.latest_plan_version(session, company_id=company_id, test_id=test_id)
-    version = _require_ready(version)
+    version = require_ready(version)
     assigned = await _choose_reviewer(session, test=test, wanted=reviewer_id)
     version = await _pin_and_freeze(session, test=test, version=version, actor_id=actor_id)
     test.reviewer_id = assigned
@@ -267,7 +273,7 @@ async def take(
     """
     test = await service.lock_test(session, company_id=company_id, test_id=test_id)
     _require_in_review(test)
-    eligible = await _require_eligible(session, test=test, actor_id=actor_id)
+    eligible = await require_eligible(session, test=test, actor_id=actor_id)
     if test.reviewer_id == actor_id and test.review_taken_at is not None:
         return test
     if _held_by_other(test, actor_id, eligible):
@@ -403,12 +409,12 @@ async def approve(
         version_id=version_id,
     )
     # Аналитик сам мог убрать ответ или базовое значение своей правкой.
-    _require_ready(version)
+    require_ready(version)
     metric_version = await _metric_version(session, test=test)
     if metric_version is None or metric_version.verified_at is None:
         raise ConflictError("metric_sql_not_verified")
     version = await _pin_and_freeze(session, test=test, version=version, actor_id=actor_id)
-    approval = await _decide(
+    approval = await record_decision(
         session,
         test=test,
         version=version,
@@ -416,6 +422,7 @@ async def approve(
         decision=ApprovalDecision.APPROVED,
         comment=comment.strip(),
     )
+    test.approved_version_id = version.id
     await transitions.move(
         session,
         test=test,
@@ -457,7 +464,7 @@ async def send_back(
         await service.freeze_plan_version(
             session, company_id=company_id, actor_id=actor_id, version_id=version.id
         )
-    approval = await _decide(
+    approval = await record_decision(
         session,
         test=test,
         version=version,
@@ -516,7 +523,7 @@ def _held_by_other(test: Test, actor_id: uuid.UUID, eligible: Sequence[uuid.UUID
     return test.reviewer_id != actor_id and test.reviewer_id in eligible
 
 
-def _require_ready(version: TestPlanVersion | None) -> TestPlanVersion:
+def require_ready(version: TestPlanVersion | None) -> TestPlanVersion:
     """Обязательные ответы и предрасчёт (T3, S8b): без них подписывать нечего."""
     missing = service.missing_answers(version)
     if version is None or missing or not version.estimate:
@@ -532,7 +539,7 @@ def _require_in_review(test: Test) -> None:
         raise ConflictError("test_not_in_review")
 
 
-async def _require_eligible(
+async def require_eligible(
     session: AsyncSession, *, test: Test, actor_id: uuid.UUID
 ) -> list[uuid.UUID]:
     if actor_id == test.author_id:
@@ -546,7 +553,7 @@ async def _require_eligible(
 async def require_reviewer(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) -> None:
     """«Проверяющий» раздела 16: взял проверку и всё ещё вправе её вести."""
     _require_in_review(test)
-    await _require_eligible(session, test=test, actor_id=actor_id)
+    await require_eligible(session, test=test, actor_id=actor_id)
     if test.review_taken_at is None:
         raise ConflictError("review_not_taken")
     if test.reviewer_id != actor_id:
@@ -613,7 +620,7 @@ async def _pin_and_freeze(
     )
 
 
-async def _decide(
+async def record_decision(
     session: AsyncSession,
     *,
     test: Test,
@@ -622,13 +629,15 @@ async def _decide(
     decision: ApprovalDecision,
     comment: str,
     field_refs: list[str] | None = None,
+    kind: ApprovalKind = ApprovalKind.DESIGN,
 ) -> Approval:
+    """Подпись под версией плана. Право подписывать проверил вызывающий."""
     approval = Approval(
         test_id=test.id,
         company_id=test.company_id,
         plan_version_id=version.id,
         reviewer_id=actor_id,
-        kind=ApprovalKind.DESIGN,
+        kind=kind,
         decision=decision,
         comment=comment,
         field_refs=field_refs or [],
@@ -639,7 +648,7 @@ async def _decide(
         session,
         company_id=test.company_id,
         actor_id=actor_id,
-        action=f"test.design.{decision.value}",
+        action=f"test.{kind.value}.{decision.value}",
         object_type="approval",
         object_id=approval.id,
         details={"test_id": str(test.id), "plan_version": version.number},

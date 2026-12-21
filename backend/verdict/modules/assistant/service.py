@@ -20,12 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verdict.config import Settings, get_settings
 from verdict.core.errors import ConflictError, register_messages
-from verdict.modules.assistant import conversation, design, loop, prompt
+from verdict.modules.assistant import conversation, design, devtask, loop, prompt
 from verdict.modules.assistant.tools import ToolBox, ToolCallContext
 from verdict.modules.llm.provider import get_provider
 from verdict.modules.llm.service import LLMClient
 from verdict.modules.org import service as org
-from verdict.modules.tests import review
+from verdict.modules.tests import launch, review
 from verdict.modules.tests import service as tests
 from verdict.modules.tests.models import MessageRole, Test, TestStatus
 
@@ -34,8 +34,8 @@ log = structlog.get_logger(__name__)
 register_messages(
     {
         "assistant_not_in_design": {
-            "ru": "Ассистент работает, пока тест в дизайне или на проверке.",
-            "en": "The assistant works while the test is in design or in review.",
+            "ru": "Ассистент работает, пока тест в дизайне, на проверке или в разработке.",
+            "en": "The assistant works while the test is in design, in review or in development.",
         },
     }
 )
@@ -144,7 +144,7 @@ def build_toolbox(test: Test, *, settings: Settings) -> ToolBox:
 async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str:
     """Системный промпт шага: контекст компании, тест и нынешний черновик плана."""
     company = await org.get_company(session, test.company_id)
-    latest = await tests.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    latest = await tests.current_plan(session, test=test)
     return prompt.build(
         locale=locale,
         test={
@@ -164,17 +164,25 @@ async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str
             if latest and TestStatus(test.status) is TestStatus.DESIGN_REVIEW
             else None
         ),
+        dev_task=(
+            await devtask.prompt_state(session, test=test, plan=latest)
+            if latest and TestStatus(test.status) is TestStatus.APPROVED
+            else None
+        ),
     )
 
 
 async def _require_speaker(
     session: AsyncSession, *, test: Test, actor_id: uuid.UUID | None
 ) -> None:
-    """С кем ассистент говорит: в дизайне — автор, на проверке — взявший её (R3)."""
+    """С кем ассистент говорит: в дизайне — автор, на проверке — взявший её (R3),
+    после одобрения — кто может ставить задачу на разработку (S16)."""
     status = TestStatus(test.status)
     if status in tests.DESIGN_STATUSES:
         tests.require_author(test, actor_id)
     elif status is TestStatus.DESIGN_REVIEW and actor_id is not None:
         await review.require_reviewer(session, test=test, actor_id=actor_id)
+    elif status is TestStatus.APPROVED and actor_id is not None:
+        await launch.require_manager(session, test=test, actor_id=actor_id)
     else:
         raise ConflictError("assistant_not_in_design")

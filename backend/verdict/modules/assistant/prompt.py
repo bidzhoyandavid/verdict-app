@@ -39,6 +39,27 @@ plan: when the analyst wants other parameters, call propose_plan_change and repo
 returns. The analyst applies the change themselves."""
 
 
+DEV_TASK_EN = """The plan is approved and frozen: do not ask to change it and do not collect
+its fields. Your job now is the development task, written for engineers with update_dev_task:
+- summary: what to build, variant by variant, behind a feature flag (suggest flag_key).
+- logging: events and fields that must be logged, derived from the metric SQL below. Include the
+  exposure event: the unit id, the variant and the time. Never invent a table or a column.
+- acceptance: criteria an engineer can check before the launch.
+The experiment parameters below are added to the task by code. Do not repeat or alter their numbers
+in your text. When asked to draft the task, write all sections at once; afterwards change only what
+the user asks for. Pass the revision you see below."""
+
+
+@dataclass(frozen=True, slots=True)
+class DevTaskState:
+    """Что уже есть в задаче и из чего её собирать (S16)."""
+
+    parameters: dict[str, Any]
+    revision: int
+    sections: dict[str, str]
+    metrics: list[dict[str, Any]]
+
+
 @dataclass(frozen=True, slots=True)
 class ReviewState:
     """Что аналитик видит рядом с планом: ответы автора и предрасчёт."""
@@ -56,6 +77,7 @@ def build(
     missing_answers: list[str] | None = None,
     plan: dict[str, Any] | None = None,
     review: ReviewState | None = None,
+    dev_task: DevTaskState | None = None,
 ) -> str:
     """Системный промпт одного шага.
 
@@ -66,23 +88,32 @@ def build(
     parts = [RULES_EN.format(locale=locale)]
     if review is not None:
         parts.append(REVIEW_EN)
-    if required_answers and review is None:
+    if dev_task is not None:
+        parts.append(DEV_TASK_EN)
+    if required_answers and review is None and dev_task is None:
         parts.append(REQUIRED_EN.format(names=", ".join(required_answers)))
-    if missing_answers:
+    if missing_answers and dev_task is None:
         parts.append("Still missing: " + ", ".join(missing_answers) + ".")
     if company_context:
         parts.append("Company context:\n" + _as_text(company_context))
     if test:
         parts.append("The test:\n" + _as_text(test))
     if plan:
-        parts.append("The current plan draft:\n" + _as_text(plan))
+        title = "The approved plan" if dev_task is not None else "The current plan draft"
+        parts.append(f"{title}:\n" + _as_text(plan))
     if review is not None:
         parts.append("The author's answers:\n" + _as_text(review.answers))
         parts.append("The estimate computed by code:\n" + _as_text(review.estimate))
+    if dev_task is not None:
+        parts.append("Experiment parameters (added by code):\n" + _as_text(dev_task.parameters))
+        parts.append("Metrics of the test:\n" + _as_text(dev_task.metrics))
+        parts.append(
+            f"The development task, revision {dev_task.revision}:\n" + _as_text(dev_task.sections)
+        )
     return "\n\n".join(parts)
 
 
-def _as_text(value: dict[str, Any]) -> str:
+def _as_text(value: dict[str, Any] | list[dict[str, Any]]) -> str:
     # JSON, а не свободный текст: так видно, где кончается одно поле и
     # начинается другое, и модель не склеивает их в одну фразу.
     return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, default=str)

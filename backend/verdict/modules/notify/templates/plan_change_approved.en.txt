@@ -1,0 +1,14 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+The plan of the test "{{ test_name }}" has changed, and the new version is in force. Approved by: {{ actor_name or 'A colleague' }}.{% if planned_stop %} Planned stop: {{ planned_stop }}.{% endif %}
+
+{% for change in changes %}
+- {{ change.name }}: {% if change.before is none %}changed{% else %}{{ change.before }} → {{ change.after }}{% endif %}{{ '\n' }}
+{%- endfor %}
+
+{% if comment %}
+Comment:
+{{ comment }}
+
+{% endif %}
+Open the test: {{ link }}

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from verdict.config import Settings
 from verdict.core.errors import ConflictError
 from verdict.modules.analysis import power
+from verdict.modules.assistant import devtask
 from verdict.modules.assistant.tools import Tool, ToolBox, ToolCallContext, ToolHandler
 from verdict.modules.catalog import check as catalog_check
 from verdict.modules.catalog import service as catalog
@@ -39,7 +40,16 @@ MAX_TABLES = 10
 
 
 def build(test: Test, *, settings: Settings) -> ToolBox:
-    """Набор под статус: в дизайне план пишут, на проверке — предлагают (R3)."""
+    """Набор под статус: в дизайне план пишут, на проверке — предлагают (R3), после
+    одобрения план закрыт, и пишется только задача на разработку (S16)."""
+    if TestStatus(test.status) is TestStatus.APPROVED:
+        return ToolBox(
+            [
+                _tool(GET_SCHEMA, lambda s, c, a: get_schema(s, c, a, settings=settings)),
+                _tool(SEARCH_METRICS, search_metrics),
+                _tool(devtask.UPDATE_DEV_TASK, devtask.update_dev_task),
+            ]
+        )
     tools = [
         _tool(GET_SCHEMA, lambda s, c, a: get_schema(s, c, a, settings=settings)),
         _tool(SEARCH_METRICS, search_metrics),

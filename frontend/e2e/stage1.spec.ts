@@ -70,7 +70,7 @@ test.describe('@stage1 основатель → владелец → участ�
 
     await page.getByLabel('Чем занимается компания').fill('Подписка на кофе, доставка по городу')
     await page.getByLabel('Особенности данных').fill('События в ClickHouse, заказы в PostgreSQL')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
     await expect(page.getByText('Сохранено.')).toBeVisible()
 
     // Контекст сохранён на сервере, а не только в форме.
@@ -143,7 +143,7 @@ test.describe('@stage1 основатель → владелец → участ�
 
     // Аналитик правит контекст компании, но не состав участников (раздел 16).
     await page.goto('/settings/context')
-    await expect(page.getByRole('button', { name: 'Сохранить' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeVisible()
     await page.goto('/settings/members')
     // Сначала дожидаемся самой таблицы: иначе «кнопки нет» верно и на пустой странице.
     await expect(page.getByRole('table')).toBeVisible()

@@ -135,6 +135,26 @@ class ApprovalDecision(StrEnum):
     RETURNED = "returned"
 
 
+class PlanChangeStatus(StrEnum):
+    """Просьба изменить одобренный план (правило 15.3)."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    RETURNED = "returned"
+    # Передумал тот, кто просил.
+    WITHDRAWN = "withdrawn"
+    # Тест остановили досрочно: решать больше не о чем.
+    CANCELLED = "cancelled"
+
+
+class StopReason(StrEnum):
+    """Почему остановили досрочно (S10b)."""
+
+    HARM = "harm"
+    NOT_NEEDED = "not_needed"
+    ALREADY_VISIBLE = "already_visible"
+
+
 def _check_in(column: str, enum: type[StrEnum]) -> str:
     values = ", ".join(f"'{member.value}'" for member in enum)
     return f"{column} IN ({values})"
@@ -178,7 +198,18 @@ class Test(IdMixin, TimestampMixin, Base):
     # Комментарий автора к отправке (S8b).
     review_comment: Mapped[str] = mapped_column(Text, default="", server_default="")
 
-    # Даты жизни теста: план — на этапе 4, факт — на этапе 6.
+    # Действующая версия плана. Не «последняя»: после одобрения появляются
+    # просьбы об изменении, и отклонённая тоже остаётся версией (15.3).
+    approved_version_id: Mapped[uuid.UUID | None] = mapped_column()
+
+    # День запуска. Не выводится из `started_at`: компания сменит пояс, и та же
+    # полночь пришлась бы на соседний день.
+    started_on: Mapped[date | None] = mapped_column(Date)
+    # Первый день, когда тест пора анализировать, — по поясу компании.
+    planned_stop: Mapped[date | None] = mapped_column(Date)
+    stop_reason: Mapped[str | None] = mapped_column(String(20))
+    stop_details: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Даты жизни теста, факт.
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Когда статус поменялся: по нему считается «сколько ждёт» на карточке S6.
@@ -192,6 +223,19 @@ class Test(IdMixin, TimestampMixin, Base):
         CheckConstraint(_check_in("platform", Platform), name="platform"),
         CheckConstraint(
             "review_taken_at IS NULL OR reviewer_id IS NOT NULL", name="taken_by_someone"
+        ),
+        CheckConstraint(_check_in("stop_reason", StopReason), name="stop_reason"),
+        CheckConstraint(
+            "(stop_reason IS NULL AND status <> 'stopped_early') "
+            "OR (stop_reason IS NOT NULL AND stop_details <> '')",
+            name="early_stop_explained",
+        ),
+        # use_alter: таблицы ссылаются друг на друга, порядок создания не вывести.
+        ForeignKeyConstraint(
+            ["approved_version_id", "id", "company_id"],
+            ["test_plan_version.id", "test_plan_version.test_id", "test_plan_version.company_id"],
+            name="fk_test_approved_version",
+            use_alter=True,
         ),
         UniqueConstraint("id", "company_id", name="uq_test_id_company"),
         ForeignKeyConstraint(
@@ -345,6 +389,94 @@ class Approval(IdMixin, Base):
             name="fk_approval_reviewer",
         ),
         Index("ix_approval_test_created", "test_id", "created_at"),
+    )
+
+
+class PlanChange(IdMixin, Base):
+    """Просьба изменить одобренный план: что просят, почему и чем кончилось (15.3).
+
+    Статус теста она не меняет: пока решения нет, действует прежняя версия.
+    Подпись аналитика — отдельная строка `approval` с видом `plan_change`.
+    """
+
+    __tablename__ = "plan_change"
+
+    test_id: Mapped[uuid.UUID] = mapped_column()
+    company_id: Mapped[uuid.UUID] = mapped_column()
+    base_version_id: Mapped[uuid.UUID] = mapped_column()
+    version_id: Mapped[uuid.UUID] = mapped_column()
+    requested_by: Mapped[uuid.UUID] = mapped_column()
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default=PlanChangeStatus.PENDING)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # «Дата остановки пришла, а решения нет» — уведомление уходит один раз.
+    overdue_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(_check_in("status", PlanChangeStatus), name="status"),
+        CheckConstraint("reason <> ''", name="has_reason"),
+        CheckConstraint("(status = 'pending') = (closed_at IS NULL)", name="closed"),
+        ForeignKeyConstraint(
+            ["base_version_id", "test_id", "company_id"],
+            ["test_plan_version.id", "test_plan_version.test_id", "test_plan_version.company_id"],
+            name="fk_plan_change_base_version",
+        ),
+        ForeignKeyConstraint(
+            ["version_id", "test_id", "company_id"],
+            ["test_plan_version.id", "test_plan_version.test_id", "test_plan_version.company_id"],
+            name="fk_plan_change_version",
+        ),
+        ForeignKeyConstraint(
+            ["requested_by", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_plan_change_requested_by",
+        ),
+        Index("ix_plan_change_test", "test_id", "created_at"),
+        # Две просьбы разом нельзя: вторая была бы основана на неизвестном плане.
+        Index(
+            "uq_plan_change_pending",
+            "test_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+
+class DevTask(IdMixin, TimestampMixin, Base):
+    """Задача на разработку (S16): одна на тест, текст по разделам.
+
+    Параметров эксперимента здесь нет: их показывает `devtask.parameters` из
+    действующего плана. `plan_version_id` — план, при котором писали текст.
+    """
+
+    __tablename__ = "dev_task"
+
+    test_id: Mapped[uuid.UUID] = mapped_column()
+    company_id: Mapped[uuid.UUID] = mapped_column()
+    plan_version_id: Mapped[uuid.UUID] = mapped_column()
+    flag_key: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    logging: Mapped[str] = mapped_column(Text, default="", server_default="")
+    acceptance: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Растёт с каждой правкой: по нему видно, что текст менял кто-то ещё.
+    revision: Mapped[int] = mapped_column(Integer)
+    updated_by: Mapped[uuid.UUID] = mapped_column()
+
+    __table_args__ = (
+        UniqueConstraint("test_id", name="uq_dev_task_test"),
+        ForeignKeyConstraint(
+            ["plan_version_id", "test_id", "company_id"],
+            ["test_plan_version.id", "test_plan_version.test_id", "test_plan_version.company_id"],
+            name="fk_dev_task_plan_version",
+        ),
+        ForeignKeyConstraint(
+            ["updated_by", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_dev_task_updated_by",
+        ),
     )
 
 

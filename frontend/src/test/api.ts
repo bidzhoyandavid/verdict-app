@@ -148,6 +148,7 @@ export const COMPANY = {
   id: ME.company.id,
   name: ME.company.name,
   status: 'active',
+  timezone: 'Europe/Moscow',
   context: { business: 'Доставка еды', data_notes: 'События в ClickHouse' },
 }
 
@@ -403,8 +404,12 @@ const EMPTY_COLUMNS = [
   'decision',
 ].map((column) => ({ column, count: 0, tests: [] as unknown[] }))
 
-export function board(cards: Record<string, unknown[]> = {}): { columns: unknown[] } {
+export function board(
+  cards: Record<string, unknown[]> = {},
+  today = '2026-12-18',
+): { today: string; columns: unknown[] } {
   return {
+    today,
     columns: EMPTY_COLUMNS.map((column) => {
       const tests = cards[column.column] ?? []
       return { ...column, count: tests.length, tests }

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,40 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "ru": "План теста изменён: {test_name}",
         "en": "Test plan changed: {test_name}",
     },
+    NotificationKind.PLAN_CHANGE_REQUESTED: {
+        "ru": "Просят изменить план: {test_name}",
+        "en": "Plan change requested: {test_name}",
+    },
+    NotificationKind.PLAN_CHANGE_APPROVED: {
+        "ru": "Новый план действует: {test_name}",
+        "en": "New plan in force: {test_name}",
+    },
+    NotificationKind.PLAN_CHANGE_RETURNED: {
+        "ru": "Изменение плана отклонено: {test_name}",
+        "en": "Plan change refused: {test_name}",
+    },
+    NotificationKind.PLAN_CHANGE_OVERDUE: {
+        "ru": "Тест ждёт решения: {test_name}",
+        "en": "The test is waiting for a decision: {test_name}",
+    },
+    NotificationKind.ANALYSIS_DUE: {
+        "ru": "Пора анализировать: {test_name}",
+        "en": "Time to analyze: {test_name}",
+    },
+    NotificationKind.STOPPED_EARLY: {
+        "ru": "Тест остановлен досрочно: {test_name}",
+        "en": "Test stopped early: {test_name}",
+    },
+    NotificationKind.DEV_TASK_EDITED: {
+        "ru": "Задачу на разработку изменили: {test_name}",
+        "en": "Development task changed: {test_name}",
+    },
+}
+
+STOP_REASONS: dict[str, dict[str, str]] = {
+    "harm": {"ru": "сбой или вред", "en": "a failure or harm"},
+    "not_needed": {"ru": "тест не нужен", "en": "the test is not needed"},
+    "already_visible": {"ru": "«уже видно»", "en": '"already visible"'},
 }
 
 ROLE_NAMES: dict[Role, dict[str, str]] = {
@@ -100,7 +135,11 @@ FIELD_NAMES: dict[str, dict[str, str]] = {
     "baseline_std": {"ru": "Разброс базового значения", "en": "Baseline spread"},
     "units_per_day": {"ru": "Единиц в день", "en": "Units per day"},
     "expected_effect": {"ru": "Ожидаемый эффект", "en": "Expected effect"},
+    "duration_days": {"ru": "Срок, дней", "en": "Duration, days"},
     "notes": {"ru": "Заметки", "en": "Notes"},
+    # Разделы задачи на разработку (S16).
+    "logging": {"ru": "Логирование", "en": "Logging"},
+    "acceptance": {"ru": "Критерии готовности", "en": "Acceptance criteria"},
     "sample_total": {"ru": "Выборка всего", "en": "Sample total"},
     "days": {"ru": "Срок, дней", "en": "Days"},
     "metric_version_id": {"ru": "SQL главной метрики", "en": "Primary metric SQL"},
@@ -156,6 +195,17 @@ def _value(name: str, value: Any, locale: str) -> str:
         return ", ".join(str(item) for item in value)
     text = str(value)
     return text if len(text) <= MAX_VALUE_LENGTH else text[: MAX_VALUE_LENGTH - 1] + "…"
+
+
+def day(value: str | None, locale: str) -> str | None:
+    """Дата письма словами языка. Время в письмах не пишем: сутки — по поясу компании."""
+    if not value:
+        return None
+    return date.fromisoformat(value).strftime("%d.%m.%Y" if locale == "ru" else "%d %b %Y")
+
+
+def stop_reason(reason: str, locale: str) -> str:
+    return STOP_REASONS.get(reason, {}).get(locale, reason)
 
 
 def role_name(role: str, locale: str) -> str:
