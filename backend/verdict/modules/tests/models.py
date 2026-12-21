@@ -115,11 +115,14 @@ class RandomizationUnit(StrEnum):
 
 
 class MessageRole(StrEnum):
-    """Кто сказал (T10). `tool` — результат инструмента в ходе шага агента."""
+    """Кто сказал (T10). `tool` — результат инструмента в ходе шага агента,
+    `event` — что нашёл код (например, конвейер анализа): повод для агента
+    заговорить; автора у события нет, на экране его нет."""
 
     USER = "user"
     ASSISTANT = "assistant"
     TOOL = "tool"
+    EVENT = "event"
 
 
 class ApprovalKind(StrEnum):

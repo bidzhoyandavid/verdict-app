@@ -3350,10 +3350,12 @@ export interface components {
         };
         /**
          * MessageRole
-         * @description Кто сказал (T10). `tool` — результат инструмента в ходе шага агента.
+         * @description Кто сказал (T10). `tool` — результат инструмента в ходе шага агента,
+         *     `event` — что нашёл код (например, конвейер анализа): повод для агента
+         *     заговорить; автора у события нет, на экране его нет.
          * @enum {string}
          */
-        MessageRole: "user" | "assistant" | "tool";
+        MessageRole: "user" | "assistant" | "tool" | "event";
         /**
          * MetricCardOut
          * @description Карточка метрики: то же плюс версии, от новой к старой (S4b).

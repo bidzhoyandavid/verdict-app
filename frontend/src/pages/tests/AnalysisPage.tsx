@@ -48,7 +48,9 @@ export function AnalysisPage({ test }: { test: TestCard }) {
   const current = runs.data[0]
   const live = current && ACTIVE.has(current.status)
   const canStart = STARTABLE.has(test.status) && !live
-  const draft = current?.status === 'draft'
+  // Чат — пока прогон можно изменить или пока он ждёт ответа: агент объясняет
+  // вопросы по данным, а решает человек.
+  const talking = current?.status === 'draft' || current?.status === 'waiting_answer'
 
   return (
     <div className="space-y-6 p-6">
@@ -63,7 +65,7 @@ export function AnalysisPage({ test }: { test: TestCard }) {
           {canStart ? <StartPanel test={test} last={current} /> : null}
           {current && (live || !canStart) ? <RunPanel test={test} run={current} /> : null}
         </div>
-        {draft ? <ChatPanel testId={test.id} canWrite empty="emptyAnalysis" /> : null}
+        {talking ? <ChatPanel testId={test.id} canWrite empty="emptyAnalysis" /> : null}
       </div>
 
       <ApprovedPlan test={test} />

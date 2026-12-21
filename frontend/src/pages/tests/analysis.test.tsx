@@ -313,3 +313,50 @@ describe('[stage7] анализ (S11a, S11)', () => {
     expect(screen.queryByRole('button', { name: 'Начать анализ' })).not.toBeInTheDocument()
   })
 })
+
+describe('[stage8] агент предупреждает о расхождениях данных', () => {
+  it('пока анализ ждёт ответа, в чате — предупреждение агента, а не событие кода', async () => {
+    stubEventSource()
+    const asking = run({
+      status: 'waiting_answer',
+      questions: [
+        {
+          id: 'nulls_high',
+          code: 'nulls_high',
+          facts: { share: 0.98 },
+          options: ['continue', 'stop'],
+          answer: null,
+        },
+      ],
+    })
+    const event = {
+      id: 'e1',
+      role: 'event',
+      text: '[Verdict event] The analysis run stopped with questions about the data.',
+      context: { event: 'analysis_questions' },
+      author_id: null,
+      created_at: '2026-12-20T10:00:00Z',
+    }
+    const warning = {
+      ...event,
+      id: 'e2',
+      role: 'assistant',
+      text: 'У 98 % пользователей нет значения метрики — проверьте unit_id в SQL метрики.',
+      context: {},
+    }
+    stubApi(
+      routes('analysis', [asking], {
+        [`GET ${API}/messages`]: {
+          status: 200,
+          body: { messages: [event, warning], pending_question: null, tokens_used: 300 },
+        },
+      }),
+    )
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText(warning.text)).toBeInTheDocument()
+    expect(screen.queryByText(event.text)).not.toBeInTheDocument()
+    // Решение — за человеком: вопрос на экране остаётся открытым.
+    expect(screen.getByRole('group', { name: 'Много пустых значений метрики' })).toBeVisible()
+  })
+})

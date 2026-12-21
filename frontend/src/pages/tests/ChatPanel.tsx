@@ -14,7 +14,8 @@ import { Proposal, proposalOf } from './Proposal'
 
 /**
  * Сообщения инструментов в чате не показываем: это работа, а не разговор.
- * Исключение — предложенная правка плана: её применяет сам аналитик.
+ * Исключение — предложенная правка плана: её применяет сам аналитик. Событие
+ * конвейера (что нашёл код) — повод заговорить для модели; человек видит ответ.
  */
 function visible(message: ChatMessage): boolean {
   return message.role === 'user' || message.role === 'assistant' || proposalOf(message) !== null

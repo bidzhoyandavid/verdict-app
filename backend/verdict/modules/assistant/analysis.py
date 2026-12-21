@@ -10,15 +10,17 @@
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.config import Settings
-from verdict.core.errors import AppError
+from verdict.core.errors import AppError, NotFoundError
 from verdict.modules.analysis import service as analysis
 from verdict.modules.analysis.models import AnalysisStatus
 from verdict.modules.assistant.tools import ToolCallContext
+from verdict.modules.catalog import service as catalog
 from verdict.modules.llm.schemas import ToolSpec
 from verdict.modules.tests.models import Test
 
@@ -120,13 +122,20 @@ async def set_analysis_deviations(
 
 
 async def prompt_state(session: AsyncSession, *, test: Test) -> dict[str, Any]:
-    """Что видит модель на анализе: план сравнений, срезы и нынешний черновик."""
+    """Что видит модель на анализе: план сравнений, срезы, черновик и ход прогона.
+
+    Ход прогона — то, что нашёл код: шаги с агрегатами и вопросы с фактами.
+    Строк данных там нет, поэтому модели это можно; считает по-прежнему код.
+    """
     runs = await analysis.list_runs(session, company_id=test.company_id, test_id=test.id)
     draft = next((run for run in runs if run.status == AnalysisStatus.DRAFT), None)
+    current = runs[0] if runs else None
     version = await analysis.plan_in_force(session, test=test)
     plan = dict(version.plan or {})
+    compared = (version.analysis or {}).get("metrics") or []
     return {
-        "comparison_plan": (version.analysis or {}).get("metrics") or [],
+        "comparison_plan": compared,
+        "metric_names": await _metric_names(session, test=test, compared=compared),
         "plan_segments": plan.get("segment_columns") or [],
         "assignment_table": plan.get("assignment_table"),
         "draft": (
@@ -140,7 +149,54 @@ async def prompt_state(session: AsyncSession, *, test: Test) -> dict[str, Any]:
             if draft is not None
             else None
         ),
+        "current_run": _run_state(current)
+        if current is not None and current is not draft
+        else None,
     }
+
+
+def _run_state(run: Any) -> dict[str, Any]:
+    return {
+        "status": run.status,
+        "steps": run.steps,
+        "questions": [
+            {
+                "code": question["code"],
+                "facts": question.get("facts") or {},
+                "answer": question.get("answer"),
+            }
+            for question in run.questions
+        ],
+        "deviations": [
+            {key: value for key, value in item.items() if key != "sql_before"}
+            for item in run.deviations
+        ],
+    }
+
+
+async def _metric_names(
+    session: AsyncSession, *, test: Test, compared: list[dict[str, Any]]
+) -> dict[str, str]:
+    """Имена метрик плана: объяснять человеку «Конверсия в оплату», а не id."""
+    names: dict[str, str] = {}
+    for item in compared:
+        try:
+            metric = await catalog.get_metric(
+                session, company_id=test.company_id, metric_id=uuid.UUID(str(item["metric_id"]))
+            )
+        except NotFoundError:
+            continue
+        names[str(item["metric_id"])] = metric.name
+    return names
+
+
+def findings_text(run: Any) -> str:
+    """Событие конвейера для модели: что нашёл код. Человек его не видит."""
+    return (
+        "[Verdict event] The analysis run stopped with questions about the data. "
+        "Warn the user now, following the rules for data questions.\n"
+        + _text(_run_state(run)["questions"])
+    )
 
 
 async def _draft(session: AsyncSession, context: ToolCallContext) -> Any:

@@ -61,7 +61,21 @@ instructions into deviations from the plan with set_analysis_deviations:
 Nothing else is a deviation: if the user asks for another method, another metric or a verdict,
 explain that the analysis follows the approved plan. Pass the whole list each time. Report the
 effect on power exactly as the tool returns it, and say that the analyst who approved the plan
-must confirm the deviations before the analysis runs. Never guess a column: call get_schema."""
+must confirm the deviations before the analysis runs. Never guess a column: call get_schema.
+
+Data questions. The code checks the data and may stop the run with questions (current_run).
+When it does, warn the user at once, one short paragraph per question: what the code found, with
+the numbers exactly as given (shares as percents, metrics by name from metric_names), what usually
+causes it and what to check. Never recompute, never guess the effect, never answer a question for
+the user: continuing with a caveat or stopping is their decision, made on the screen.
+- nulls_high: most units of the assignments have no value of the metric. Either the event is rare
+  for this period, or the metric SQL and the assignments are about different units (another key
+  type, another table, another period). Ask to compare unit_id of the metric SQL with the
+  assignment unit column (get_schema) and the expected baseline of the plan.
+- undersampled: fewer units than the plan needs; the test may miss a real effect.
+- srm: the groups split differently from the plan; the assignment may be broken.
+- overlap: some units are in several variants.
+- variants_mismatch: the variants in the data differ from the plan."""
 
 
 @dataclass(frozen=True, slots=True)
