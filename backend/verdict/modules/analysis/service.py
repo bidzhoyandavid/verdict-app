@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.config import Settings
 from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, register_messages
-from verdict.modules.analysis import query
+from verdict.modules.analysis import deviations, query
 from verdict.modules.analysis.models import (
     ACTIVE,
     AnalysisRun,
@@ -39,11 +39,12 @@ from verdict.modules.audit import service as audit
 from verdict.modules.catalog import service as catalog
 from verdict.modules.files import service as files
 from verdict.modules.org import service as org
-from verdict.modules.tests import assignments, baseline, review, transitions
+from verdict.modules.tests import assignments, baseline, letters, review, transitions
 from verdict.modules.tests import service as tests
 from verdict.modules.tests.models import Test, TestPlanVersion, TestStatus
 from verdict.modules.warehouse import runner, template
-from verdict.modules.warehouse.models import QueryRun, QuerySource, QueryStatus
+from verdict.modules.warehouse import service as warehouse
+from verdict.modules.warehouse.models import Driver, QueryRun, QuerySource, QueryStatus
 
 register_messages(
     {
@@ -245,6 +246,7 @@ async def _metric_queries(
     """Метрики плана сравнений и их SQL: главная — закреплённая версия, остальные —
     последняя проверенная. Для хранилища — запрос в журнале с оценкой."""
     found: list[dict[str, Any]] = []
+    applied = deviations.stored(run.deviations)
     for metric in (version.analysis or {}).get("metrics", []):
         item: dict[str, Any] = {
             "metric_id": metric["metric_id"],
@@ -258,6 +260,9 @@ async def _metric_queries(
             found.append({**item, "skipped": "metric_sql_unverified"})
             continue
         item["metric_version_id"] = str(metric_version.id)
+        edited = deviations.sql_for(applied, metric["metric_id"])
+        if edited is not None:
+            item["sql_edited"] = True
         if run.source == AnalysisSource.WAREHOUSE:
             item["query_run_id"] = str(
                 await _plan_query(
@@ -266,9 +271,10 @@ async def _metric_queries(
                     test=test,
                     plan=dict(version.plan or {}),
                     run=run,
-                    sql=metric_version.sql,
+                    sql=edited if edited is not None else metric_version.sql,
                     metric_type=metric["metric_type"],
                     connection_id=metric_version.connection_id,
+                    applied=applied,
                 )
             )
         found.append(item)
@@ -306,9 +312,16 @@ async def _plan_query(
     sql: str,
     metric_type: str,
     connection_id: uuid.UUID | None,
+    applied: list[deviations.Deviation],
 ) -> uuid.UUID:
-    start_at, end_at = await period(session, test=test)
-    text = query.build(plan, metric_sql=sql, metric_type=metric_type)
+    # Окно отклонения сужает и время назначения, и период метрики: это один период.
+    start_at, end_at = deviations.narrowed(await period(session, test=test), applied)
+    text = query.build(
+        plan,
+        metric_sql=sql,
+        metric_type=metric_type,
+        extra_segments=deviations.added_segments(applied),
+    )
     values: dict[str, Any] = {"start": start_at, "end": end_at}
     if plan.get("experiment_key"):
         values["experiment"] = plan["experiment_key"]
@@ -381,6 +394,8 @@ async def answer(
         run.error_code = "analysis_stopped" if stopped else ""
         run.finished_at = now
     await session.flush()
+    if run.status == AnalysisStatus.DONE:
+        await finish(session, run=run, actor_id=actor_id)
     audit.record(
         session,
         action="analysis.run.answered",
@@ -391,6 +406,157 @@ async def answer(
         details={"answers": answers, "status": run.status},
     )
     return run
+
+
+async def set_deviations(
+    session: AsyncSession,
+    *,
+    settings: Settings,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    items: list[dict[str, Any]],
+    by_assistant: bool = False,
+) -> AnalysisRun:
+    """Задать отклонения черновика (S11a): весь список целиком, а не по одному.
+
+    Пишет и экран, и инструмент ассистента — проверка одна, здесь. Отклонения
+    над запросом (окно, срез, правка SQL) пересобирают запросы прогона: S11a
+    показывает новый SQL и его оценку до запуска. Выполнится прогон только
+    после подтверждения подписавшего (`launch` → `confirm`).
+    """
+    test = await tests.get_test(session, company_id=company_id, test_id=test_id)
+    run = await _lock_run(session, company_id=company_id, test_id=test_id, run_id=run_id)
+    if run.status != AnalysisStatus.DRAFT:
+        raise ConflictError("analysis_not_draft")
+    version = await plan_version(session, run=run)
+    plan = dict(version.plan or {})
+    found = deviations.parse(items)
+    file_segments: dict[str, str] | None = None
+    if run.dataset_id is not None:
+        dataset = await files.get(
+            session, company_id=company_id, test_id=test_id, dataset_id=run.dataset_id
+        )
+        file_segments = dict((dataset.column_map or {}).get("segments") or {})
+    test_period = await period(session, test=test)
+    deviations.check(
+        found,
+        plan=plan,
+        analysis=version.analysis or {},
+        from_file=run.source == AnalysisSource.FILE,
+        file_segments=file_segments,
+        period=test_period,
+    )
+    metric_types = {
+        str(item["metric_id"]): str(item["metric_type"])
+        for item in (version.analysis or {}).get("metrics") or ()
+    }
+    before = {str(item["metric_id"]): item for item in run.queries}
+    saved: list[dict[str, Any]] = []
+    for item in found:
+        entry = item.model_dump(mode="json")
+        if isinstance(item, deviations.SqlEdit):
+            await _check_edited_sql(
+                session, test=test, run=run, version=version, item=item, types=metric_types
+            )
+            entry["sql_before"] = await _sql_before(
+                session, test=test, version=version, query=before.get(str(item.metric_id))
+            )
+        entry["impact"] = deviations.impact(
+            item,
+            period=test_period,
+            estimate=dict(version.estimate or {}),
+            baseline_std=plan.get("baseline_std"),
+        )
+        saved.append(entry)
+
+    query_level = {item["type"] for item in [*run.deviations, *saved]} & deviations.QUERY_TYPES
+    run.deviations = saved
+    if query_level and run.source == AnalysisSource.WAREHOUSE:
+        run.queries = await _metric_queries(
+            session, settings=settings, test=test, version=version, run=run
+        )
+    await session.flush()
+    audit.record(
+        session,
+        action="analysis.run.deviations",
+        object_type=OBJECT_TYPE,
+        object_id=run.id,
+        company_id=company_id,
+        actor_id=actor_id,
+        details={"types": [item["type"] for item in saved], "by_assistant": by_assistant},
+    )
+    return run
+
+
+async def _check_edited_sql(
+    session: AsyncSession,
+    *,
+    test: Test,
+    run: AnalysisRun,
+    version: TestPlanVersion,
+    item: deviations.SqlEdit,
+    types: dict[str, str],
+) -> None:
+    """Правка SQL держит договор метрики: строка на единицу, те же колонки."""
+    metric = next(
+        (
+            m
+            for m in (version.analysis or {}).get("metrics") or ()
+            if m["metric_id"] == str(item.metric_id)
+        ),
+        None,
+    )
+    connection_id = None
+    if metric is not None:
+        metric_version = await _metric_version(session, test=test, version=version, metric=metric)
+        connection_id = metric_version.connection_id if metric_version else None
+    connection = await warehouse.get_connection(
+        session,
+        company_id=test.company_id,
+        connection_id=connection_id or await baseline.connection_for(session, test=test),
+    )
+    catalog.check_metric_sql(
+        item.sql, metric_type=types[str(item.metric_id)], driver=Driver(connection.driver)
+    )
+
+
+async def _sql_before(
+    session: AsyncSession,
+    *,
+    test: Test,
+    version: TestPlanVersion,
+    query: dict[str, Any] | None,
+) -> str:
+    """SQL метрики по плану — рядом с правкой: S11a подсвечивает разницу."""
+    if query is None or not query.get("metric_version_id"):
+        return ""
+    found = await catalog.get_metric_version(
+        session, company_id=test.company_id, version_id=uuid.UUID(query["metric_version_id"])
+    )
+    return found.sql
+
+
+async def finish(session: AsyncSession, *, run: AnalysisRun, actor_id: uuid.UUID | None) -> None:
+    """Прогон готов: тест — на проверку вывода, одобряющим — письмо (S11, S15).
+
+    Повторный анализ после возврата вывода идёт из «вывод возвращён» — оттуда
+    тот же путь на проверку.
+    """
+    test = await tests.lock_test(session, company_id=run.company_id, test_id=run.test_id)
+    if TestStatus(test.status) not in {TestStatus.ANALYSIS, TestStatus.CONCLUSION_RETURNED}:
+        return
+    await transitions.move(
+        session,
+        test=test,
+        target=TestStatus.CONCLUSION_REVIEW,
+        actor_id=actor_id,
+        details={"analysis_run_id": str(run.id)},
+    )
+    await letters.conclusion_review_needed(
+        session, test=test, reviewers=await review.eligible_reviewers(session, test=test)
+    )
 
 
 async def query_runs(session: AsyncSession, *, run: AnalysisRun) -> list[QueryRun]:
@@ -421,6 +587,14 @@ async def launch(
     if run.deviations:
         run.status = AnalysisStatus.AWAITING_CONFIRMATION
         action = "analysis.run.awaiting_confirmation"
+        test = await tests.get_test(session, company_id=company_id, test_id=test_id)
+        await letters.analysis_confirmation_needed(
+            session,
+            test=test,
+            actor_id=actor_id,
+            signers=await review.plan_signers(session, test=test),
+            deviations=len(run.deviations),
+        )
     else:
         run.status = AnalysisStatus.QUEUED
         action = "analysis.run.queued"

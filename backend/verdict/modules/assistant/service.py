@@ -20,8 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verdict.config import Settings, get_settings
 from verdict.core.errors import ConflictError, register_messages
-from verdict.modules.assistant import conversation, design, devtask, loop, prompt
-from verdict.modules.assistant.tools import ToolBox, ToolCallContext
+from verdict.modules.assistant import analysis, conversation, design, devtask, loop, prompt
+from verdict.modules.assistant.tools import Tool, ToolBox, ToolCallContext
 from verdict.modules.llm.provider import get_provider
 from verdict.modules.llm.service import LLMClient
 from verdict.modules.org import service as org
@@ -34,11 +34,15 @@ log = structlog.get_logger(__name__)
 register_messages(
     {
         "assistant_not_in_design": {
-            "ru": "Ассистент работает, пока тест в дизайне, на проверке или в разработке.",
-            "en": "The assistant works while the test is in design, in review or in development.",
+            "ru": "Ассистент работает в дизайне, на проверке, в разработке и на анализе.",
+            "en": "The assistant works in design, in review, in development and in analysis.",
         },
     }
 )
+
+
+# Где ассистент принимает инструкции анализа (S11a).
+ANALYSIS_STATUSES = frozenset({TestStatus.ANALYSIS, TestStatus.CONCLUSION_RETURNED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +142,22 @@ def build_toolbox(test: Test, *, settings: Settings) -> ToolBox:
     `update_plan_field`, на проверке он только предлагается
     (`propose_plan_change`), а применяет правку аналитик.
     """
+    if TestStatus(test.status) in ANALYSIS_STATUSES:
+        # На анализе — только перевод инструкций в отклонения и схема витрины.
+        return ToolBox(
+            [
+                Tool(
+                    spec=design.GET_SCHEMA,
+                    handler=lambda s, c, a: design.get_schema(s, c, a, settings=settings),
+                ),
+                Tool(
+                    spec=analysis.SET_ANALYSIS_DEVIATIONS,
+                    handler=lambda s, c, a: analysis.set_analysis_deviations(
+                        s, c, a, settings=settings
+                    ),
+                ),
+            ]
+        )
     return design.build(test, settings=settings)
 
 
@@ -169,6 +189,11 @@ async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str
             if latest and TestStatus(test.status) is TestStatus.APPROVED
             else None
         ),
+        analysis=(
+            await analysis.prompt_state(session, test=test)
+            if TestStatus(test.status) in ANALYSIS_STATUSES
+            else None
+        ),
     )
 
 
@@ -184,5 +209,9 @@ async def _require_speaker(
         await review.require_reviewer(session, test=test, actor_id=actor_id)
     elif status is TestStatus.APPROVED and actor_id is not None:
         await launch.require_manager(session, test=test, actor_id=actor_id)
+    elif status in ANALYSIS_STATUSES and actor_id is not None:
+        # Инструкции даёт любой, кто запускает анализ (все роли, раздел 16);
+        # выполнятся они только после подтверждения подписавшего (15.5).
+        return
     else:
         raise ConflictError("assistant_not_in_design")

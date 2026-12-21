@@ -30,6 +30,8 @@ from verdict.config import Settings
 from verdict.core.errors import AppError, ConflictError
 from verdict.modules.analysis import query, service, worker
 from verdict.modules.analysis.models import AnalysisRun, AnalysisSource, AnalysisStatus
+from verdict.modules.tests import service as tests
+from verdict.modules.tests import transitions
 from verdict.modules.tests.models import TestStatus as Status
 from verdict.modules.warehouse import runner, template
 from verdict.modules.warehouse import service as warehouse
@@ -250,8 +252,8 @@ async def test_deviations_wait_for_the_analyst_who_signed_the_plan(
 ) -> None:
     scene = analysable.scene
     run = await _start(db, analysable, settings)
-    # Отклонения появятся из инструкций на шаге 6; здесь важен только их факт.
-    run.deviations = [{"type": "window", "start": "2026-12-01"}]
+    # Здесь важен только факт отклонения; как оно задаётся — test_deviations.py.
+    run.deviations = [{"type": "outliers", "upper_q": 0.99}]
     await db.commit()
 
     run = await _launch(db, analysable, run, scene.product_id)
@@ -363,6 +365,14 @@ async def test_a_file_gives_the_same_data_as_the_warehouse(
     )
     first = await _answer(db, analysable, first)
     rows = await _warehouse_rows(db, first)
+    # Готовый анализ ушёл на проверку вывода; второй прогон — только после возврата
+    # вывода (экран возврата — этап 8, здесь — тем же переходом).
+    test = await tests.lock_test(db, company_id=scene.company_id, test_id=scene.test_id)
+    assert test.status == Status.CONCLUSION_REVIEW
+    await transitions.move(
+        db, test=test, target=Status.CONCLUSION_RETURNED, actor_id=scene.first_id
+    )
+    await db.commit()
     # Файл называет колонки по-своему: сопоставление говорит, где что.
     upload = rows.rename(columns={"unit_id": "user", "variant": "group", "value": "paid"})[
         ["user", "group", "paid"]

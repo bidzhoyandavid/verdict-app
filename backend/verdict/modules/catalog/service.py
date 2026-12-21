@@ -134,6 +134,12 @@ async def _dialect_of(
     return connection.driver, connection.id
 
 
+def check_metric_sql(sql: str, *, metric_type: MetricType | str, driver: Driver) -> None:
+    """Договор SQL метрики (строка на единицу) — для чужих модулей: правка SQL
+    при анализе обязана держать тот же договор, что и версия в каталоге."""
+    contract.require_columns(sql, metric_type=metric_type, driver=driver)
+
+
 def _require_live(item: Metric | QueryExample) -> None:
     if item.status == CatalogStatus.ARCHIVED:
         raise ConflictError("catalog_archived")

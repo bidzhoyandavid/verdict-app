@@ -27,6 +27,13 @@ class AnswersIn(BaseModel):
     answers: dict[str, str] = Field(min_length=1, max_length=20)
 
 
+class DeviationsIn(BaseModel):
+    """Отклонения прогона целиком. Форму каждого проверяет `deviations.parse`:
+    один закрытый список и для экрана, и для ассистента."""
+
+    deviations: list[dict[str, Any]] = Field(max_length=20)
+
+
 class AnalysisQueryOut(BaseModel):
     """Запрос анализа одной метрики: S11a показывает SQL, объём и стоимость."""
 
@@ -47,6 +54,8 @@ class AnalysisMetricOut(BaseModel):
     metric_version_id: uuid.UUID | None = None
     # Почему метрики нет в расчёте: metric_sql_unverified.
     skipped: str | None = None
+    # SQL метрики заменён отклонением: S11a подсвечивает запрос.
+    sql_edited: bool = False
     query: AnalysisQueryOut | None = None
 
 

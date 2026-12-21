@@ -13,7 +13,7 @@ import pandas as pd
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import AppError, NotFoundError, register_messages
-from verdict.modules.analysis import service
+from verdict.modules.analysis import deviations, service
 from verdict.modules.analysis.domain import checks
 from verdict.modules.analysis.domain.run import Plan, run
 from verdict.modules.analysis.models import AnalysisRun, AnalysisStatus
@@ -56,7 +56,10 @@ async def compute(
             Plan(
                 analysis=version.analysis or {},
                 control=str(plan_fields.get("control_variant") or ""),
-                segments=list(plan_fields.get("segment_columns") or ()),
+                # Добавленные отклонением срезы — после срезов плана: так их строит запрос.
+                segments=deviations.segments(
+                    plan_fields, deviations.stored(analysis_run.deviations)
+                ),
                 shares=tuple(float(share) for share in estimate.get("shares") or ()),
                 planned_per_group=estimate.get("sample_per_group"),
                 directions=await _directions(session, analysis_run, version.analysis or {}),

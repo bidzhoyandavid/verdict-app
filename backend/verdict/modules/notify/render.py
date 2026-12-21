@@ -96,6 +96,14 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "ru": "Задачу на разработку изменили: {test_name}",
         "en": "Development task changed: {test_name}",
     },
+    NotificationKind.ANALYSIS_CONFIRMATION_NEEDED: {
+        "ru": "Анализ ждёт подтверждения: {test_name}",
+        "en": "Analysis awaits your confirmation: {test_name}",
+    },
+    NotificationKind.CONCLUSION_REVIEW_NEEDED: {
+        "ru": "Нужна проверка вывода: {test_name}",
+        "en": "Conclusion needs review: {test_name}",
+    },
 }
 
 STOP_REASONS: dict[str, dict[str, str]] = {

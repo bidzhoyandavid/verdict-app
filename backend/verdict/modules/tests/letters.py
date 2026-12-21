@@ -155,6 +155,38 @@ async def analysis_due(session: AsyncSession, *, test: Test) -> None:
     )
 
 
+async def analysis_confirmation_needed(
+    session: AsyncSession,
+    *,
+    test: Test,
+    actor_id: uuid.UUID,
+    signers: Sequence[uuid.UUID],
+    deviations: int,
+) -> None:
+    """Прогон с отклонениями ждёт подписавшего план (15.5). Себе не пишем."""
+    await _send(
+        session,
+        test=test,
+        to=[user_id for user_id in signers if user_id != actor_id],
+        kind=NotificationKind.ANALYSIS_CONFIRMATION_NEEDED,
+        actor_id=actor_id,
+        payload={"deviations": deviations},
+    )
+
+
+async def conclusion_review_needed(
+    session: AsyncSession, *, test: Test, reviewers: Sequence[uuid.UUID]
+) -> None:
+    """Анализ готов — одобряющим команды (S11, S15); автор вывод не одобряет."""
+    await _send(
+        session,
+        test=test,
+        to=[user_id for user_id in reviewers if user_id != test.author_id],
+        kind=NotificationKind.CONCLUSION_REVIEW_NEEDED,
+        actor_id=None,
+    )
+
+
 async def stopped_early(
     session: AsyncSession, *, test: Test, actor_id: uuid.UUID, approvers: Sequence[uuid.UUID]
 ) -> None:

@@ -25,11 +25,13 @@ from verdict.modules.analysis.schemas import (
     AnswersIn,
     ColumnMapIn,
     DatasetOut,
+    DeviationsIn,
 )
 from verdict.modules.auth.deps import AppSettings, DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.files import service as files
 from verdict.modules.files.models import Dataset
+from verdict.modules.notify import service as notify
 from verdict.modules.org.deps import requires
 from verdict.modules.org.permissions import Permission, can
 from verdict.modules.tests import review
@@ -104,6 +106,7 @@ async def launch_analysis(
         run_id=run_id,
     )
     await session.commit()
+    await notify.deliver_queued(session)
     if run.status == AnalysisStatus.QUEUED:
         await tasks.run_later(run.id)
     return await _run_out(session, principal, run)
@@ -141,6 +144,30 @@ async def cancel_analysis(
     return await _run_out(session, principal, run)
 
 
+@router.put("/analysis/{run_id}/deviations", response_model=AnalysisRunOut)
+async def set_deviations(
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    payload: DeviationsIn,
+    session: DbSession,
+    principal: RunAnalysis,
+    settings: AppSettings,
+) -> AnalysisRunOut:
+    """Отклонения черновика (S11a) — список целиком. Задать их может каждый, кто
+    запускает анализ; выполнятся они только после подтверждения подписавшего."""
+    run = await service.set_deviations(
+        session,
+        settings=settings,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        test_id=test_id,
+        run_id=run_id,
+        items=payload.deviations,
+    )
+    await session.commit()
+    return await _run_out(session, principal, run)
+
+
 @router.post("/analysis/{run_id}/answers", response_model=AnalysisRunOut)
 async def answer_analysis(
     test_id: uuid.UUID,
@@ -159,6 +186,7 @@ async def answer_analysis(
         answers=payload.answers,
     )
     await session.commit()
+    await notify.deliver_queued(session)
     return await _run_out(session, principal, run)
 
 
@@ -303,6 +331,7 @@ async def _run_out(session: DbSession, principal: Principal, run: AnalysisRun) -
                 metric_type=item["metric_type"],
                 metric_version_id=item.get("metric_version_id"),
                 skipped=item.get("skipped"),
+                sql_edited=bool(item.get("sql_edited")),
                 query=(
                     _query_out(queries[item["query_run_id"]])
                     if item.get("query_run_id") in queries

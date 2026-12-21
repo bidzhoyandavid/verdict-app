@@ -1,0 +1,9 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>The analysis of "{{ test_name }}" is ready. Please review the conclusion: the numbers, the deviations from the plan and the answers given during the analysis.</p>
+  {% with label = 'Open the report' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this because you approve tests of this team.
+{% endblock %}

@@ -50,6 +50,20 @@ in your text. When asked to draft the task, write all sections at once; afterwar
 the user asks for. Pass the revision you see below."""
 
 
+ANALYSIS_EN = """The test is being analysed. The plan is approved and frozen; the analysis runs
+strictly by it, and the statistics are computed by code. Your only job here is to turn the user's
+instructions into deviations from the plan with set_analysis_deviations:
+- window: cut days at the start or at the end of the test (dates in the middle cannot be cut);
+- exclude_segment_values: drop some values of a segment column;
+- outliers: clip the top of a metric by a quantile;
+- add_segment: one more column of the assignments to slice by;
+- sql_edit: the user's own SQL for a metric, one row per unit, like the catalog version.
+Nothing else is a deviation: if the user asks for another method, another metric or a verdict,
+explain that the analysis follows the approved plan. Pass the whole list each time. Report the
+effect on power exactly as the tool returns it, and say that the analyst who approved the plan
+must confirm the deviations before the analysis runs. Never guess a column: call get_schema."""
+
+
 @dataclass(frozen=True, slots=True)
 class DevTaskState:
     """Что уже есть в задаче и из чего её собирать (S16)."""
@@ -78,6 +92,7 @@ def build(
     plan: dict[str, Any] | None = None,
     review: ReviewState | None = None,
     dev_task: DevTaskState | None = None,
+    analysis: dict[str, Any] | None = None,
 ) -> str:
     """Системный промпт одного шага.
 
@@ -90,16 +105,19 @@ def build(
         parts.append(REVIEW_EN)
     if dev_task is not None:
         parts.append(DEV_TASK_EN)
-    if required_answers and review is None and dev_task is None:
+    if analysis is not None:
+        parts.append(ANALYSIS_EN)
+    later = dev_task is not None or analysis is not None
+    if required_answers and review is None and not later:
         parts.append(REQUIRED_EN.format(names=", ".join(required_answers)))
-    if missing_answers and dev_task is None:
+    if missing_answers and not later:
         parts.append("Still missing: " + ", ".join(missing_answers) + ".")
     if company_context:
         parts.append("Company context:\n" + _as_text(company_context))
     if test:
         parts.append("The test:\n" + _as_text(test))
     if plan:
-        title = "The approved plan" if dev_task is not None else "The current plan draft"
+        title = "The approved plan" if later else "The current plan draft"
         parts.append(f"{title}:\n" + _as_text(plan))
     if review is not None:
         parts.append("The author's answers:\n" + _as_text(review.answers))
@@ -110,6 +128,8 @@ def build(
         parts.append(
             f"The development task, revision {dev_task.revision}:\n" + _as_text(dev_task.sections)
         )
+    if analysis is not None:
+        parts.append("The analysis:\n" + _as_text(analysis))
     return "\n\n".join(parts)
 
 

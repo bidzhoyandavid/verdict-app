@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.config import Settings
 from verdict.core.errors import AppError, register_messages
-from verdict.modules.analysis import data, pipeline, query, service, steps
+from verdict.modules.analysis import data, deviations, pipeline, query, service, steps
 from verdict.modules.analysis.models import AnalysisRun, AnalysisSource, AnalysisStatus
 from verdict.modules.files import service as files
 from verdict.modules.files import storage
@@ -75,6 +75,8 @@ async def execute(
     if run.status == AnalysisStatus.RUNNING:
         run.status = AnalysisStatus.DONE
         run.finished_at = datetime.now(UTC)
+        await session.flush()
+        await service.finish(session, run=run, actor_id=None)
     await session.flush()
     return run
 
@@ -132,7 +134,7 @@ async def _from_file(
         file_format=dataset.file_format,
         column_map=dataset.column_map,
         metrics=[item for item in run.queries if not item.get("skipped")],
-        segments=list((version.plan or {}).get("segment_columns") or ()),
+        segments=deviations.segments(version.plan or {}, deviations.stored(run.deviations)),
     )
 
 

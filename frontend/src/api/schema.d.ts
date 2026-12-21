@@ -1868,6 +1868,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/analysis/{run_id}/deviations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Deviations
+         * @description Отклонения черновика (S11a) — список целиком. Задать их может каждый, кто
+         *     запускает анализ; выполнятся они только после подтверждения подписавшего.
+         */
+        put: operations["set_deviations_api_v1_tests__test_id__analysis__run_id__deviations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tests/{test_id}/analysis/{run_id}/answers": {
         parameters: {
             query?: never;
@@ -1974,6 +1995,11 @@ export interface components {
             metric_version_id?: string | null;
             /** Skipped */
             skipped?: string | null;
+            /**
+             * Sql Edited
+             * @default false
+             */
+            sql_edited: boolean;
             query?: components["schemas"]["AnalysisQueryOut"] | null;
         };
         /**
@@ -2929,6 +2955,17 @@ export interface components {
             planned_start: string | null;
             /** Plan Version */
             plan_version: number;
+        };
+        /**
+         * DeviationsIn
+         * @description Отклонения прогона целиком. Форму каждого проверяет `deviations.parse`:
+         *     один закрытый список и для экрана, и для ассистента.
+         */
+        DeviationsIn: {
+            /** Deviations */
+            deviations: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * DiffOut
@@ -7691,6 +7728,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_deviations_api_v1_tests__test_id__analysis__run_id__deviations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviationsIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
