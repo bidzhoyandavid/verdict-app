@@ -111,7 +111,8 @@ class CardOut(BaseModel):
     primary_metric_id: uuid.UUID | None
     platform: Platform
     planned_start: date | None
-    # Когда пора анализировать; есть у запущенного теста.
+    # День запуска и когда пора анализировать; есть у запущенного теста.
+    started_on: date | None
     planned_stop: date | None
     # Просьба изменить план ждёт аналитика (15.3).
     change_pending: bool
@@ -126,6 +127,8 @@ class ColumnOut(BaseModel):
 
 
 class BoardOut(BaseModel):
+    # «Сегодня» по поясу компании: по нему карточка считает день теста.
+    today: date
     columns: list[ColumnOut]
 
 

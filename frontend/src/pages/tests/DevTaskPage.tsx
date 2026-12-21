@@ -8,9 +8,11 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 
 import { ApprovedPlan } from './ApprovedPlan'
+import { ChangeRequests } from './ChangeRequests'
 import { ChatPanel } from './ChatPanel'
 import { DevTaskPanel, hasTaskEdits, type TaskEdits } from './DevTaskPanel'
 import { LaunchDialog } from './LaunchDialog'
+import { ChangeDatesDialog } from './RunDialogs'
 
 /** S16. Задача на разработку: дизайн одобрен, тест ещё не запущен. */
 export function DevTaskPage({ test }: { test: TestCard }) {
@@ -19,6 +21,7 @@ export function DevTaskPage({ test }: { test: TestCard }) {
   const run = useRun(test.id)
   const [edits, setEdits] = useState<TaskEdits>({})
   const [launching, setLaunching] = useState(false)
+  const [moving, setMoving] = useState(false)
 
   if (!task.data || !run.data) {
     return <p className="p-6 text-sm text-muted-foreground">{t('common.loading')}</p>
@@ -37,9 +40,14 @@ export function DevTaskPage({ test }: { test: TestCard }) {
           </p>
         </div>
         {run.data.can_manage ? (
-          <Button disabled={pending} onClick={() => setLaunching(true)}>
-            {t('tests.launch.open')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setMoving(true)}>
+              {t('tests.dates.open')}
+            </Button>
+            <Button disabled={pending} onClick={() => setLaunching(true)}>
+              {t('tests.launch.open')}
+            </Button>
+          </div>
         ) : null}
       </div>
 
@@ -52,9 +60,13 @@ export function DevTaskPage({ test }: { test: TestCard }) {
           onOpenChange={setLaunching}
         />
       ) : null}
+      {moving && run.data.can_manage ? (
+        <ChangeDatesDialog test={test} run={run.data} onOpenChange={setMoving} />
+      ) : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">
+          <ChangeRequests testId={test.id} run={run.data} />
           {task.data.can_edit && task.data.revision === 0 ? <Draft testId={test.id} /> : null}
           <DevTaskPanel test={test} task={task.data} edits={edits} onEdits={setEdits} />
           <ApprovedPlan test={test} />

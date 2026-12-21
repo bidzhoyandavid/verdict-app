@@ -120,6 +120,33 @@ describe('[stage4] канбан тестов (S6)', () => {
   })
 })
 
+describe('[stage6] идущие тесты на доске', () => {
+  it('показывает день теста, дату остановки и ждущее изменение плана', async () => {
+    const running = {
+      ...TEST_CARD,
+      status: 'running',
+      column: 'running',
+      waiting_on: [],
+      started_on: '2026-12-14',
+      planned_stop: '2026-12-28',
+      change_pending: true,
+    }
+    stubApi({
+      ...TESTS_ROUTES,
+      'GET /api/v1/tests': { status: 200, body: board({ running: [running] }) },
+    })
+    renderApp({ path: '/tests' })
+
+    const column = await screen.findByRole('region', { name: 'Идёт' })
+    expect(within(column).getByRole('progressbar', { name: 'День 5 из 14' })).toHaveAttribute(
+      'value',
+      '5',
+    )
+    expect(within(column).getByText('Остановка: 28 декабря 2026 г.')).toBeInTheDocument()
+    expect(within(column).getByText('Изменение плана ждёт решения')).toBeInTheDocument()
+  })
+})
+
 describe('[stage4] форма теста (S7)', () => {
   it('«Сохранить в бэклог» создаёт тест и возвращает на доску', async () => {
     const calls = stubApi({

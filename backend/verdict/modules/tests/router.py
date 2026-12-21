@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, status
 
@@ -58,6 +60,7 @@ def _card(test: Test, waiting_on: list[uuid.UUID], *, changing: bool) -> CardOut
         primary_metric_id=test.primary_metric_id,
         platform=test.platform,
         planned_start=test.planned_start,
+        started_on=test.started_on,
         planned_stop=test.planned_stop,
         change_pending=changing,
         waiting_days=service.waiting_days(test),
@@ -146,10 +149,11 @@ async def board(
         card = _card(test, waiting_on[test.id], changing=test.id in changing)
         by_column[card.column].append(card)
     return BoardOut(
+        today=datetime.now(ZoneInfo(principal.company.timezone)).date(),
         columns=[
             ColumnOut(column=column, count=len(cards), tests=cards)
             for column, cards in by_column.items()
-        ]
+        ],
     )
 
 

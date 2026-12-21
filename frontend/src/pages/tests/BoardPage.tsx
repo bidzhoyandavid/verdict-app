@@ -20,6 +20,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { dayOfTest, formatDay } from '@/lib/days'
 
 /** S6. Канбан тестов: семь колонок, карточки, фильтры команды и «Мои». */
 export function BoardPage() {
@@ -106,7 +107,7 @@ export function BoardPage() {
                 <ul className="space-y-2">
                   {(column?.tests ?? []).map((card) => (
                     <li key={card.id}>
-                      <BoardCard card={card} />
+                      <BoardCard card={card} today={board.data.today} />
                     </li>
                   ))}
                 </ul>
@@ -121,8 +122,8 @@ export function BoardPage() {
   )
 }
 
-function BoardCard({ card }: { card: TestCardRow }) {
-  const { t } = useTranslation()
+function BoardCard({ card, today }: { card: TestCardRow; today: string }) {
+  const { t, i18n } = useTranslation()
   const me = useMe()
   const nameOf = useMemberName()
   const late = card.waiting_days > WAITING_ALERT_DAYS
@@ -151,11 +152,40 @@ function BoardCard({ card }: { card: TestCardRow }) {
             {t('tests.card.holder', { name: heldBy(holder) })}
           </p>
         ) : null}
+        {card.status === 'running' && card.started_on && card.planned_stop ? (
+          <RunProgress from={card.started_on} to={card.planned_stop} today={today} />
+        ) : null}
+        {card.planned_stop && card.status === 'running' ? (
+          <p className="text-xs text-muted-foreground">
+            {t('tests.card.stop', { date: formatDay(card.planned_stop, i18n.language) })}
+          </p>
+        ) : null}
+        {card.change_pending ? (
+          <p className="text-xs font-medium">{t('tests.card.changePending')}</p>
+        ) : null}
         <p className={`text-xs ${late ? 'text-destructive' : 'text-muted-foreground'}`}>
           {t('tests.waiting', { count: card.waiting_days })}
         </p>
       </CardContent>
     </Card>
+  )
+}
+
+/** Ход идущего теста — тот же, что на S10. */
+function RunProgress({ from, to, today }: { from: string; to: string; today: string }) {
+  const { t } = useTranslation()
+  const { current, total } = dayOfTest(from, to, today)
+  const label = t('tests.run.progress', { current, total })
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <progress
+        aria-label={label}
+        max={total}
+        value={current}
+        className="h-1.5 w-full accent-primary"
+      />
+    </div>
   )
 }
 

@@ -12,6 +12,7 @@ import {
   stubApi,
   stubEventSource,
   TEST_ID,
+  PLAN_VERSION,
   TEST_IN_DESIGN,
 } from '@/test/api'
 import { renderApp } from '@/test/render'
@@ -74,6 +75,23 @@ const RUN = {
   changes: [] as unknown[],
 }
 const LIVE = { ...RUN, started_on: '2026-12-14', planned_stop: '2026-12-28' }
+/** Просьба Анны продлить тест до 4 января (21 день). */
+const CHANGE = {
+  id: 'c1',
+  status: 'pending',
+  reason: 'Не набрали выборку',
+  requested_by: ME.id,
+  base_number: 2,
+  number: 3,
+  version_id: 'v3',
+  planned_stop: '2027-01-04',
+  diff: [
+    { group: 'plan', field: 'duration_days', before: null, after: 21 },
+    { group: 'estimate', field: 'duration_mde_relative', before: null, after: 0.0412 },
+  ],
+  created_at: '2026-12-18T09:00:00Z',
+  closed_at: null as string | null,
+}
 
 /** Открыть тест. `state` меняется по ходу — как на сервере. */
 function open(
@@ -270,7 +288,7 @@ describe('[stage6] отметка запуска', () => {
   })
 
   it('пока изменение плана ждёт решения, запуск закрыт', async () => {
-    open({ run: { ...RUN, changes: [{ id: 'c1', status: 'pending' }] } })
+    open({ run: { ...RUN, changes: [CHANGE] } })
     expect(await screen.findByText(/до него тест не запустить/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Отметить запуск' })).toBeDisabled()
   })
@@ -288,7 +306,7 @@ describe('[stage6] тест идёт (S10)', () => {
   })
 
   it('просроченное решение по изменению объясняет, почему тест не закончился', async () => {
-    const changes = [{ id: 'c1', status: 'pending' }]
+    const changes = [CHANGE]
     open({
       test: RUNNING,
       run: { ...LIVE, today: '2026-12-30', decision_overdue: true, changes },
@@ -326,5 +344,195 @@ describe('[stage6] даты', () => {
     expect(addDays('2026-12-25', 14)).toBe('2027-01-08')
     expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2)
     expect(formatDay('2026-12-18', 'en')).toBe('December 18, 2026')
+  })
+})
+
+describe('[stage6] изменить даты и остановить (S10b)', () => {
+  it('новая дата остановки идущего теста — пересчёт и просьба аналитику', async () => {
+    const preview = { diff: CHANGE.diff, planned_stop: '2027-01-04', needs_approval: true }
+    const { user, sent } = open(
+      { test: RUNNING, run: LIVE },
+      {
+        [`POST ${API}/plan-changes/preview`]: { status: 200, body: preview },
+        [`POST ${API}/plan-changes`]: { status: 201, body: RUNNING },
+      },
+    )
+    await user.click(await screen.findByRole('button', { name: 'Изменить даты' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('Сейчас остановка: 28 декабря 2026 г.')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Новая дата остановки'), {
+      target: { value: '2027-01-04' },
+    })
+    expect(within(dialog).getByText('Срок: 21 день')).toBeInTheDocument()
+    expect(await within(dialog).findByText('4,12 %')).toBeInTheDocument()
+    expect(within(dialog).getByText(/уйдёт на одобрение/)).toBeInTheDocument()
+    expect(sent('POST', '/plan-changes/preview')[0]?.body).toEqual({
+      version_id: PLAN_VERSION.id,
+      fields: { duration_days: 21 },
+    })
+
+    const ask = within(dialog).getByRole('button', { name: 'Отправить на одобрение' })
+    expect(ask).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('Причина'), 'Не набрали выборку')
+    await user.click(ask)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('POST', '/plan-changes')[0]?.body).toEqual({
+      version_id: PLAN_VERSION.id,
+      fields: { duration_days: 21 },
+      reason: 'Не набрали выборку',
+    })
+  })
+
+  it('прошедшую дату остановки не предлагает, отказ сервера виден', async () => {
+    const { user, sent } = open(
+      { test: RUNNING, run: LIVE },
+      {
+        [`POST ${API}/plan-changes/preview`]: apiError(409, 'plan_unchanged', 'План не изменился.'),
+      },
+    )
+    await user.click(await screen.findByRole('button', { name: 'Изменить даты' }))
+    const field = screen.getByLabelText('Новая дата остановки')
+    expect(field).toHaveAttribute('min', '2026-12-19')
+    fireEvent.change(field, { target: { value: '2026-12-18' } })
+    expect(sent('POST', '/plan-changes/preview')).toHaveLength(0)
+    fireEvent.change(field, { target: { value: '2026-12-28' } })
+    expect(await screen.findByText('План не изменился.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Отправить на одобрение' })).toBeDisabled()
+  })
+
+  it('пока просьба ждёт решения, вторую не начать', async () => {
+    open({ test: RUNNING, run: { ...LIVE, changes: [CHANGE] } })
+    expect(await screen.findByRole('button', { name: 'Изменить даты' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Остановить досрочно' })).toBeEnabled()
+  })
+
+  it('до запуска сдвигает дату запуска сразу', async () => {
+    const { user, sent } = open(
+      {},
+      { [`PUT ${API}/launch/planned-start`]: { status: 200, body: APPROVED } },
+    )
+    await user.click(await screen.findByRole('button', { name: 'Изменить даты' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/применится сразу/)).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Плановая дата запуска'), {
+      target: { value: '2027-01-20' },
+    })
+    await user.type(within(dialog).getByLabelText('Причина'), 'Релиз сдвинулся')
+    await user.click(within(dialog).getByRole('button', { name: 'Применить' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('PUT', '/launch/planned-start')[0]?.body).toEqual({
+      planned_start: '2027-01-20',
+      reason: 'Релиз сдвинулся',
+    })
+  })
+
+  it('досрочная остановка требует причину и подробности; «уже видно» предупреждает', async () => {
+    const { user, sent } = open(
+      { test: RUNNING, run: LIVE },
+      { [`POST ${API}/stop`]: { status: 200, body: { ...RUNNING, status: 'stopped_early' } } },
+    )
+    await user.click(await screen.findByRole('button', { name: 'Остановить досрочно' }))
+    const dialog = screen.getByRole('dialog')
+    const confirm = within(dialog).getByRole('button', { name: 'Остановить тест' })
+    expect(confirm).toBeDisabled()
+
+    await user.click(within(dialog).getByLabelText('«Уже видно»'))
+    expect(within(dialog).getByText(/часто оказывается случайностью/)).toBeInTheDocument()
+    expect(confirm).toBeDisabled()
+    await user.click(within(dialog).getByLabelText('Сбой или вред'))
+    expect(within(dialog).queryByText(/случайностью/)).not.toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText('Подробности'), 'Упала оплата')
+    await user.click(confirm)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('POST', '/stop')[0]?.body).toEqual({ reason: 'harm', details: 'Упала оплата' })
+  })
+
+  it('без права управлять тестом кнопок нет; остановленный не меняют', async () => {
+    open({ test: RUNNING, run: { ...LIVE, can_manage: false } })
+    expect(await screen.findByText('Даты теста')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Изменить даты' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Остановить досрочно' })).not.toBeInTheDocument()
+  })
+
+  it('у остановленного досрочно кнопок нет', async () => {
+    open({
+      test: { ...RUNNING, status: 'stopped_early', column: 'decision' },
+      run: { ...LIVE, stopped_at: '2026-12-16T22:30:00Z', stop_reason: 'harm', stop_details: 'x' },
+    })
+    expect(await screen.findByText('Даты теста')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Остановить досрочно' })).not.toBeInTheDocument()
+  })
+})
+
+describe('[stage6] решение по изменению плана (15.3)', () => {
+  const ASKED = { ...LIVE, can_manage: false, can_decide: true, changes: [CHANGE] }
+
+  it('аналитик видит, что и почему меняют, и одобряет', async () => {
+    const { user, sent } = open(
+      { test: RUNNING, run: ASKED },
+      { [`POST ${API}/plan-changes/c1/approve`]: { status: 200, body: RUNNING } },
+    )
+    const block = await screen.findByRole('region', { name: 'Ждёт решения' })
+    expect(within(block).getByText(/вас просит изменить план: версия 2 → 3/)).toBeInTheDocument()
+    expect(within(block).getByText('Не набрали выборку')).toBeInTheDocument()
+    expect(
+      within(block).getByText('Если одобрить, остановка: 4 января 2027 г.'),
+    ).toBeInTheDocument()
+    expect(within(block).getByText('Срок теста, дней')).toBeInTheDocument()
+    expect(within(block).getByText('4,12 %')).toBeInTheDocument()
+    expect(
+      within(block).queryByRole('button', { name: 'Отозвать просьбу' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(within(block).getByRole('button', { name: 'Одобрить изменение' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Одобрить изменение' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('POST', '/plan-changes/c1/approve')[0]?.body).toEqual({ comment: '' })
+  })
+
+  it('отказ без объяснения не уходит', async () => {
+    const { user, sent } = open(
+      { test: RUNNING, run: ASKED },
+      { [`POST ${API}/plan-changes/c1/return`]: { status: 200, body: RUNNING } },
+    )
+    await user.click(await screen.findByRole('button', { name: 'Отказать' }))
+    const dialog = screen.getByRole('dialog')
+    const send = within(dialog).getByRole('button', { name: 'Отказать' })
+    expect(send).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('Почему отказываете'), 'Хватит 14 дней')
+    await user.click(send)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('POST', '/plan-changes/c1/return')[0]?.body).toEqual({ comment: 'Хватит 14 дней' })
+  })
+
+  it('тот, кто просил, может отозвать; закрытые просьбы — строкой истории', async () => {
+    const old = {
+      ...CHANGE,
+      id: 'c0',
+      status: 'returned',
+      base_number: 2,
+      number: 3,
+      planned_stop: null,
+      closed_at: '2026-12-16T10:00:00Z',
+    }
+    const { user, sent } = open(
+      {
+        test: RUNNING,
+        run: { ...LIVE, can_withdraw: true, changes: [{ ...CHANGE, number: 4, id: 'c2' }, old] },
+      },
+      { [`POST ${API}/plan-changes/c2/withdraw`]: { status: 200, body: RUNNING } },
+    )
+    const history = await screen.findByRole('list', { name: 'Прошлые изменения' })
+    expect(within(history).getByText(/Версия 2 → 3: отказано, 16 декабря 2026/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Одобрить изменение' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Отозвать просьбу' }))
+    await waitFor(() => expect(sent('POST', '/plan-changes/c2/withdraw')).toHaveLength(1))
+    expect(sent('POST', '/plan-changes/c2/withdraw')[0]?.body).toBeUndefined()
+  })
+
+  it('решают и до запуска: просьба видна на задаче на разработку', async () => {
+    open({ run: { ...RUN, can_decide: true, changes: [CHANGE] } })
+    expect(await screen.findByRole('button', { name: 'Одобрить изменение' })).toBeInTheDocument()
   })
 })

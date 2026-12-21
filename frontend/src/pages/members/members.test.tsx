@@ -304,6 +304,32 @@ describe('[stage1] контекст компании', () => {
     expect(await screen.findByText('Сохранено.')).toBeInTheDocument()
   })
 
+  it('[stage6] владелец меняет часовой пояс компании', async () => {
+    const calls = stubApi({
+      ...ORG_ROUTES,
+      'PUT /api/v1/company/timezone': {
+        status: 200,
+        body: { ...COMPANY, timezone: 'Asia/Yekaterinburg' },
+      },
+    })
+    const user = userEvent.setup()
+    renderApp({ path: '/settings/context' })
+
+    const zone = await screen.findByLabelText('Часовой пояс компании')
+    expect(zone).toHaveValue('Europe/Moscow')
+    const save = screen.getByRole('button', { name: 'Сохранить пояс' })
+    expect(save).toBeDisabled()
+    await user.selectOptions(zone, 'Asia/Yekaterinburg')
+    await user.click(save)
+
+    await waitFor(() =>
+      expect(calls.find((call) => call.path === '/api/v1/company/timezone')?.body).toEqual({
+        timezone: 'Asia/Yekaterinburg',
+      }),
+    )
+    expect(await screen.findByText('Сохранено.')).toBeInTheDocument()
+  })
+
   it('продакт контекст только читает', async () => {
     stubApi(PRODUCT_ROUTES)
     renderApp({ path: '/settings/context' })
@@ -311,5 +337,7 @@ describe('[stage1] контекст компании', () => {
     expect(await screen.findByLabelText('Чем занимается компания')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
     expect(screen.getByText('Контекст меняют владелец и аналитик.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Часовой пояс компании')).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Сохранить пояс' })).not.toBeInTheDocument()
   })
 })

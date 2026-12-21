@@ -254,7 +254,8 @@ async def test_the_board_shows_whose_move_it_is(api: AsyncClient, approved: Crew
     await launched(api, approved)
     running = await card(api, approved.product)
     assert (running["column"], running["waiting_on"]) == ("running", [])
-    assert (running["planned_stop"], running["change_pending"]) == (day(14), False)
+    assert (running["started_on"], running["planned_stop"]) == (day(0), day(14))
+    assert running["change_pending"] is False
 
     await asked(api, approved)
     asking = await card(api, approved.product)
@@ -284,6 +285,8 @@ async def test_the_company_timezone_moves_today_but_not_the_dates(
     assert saved.json()["timezone"] == zone
     run = await ok(api, approved, "GET", "/run")
     assert run["today"] == datetime.now(ZoneInfo(zone)).date().isoformat()
+    board = (await api.get(f"{API}/tests")).json()
+    assert board["today"] == run["today"]
     # Запуск остаётся в тот день, который назвал человек, и продление считается от него.
     assert (run["started_on"], run["planned_stop"]) == (day(0), day(14))
     edit = {"version_id": await version_id(api, approved), "fields": {"duration_days": 21}}

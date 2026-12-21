@@ -1869,6 +1869,11 @@ export interface components {
         BoardColumn: "backlog" | "design" | "design_review" | "development" | "running" | "analysis" | "decision";
         /** BoardOut */
         BoardOut: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
             /** Columns */
             columns: components["schemas"]["verdict__modules__tests__schemas__ColumnOut"][];
         };
@@ -1902,6 +1907,8 @@ export interface components {
             platform: components["schemas"]["Platform"];
             /** Planned Start */
             planned_start: string | null;
+            /** Started On */
+            started_on: string | null;
             /** Planned Stop */
             planned_stop: string | null;
             /** Change Pending */

@@ -367,3 +367,54 @@ export function useLaunch(testId: string) {
     api(`/tests/${testId}/launch`, { method: 'POST', body }),
   )
 }
+
+// --- изменение плана и остановка (S10b) -------------------------------------------------
+
+export type RunChange = Run['changes'][number]
+export type PlannedStartIn = Payload<'/api/v1/tests/{test_id}/launch/planned-start', 'put'>
+export type ChangePreviewIn = Payload<'/api/v1/tests/{test_id}/plan-changes/preview', 'post'>
+export type ChangePreview = Json<'/api/v1/tests/{test_id}/plan-changes/preview', 'post'>
+export type ChangeRequestIn = Payload<'/api/v1/tests/{test_id}/plan-changes', 'post'>
+export type StopIn = Payload<'/api/v1/tests/{test_id}/stop', 'post'>
+export type StopReason = StopIn['reason']
+
+/** Порядок причин в окне: самая частая и срочная — первой. */
+export const STOP_REASONS: StopReason[] = ['harm', 'not_needed', 'already_visible']
+
+export function useMoveStart(testId: string) {
+  return useReviewAction<PlannedStartIn, TestCard>((api, body) =>
+    api(`/tests/${testId}/launch/planned-start`, { method: 'PUT', body }),
+  )
+}
+
+/** Пересчёт мощности до отправки: ничего не сохраняет, поэтому кеш не трогаем. */
+export function usePreviewChange(testId: string) {
+  const api = useApi()
+  return useMutation({
+    mutationFn: (body: ChangePreviewIn) =>
+      api<ChangePreview>(`/tests/${testId}/plan-changes/preview`, { method: 'POST', body }),
+  })
+}
+
+export function useRequestChange(testId: string) {
+  return useReviewAction<ChangeRequestIn, TestCard>((api, body) =>
+    api(`/tests/${testId}/plan-changes`, { method: 'POST', body }),
+  )
+}
+
+/** Решение по просьбе: одобрить, отказать (с комментарием) или отозвать свою. */
+export function useChangeDecision(testId: string, decision: 'approve' | 'return' | 'withdraw') {
+  return useReviewAction<{ changeId: string; comment?: string }, TestCard>(
+    (api, { changeId, comment }) =>
+      api(`/tests/${testId}/plan-changes/${changeId}/${decision}`, {
+        method: 'POST',
+        body: decision === 'withdraw' ? undefined : { comment: comment ?? '' },
+      }),
+  )
+}
+
+export function useStopEarly(testId: string) {
+  return useReviewAction<StopIn, TestCard>((api, body) =>
+    api(`/tests/${testId}/stop`, { method: 'POST', body }),
+  )
+}

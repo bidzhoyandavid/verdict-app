@@ -19,3 +19,13 @@ export function addDays(day: string, count: number): string {
 export function daysBetween(from: string, to: string): number {
   return Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY_MS)
 }
+
+/**
+ * День идущего теста: в день запуска идёт первый, дата остановки — уже не день
+ * теста. Ход не убегает за срок, пока тест ждёт решения по изменению плана.
+ */
+export function dayOfTest(from: string, to: string, today: string) {
+  const total = daysBetween(from, to)
+  const current = Math.min(Math.max(daysBetween(from, today) + 1, 1), total)
+  return { current, total }
+}
