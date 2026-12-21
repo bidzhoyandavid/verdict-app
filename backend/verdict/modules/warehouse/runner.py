@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -126,6 +126,7 @@ async def plan(
     values: Mapping[str, Any] | None = None,
     object_type: str = "",
     object_id: uuid.UUID | None = None,
+    wrap: Callable[[Driver], Callable[[str], str]] | None = None,
 ) -> Verdict:
     """Проверить, оценить и решить: выполнять или ждать человека.
 
@@ -138,6 +139,10 @@ async def plan(
 
     Отклонённый разбором запрос тоже попадает в журнал — иначе видно только то,
     что выполнилось. Commit — за вызывающим.
+
+    `wrap` — обёртка по драйверу подключения (агрегаты SQL метрики): выполняется
+    обёрнутый текст, а в `sql_template` остаётся написанный человеком — его
+    правят и сохраняют в библиотеку, а не обёртку.
     """
     connection = await service.get_connection(
         session, company_id=company_id, connection_id=connection_id
@@ -161,6 +166,9 @@ async def plan(
 
     if not visible:
         return _refuse(session, run, code="no_visible_tables")
+    if wrap is not None:
+        sql = wrap(Driver(connection.driver))(sql)
+        run.sql = sql.strip()
     try:
         rendered = render(
             sql,

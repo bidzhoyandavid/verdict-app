@@ -24,6 +24,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -34,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from verdict.config import Settings
 from verdict.core.errors import ConflictError, register_messages
 from verdict.modules.audit import service as audit
+from verdict.modules.catalog import contract
 from verdict.modules.catalog import service as catalog
 from verdict.modules.catalog.models import Metric, MetricType, MetricVersion, QueryExampleVersion
 from verdict.modules.warehouse import runner
@@ -125,6 +127,7 @@ async def check_metric_version(
     if version.connection_id is None:
         # Особое состояние S4: SQL написать можно и без подключения.
         raise ConflictError("check_needs_connection")
+    metric = await catalog.get_metric(session, company_id=company_id, metric_id=version.metric_id)
     return await runner.plan(
         session,
         company_id=company_id,
@@ -136,6 +139,7 @@ async def check_metric_version(
         values=request.values(tuple(version.params)),
         object_type=METRIC_VERSION,
         object_id=version.id,
+        wrap=contract.wrapper(metric.metric_type),
     )
 
 
@@ -172,38 +176,68 @@ async def check_example_version(
 def aggregates(metric: Metric | None, result: QueryResult) -> dict[str, Any]:
     """Агрегаты ответа: числа, по которым видно, что запрос считает (раздел 14).
 
-    Договор с SQL метрики простой и проверяемый: колонка `units` — число
-    единиц наблюдения, `value` — значение метрики, `numerator` и
-    `denominator` — для отношения, `std` — разброс среднего. Чего нет, то не считается: выдумывать
-    значение по первой попавшейся числовой колонке опаснее, чем не показать
-    его вовсе.
+    SQL метрики приходит сюда уже свёрнутым обёрткой (`contract.wrap`): одна
+    строка, `units` — число единиц, `value` и `std` — среднее и разброс на
+    единицу, у отношения — суммы, дисперсии и ковариация. Чего нет, то не
+    считается: выдумывать значение по первой попавшейся числовой колонке
+    опаснее, чем не показать его вовсе. Тот же разбор читает и произвольный
+    запрос ассистента — его первую строку.
 
-    Доля пропусков считается по всему ответу: пустая колонка в проверке — это
-    чаще всего неверный join, и она видна до того, как метрика попадёт в тест.
+    Доля пропусков: у метрики — доля единиц без значения (`filled`), иначе — по
+    всем ячейкам ответа. Пустая колонка — это чаще всего неверный join, и она
+    видна до того, как метрика попадёт в тест.
     """
     columns = {name.lower(): index for index, name in enumerate(result.columns)}
-    cells = [cell for row in result.rows for cell in row]
-    nulls = sum(1 for cell in cells if cell is None)
+    first = result.rows[0] if result.rows else ()
+
+    def cell(name: str) -> float | int | None:
+        index = columns.get(name)
+        return _number(first[index]) if index is not None and index < len(first) else None
+
+    cells = [item for row in result.rows for item in row]
+    nulls = sum(1 for item in cells if item is None)
     found: dict[str, Any] = {
         "rows": len(result.rows),
         "null_share": round(nulls / len(cells), 4) if cells else 0.0,
     }
-
-    first = result.rows[0] if result.rows else ()
     for name in ("units", "value", "std", "numerator", "denominator"):
-        index = columns.get(name)
-        if index is not None and index < len(first):
-            found[name] = _number(first[index])
+        number = cell(name)
+        if number is not None:
+            found[name] = number
+
+    units, filled = cell("units"), cell("filled")
+    if units and filled is not None:
+        found["null_share"] = round(1 - filled / units, 4)
 
     if metric is not None:
         found["metric_type"] = metric.metric_type
-        if (
-            metric.metric_type == MetricType.RATIO
-            and found.get("numerator") is not None
-            and found.get("denominator")
-        ):
-            found["value"] = round(found["numerator"] / found["denominator"], 6)
+        if metric.metric_type == MetricType.RATIO:
+            found.update(_ratio(found, cell))
     return found
+
+
+def _ratio(found: dict[str, Any], cell: Any) -> dict[str, Any]:
+    """Отношение и его разброс на единицу по дельта-методу.
+
+    Линеаризация L = числитель − R·знаменатель: Var(L) = Var(n) − 2R·Cov + R²·Var(d),
+    а разброс отношения на единицу — √Var(L), делённый на средний знаменатель.
+    Им же предрасчёт считает выборку, как для среднего.
+    """
+    numerator, denominator, units = (
+        found.get("numerator"),
+        found.get("denominator"),
+        found.get("units"),
+    )
+    if numerator is None or not denominator:
+        return {}
+    ratio = numerator / denominator
+    extra: dict[str, Any] = {"value": ratio}
+    var_n, var_d, cov = cell("numerator_var"), cell("denominator_var"), cell("covariance")
+    if units and var_n is not None and var_d is not None and cov is not None:
+        linear = max(var_n - 2 * ratio * cov + ratio**2 * var_d, 0.0)
+        # Без округления: малый разброс иначе теряет значащие цифры, а с ним — выборка.
+        extra["std"] = math.sqrt(linear) / (denominator / units)
+    return extra
 
 
 def _number(value: Any) -> float | int | None:

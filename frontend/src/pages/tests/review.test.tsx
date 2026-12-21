@@ -29,7 +29,7 @@ const RUN = {
   id: 'run-1',
   status: 'done',
   source: 'baseline',
-  sql: 'SELECT avg(paid) AS value FROM shop.orders WHERE day >= {start} AND day < {end}',
+  sql: 'SELECT user_id AS unit_id, max(paid) AS value FROM shop.orders WHERE day >= {start} AND day < {end} GROUP BY user_id',
   params: {},
   estimate_rows: 5000,
   estimate_bytes: null,
@@ -278,12 +278,12 @@ describe('[stage5] SQL базовых значений (R4)', () => {
     const editor = screen.getByLabelText('SQL')
     await waitFor(() => expect(editor).toHaveValue(METRIC_CARD.versions[0]?.sql))
     await user.clear(editor)
-    await user.type(editor, 'SELECT 1 AS value')
+    await user.type(editor, 'SELECT 1 AS unit_id, 1 AS value')
     await user.click(screen.getByRole('button', { name: 'Оценить и выполнить' }))
 
     const run = within(await screen.findByRole('region', { name: 'Последний запрос' }))
     expect(sent('POST', '/baseline')?.body).toEqual({
-      sql: 'SELECT 1 AS value',
+      sql: 'SELECT 1 AS unit_id, 1 AS value',
       start: null,
       end: null,
       experiment: '',

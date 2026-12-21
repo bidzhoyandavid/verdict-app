@@ -230,6 +230,7 @@
     "definition": "Definition",
     "aliases": "Synonyms, comma separated",
     "sql": "Reference SQL",
+    "sqlContract": "One row per unit: unit_id and value (0 or 1 for a proportion), or unit_id, numerator and denominator for a ratio. Verdict counts the units, the mean and the spread itself.",
     "saveSql": "Save the SQL version",
     "connection": "Connection",
     "noSql": "There is no SQL yet.",
@@ -589,7 +590,7 @@
       "hint": "The query measures the metric before the test: its value and the number of units. The sample size and duration depend on these numbers.",
       "metric": "Primary metric:",
       "text": "SQL",
-      "contract": "It must return one row with a value column, or with numerator and denominator; units and std are optional. The period goes into {start} and {end}; without dates it is the last 28 days.",
+      "contract": "The same contract as the metric SQL: one row per unit with unit_id and value, or unit_id, numerator and denominator. Verdict computes the mean, the spread and the unit count in the warehouse. The period goes into {start} and {end}; without dates it is the last 28 days.",
       "run": "Estimate and run",
       "fields": {
         "baseline-from": "From",
@@ -600,7 +601,7 @@
       "lastRun": "Last query",
       "running": "The query is running…",
       "applied": "This query's numbers are already in the plan.",
-      "unusable": "These numbers cannot go into the plan: it takes one row with a value column, or with numerator and denominator.",
+      "unusable": "These numbers cannot go into the plan: the units have no value. Check the unit_id and value columns (numerator and denominator for a ratio).",
       "apply": "Apply to the plan",
       "save": "Save to the library",
       "saved": "The example is saved as proposed."

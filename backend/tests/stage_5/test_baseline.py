@@ -22,12 +22,13 @@ from verdict.modules.warehouse.models import QuerySource, QueryStatus
 
 pytestmark = pytest.mark.stage_5
 
-# Доля оплаченных заказов по покупателям: одна строка, колонки по договору каталога.
+# Доля покупателей с оплаченным заказом: строка на покупателя, как велит договор метрики.
 SQL = """
-SELECT count(DISTINCT user_id) AS units,
-       avg(CASE WHEN status = 'paid' THEN 1.0 ELSE 0.0 END) AS value
+SELECT user_id AS unit_id,
+       max(CASE WHEN status = 'paid' THEN 1.0 ELSE 0.0 END) AS value
 FROM shop.orders
 WHERE created_at >= {start} AND created_at < {end}
+GROUP BY user_id
 """
 
 
@@ -93,7 +94,7 @@ async def test_numbers_of_the_query_become_a_plan_version(
 async def test_signed_plan_keeps_the_query_it_was_based_on(
     db: AsyncSession, scene: Scene, settings: Settings
 ) -> None:
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     run = (await run_sql(db, scene, settings)).run
     current = await latest(db, scene)
     await baseline.apply(
@@ -116,16 +117,26 @@ async def test_signed_plan_keeps_the_query_it_was_based_on(
 @pytest.mark.parametrize(
     "sql",
     [
-        # По дням: первая строка — один день, а не период.
+        # По дням, а не по единицам: обёртка посчитала бы дни «пользователями».
         "SELECT date_trunc('day', created_at) AS d, 0.5 AS value FROM shop.orders GROUP BY 1",
         "SELECT count(*) AS units FROM shop.orders",
     ],
 )
-async def test_answer_without_a_single_value_is_not_applied(
+async def test_sql_outside_the_metric_contract_is_refused(
     db: AsyncSession, scene: Scene, settings: Settings, sql: str
 ) -> None:
+    with pytest.raises(ConflictError) as failure:
+        await run_sql(db, scene, settings, sql)
+    assert failure.value.code == "metric_sql_contract"
+
+
+async def test_units_without_values_give_no_baseline(
+    db: AsyncSession, scene: Scene, settings: Settings
+) -> None:
+    sql = "SELECT user_id AS unit_id, NULL::float AS value FROM shop.orders GROUP BY user_id"
     run = (await run_sql(db, scene, settings, sql)).run
     assert run.status == QueryStatus.DONE
+    assert run.result_aggregates["null_share"] == 1.0
     with pytest.raises(ConflictError) as failure:
         baseline.plan_fields(run)
     assert failure.value.code == "baseline_no_value"
@@ -136,10 +147,14 @@ async def test_traffic_is_left_alone_without_a_known_period(
 ) -> None:
     run = (
         await run_sql(
-            db, scene, settings, "SELECT count(*) AS units, 0.5 AS value FROM shop.orders"
+            db,
+            scene,
+            settings,
+            "SELECT user_id AS unit_id, 0.5 AS value FROM shop.orders GROUP BY user_id",
         )
     ).run
-    assert baseline.plan_fields(run) == {"baseline_value": 0.5}
+    assert "units_per_day" not in baseline.plan_fields(run)
+    assert baseline.plan_fields(run)["baseline_value"] == pytest.approx(0.5)
 
 
 async def test_spread_of_a_mean_comes_from_the_query(
@@ -150,7 +165,7 @@ async def test_spread_of_a_mean_comes_from_the_query(
             db,
             scene,
             settings,
-            "SELECT avg(amount) AS value, stddev_samp(amount) AS std FROM shop.orders",
+            "SELECT id AS unit_id, amount AS value FROM shop.orders",
         )
     ).run
     assert baseline.plan_fields(run)["baseline_std"] > 0
@@ -160,7 +175,7 @@ async def test_refused_sql_never_reaches_the_plan(
     db: AsyncSession, scene: Scene, settings: Settings
 ) -> None:
     """Закрытая таблица: отказ разбора виден аналитику, применить нечего."""
-    verdict = await run_sql(db, scene, settings, "SELECT count(*) AS value FROM shop.users")
+    verdict = await run_sql(db, scene, settings, "SELECT id AS unit_id, 1 AS value FROM shop.users")
     assert verdict.run.status == QueryStatus.REFUSED
     with pytest.raises(ConflictError) as failure:
         await baseline.apply(

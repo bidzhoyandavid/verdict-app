@@ -302,12 +302,15 @@ describe('[stage5] план на S8', () => {
       {
         [`GET /api/v1/tests/${TEST_ID}/baseline/run`]: {
           status: 200,
-          body: { sql: 'SELECT avg(paid) AS value FROM shop.orders', estimate_rows: 5000 },
+          body: {
+            sql: 'SELECT user_id AS unit_id, max(paid) AS value FROM shop.orders GROUP BY user_id',
+            estimate_rows: 5000,
+          },
         },
       },
     )
     await user.click(await screen.findByRole('button', { name: 'Показать запрос' }))
-    expect(await screen.findByText(/SELECT avg\(paid\)/)).toBeInTheDocument()
+    expect(await screen.findByText(/SELECT user_id AS unit_id/)).toBeInTheDocument()
     expect(screen.getByText(/5000/)).toBeInTheDocument()
   })
 })

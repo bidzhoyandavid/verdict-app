@@ -25,6 +25,7 @@ from verdict.modules.analysis import power
 from verdict.modules.assistant import devtask
 from verdict.modules.assistant.tools import Tool, ToolBox, ToolCallContext, ToolHandler
 from verdict.modules.catalog import check as catalog_check
+from verdict.modules.catalog import contract
 from verdict.modules.catalog import service as catalog
 from verdict.modules.catalog.models import Metric
 from verdict.modules.llm.schemas import ToolSpec
@@ -32,7 +33,7 @@ from verdict.modules.tests import service as tests
 from verdict.modules.tests.models import Test, TestStatus
 from verdict.modules.warehouse import runner
 from verdict.modules.warehouse import service as warehouse
-from verdict.modules.warehouse.models import Connection, QuerySource
+from verdict.modules.warehouse.models import Connection, Driver, QuerySource
 
 # Сколько строк ответа участвует в агрегатах — считает `catalog`; сюда не
 # попадает ни одна из них. Здесь только то, сколько текста уходит в модель.
@@ -281,6 +282,8 @@ RUN_QUERY = ToolSpec(
     description=(
         "Run a SELECT against the company's warehouse and get the shape of the answer and its "
         "aggregates: row count, metric value, null share. Rows of data are never returned. "
+        "A metric query returns one row per unit (unit_id and value, or unit_id, numerator "
+        "and denominator for a ratio); it is summed up into units, value and std for you. "
         "A query above the company limit waits for a person to confirm it."
     ),
     input_schema={
@@ -577,6 +580,14 @@ async def _plan(
     if not sql:
         return "The sql argument is empty."
 
+    # Запрос по договору метрики (строка на единицу) сворачивается в агрегаты
+    # обёрткой: модели нужны среднее и разброс, а не первая строка.
+    metric = await _primary_metric(session, context)
+    wrap = (
+        contract.wrapper(metric.metric_type)
+        if metric is not None and contract.is_unit_rows(sql, driver=Driver(connection.driver))
+        else None
+    )
     verdict = await runner.plan(
         session,
         company_id=context.company_id,
@@ -587,6 +598,7 @@ async def _plan(
         settings=settings,
         object_type="test",
         object_id=context.test_id,
+        wrap=wrap,
     )
     if verdict.run.error_code:
         # Отказ разбора — ответ модели: пусть исправит запрос сама.

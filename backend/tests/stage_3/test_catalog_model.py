@@ -28,9 +28,10 @@ from verdict.modules.org.permissions import MATRIX, Permission
 pytestmark = pytest.mark.stage_3
 
 CONVERSION_SQL = (
-    "SELECT count(*) AS units FROM shop.orders WHERE created_at BETWEEN {start} AND {end}"
+    "SELECT user_id AS unit_id, 1 AS value FROM shop.orders "
+    "WHERE created_at BETWEEN {start} AND {end} GROUP BY user_id"
 )
-OTHER_SQL = "SELECT count(*) AS units, 1 AS value FROM shop.orders"
+OTHER_SQL = "SELECT id AS unit_id, 1 AS value FROM shop.orders"
 
 
 def metric_draft(name: str = "Конверсия в заказ") -> MetricDraft:

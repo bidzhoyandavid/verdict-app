@@ -20,8 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from verdict.config import Settings
 from verdict.core.errors import ConflictError, NotFoundError, register_messages
 from verdict.modules.catalog import check as catalog_check
+from verdict.modules.catalog import contract
 from verdict.modules.catalog import service as catalog
-from verdict.modules.catalog.models import QueryExample
+from verdict.modules.catalog.models import Metric, QueryExample
 from verdict.modules.tests import plan_diff, repo, review, service
 from verdict.modules.tests.models import Test, TestPlanVersion
 from verdict.modules.warehouse import runner, template
@@ -35,10 +36,14 @@ register_messages(
             "en": "The baseline query has not finished, or it failed.",
         },
         "baseline_no_value": {
-            "ru": "Запрос должен вернуть одну строку с колонкой value "
-            "(для отношения — numerator и denominator).",
-            "en": "The query must return one row with a value column "
-            "(numerator and denominator for a ratio).",
+            "ru": "Запрос не дал значения метрики: проверьте, что он возвращает строку "
+            "на единицу с колонками unit_id и value (для отношения — numerator и denominator).",
+            "en": "The query gave no metric value: check that it returns one row per unit "
+            "with unit_id and value (numerator and denominator for a ratio).",
+        },
+        "baseline_no_metric": {
+            "ru": "У теста нет главной метрики: базовое значение считать не для чего.",
+            "en": "The test has no primary metric to compute a baseline for.",
         },
         "baseline_bad_period": {
             "ru": "Начало периода должно быть раньше конца.",
@@ -89,6 +94,7 @@ async def start(
         experiment=experiment,
         exposure=exposure,
     )
+    metric = await _primary_metric(session, test=test)
     return await runner.plan(
         session,
         company_id=company_id,
@@ -100,6 +106,16 @@ async def start(
         values=request.values(template.find_params(sql)),
         object_type=OBJECT_TYPE,
         object_id=test.id,
+        # Аналитик правит SQL метрики — строку на единицу; числа плана даёт обёртка.
+        wrap=contract.wrapper(metric.metric_type),
+    )
+
+
+async def _primary_metric(session: AsyncSession, *, test: Test) -> Metric:
+    if test.primary_metric_id is None:
+        raise ConflictError("baseline_no_metric")
+    return await catalog.get_metric(
+        session, company_id=test.company_id, metric_id=test.primary_metric_id
     )
 
 

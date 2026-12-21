@@ -242,7 +242,7 @@ export const RUN_ID = '88888888-8888-7888-8888-888888888888'
 export const VERSION = {
   id: '99999999-9999-7999-8999-999999999999',
   number: 1,
-  sql: 'SELECT count(*) AS units FROM shop.orders WHERE created_at >= {start} AND created_at < {end}',
+  sql: 'SELECT id AS unit_id, 1 AS value FROM shop.orders WHERE created_at >= {start} AND created_at < {end}',
   dialect: 'postgres',
   connection_id: CONNECTION.id,
   params: ['start', 'end'],

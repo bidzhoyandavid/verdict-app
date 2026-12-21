@@ -298,7 +298,11 @@ function MetricCardView({ metricId }: { metricId: string }) {
             required
             rows={4}
             onChange={(event) => setSql(event.target.value)}
+            aria-describedby="metric-sql-contract"
           />
+          <p id="metric-sql-contract" className="text-xs text-muted-foreground">
+            {t('metrics.sqlContract')}
+          </p>
           {active.length > 1 ? (
             <select
               aria-label={t('metrics.connection')}

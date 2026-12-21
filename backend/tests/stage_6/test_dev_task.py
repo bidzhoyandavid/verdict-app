@@ -189,7 +189,7 @@ async def test_the_assistant_drafts_the_task_from_the_approved_plan(
     db: AsyncSession, sessions: async_sessionmaker[AsyncSession], scene: Scene
 ) -> None:
     # Новый SQL метрики в каталоге на одобренный тест не влияет (15.2).
-    await add_sql(db, scene, "select 'newer'", verified=True)
+    await add_sql(db, scene, "select 'newer' as unit_id, 1 as value", verified=True)
     provider = FakeProvider(
         [calls(use("update_dev_task", revision=0, **TEXT)), answer("Готово, проверьте")]
     )
