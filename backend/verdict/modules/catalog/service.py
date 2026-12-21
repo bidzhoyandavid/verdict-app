@@ -693,3 +693,11 @@ async def latest_example_version(
         session, company_id=company_id, example_id=example_id
     )
     return versions[0] if versions else None
+
+
+async def latest_verified_metric_version(
+    session: AsyncSession, *, company_id: uuid.UUID, metric_id: uuid.UUID
+) -> MetricVersion | None:
+    """Последняя подписанная аналитиком версия: анализ по плану считает только по ней (15.5)."""
+    versions = await repo.list_metric_versions(session, company_id=company_id, metric_id=metric_id)
+    return next((version for version in versions if version.verified_at is not None), None)

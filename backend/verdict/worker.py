@@ -23,6 +23,7 @@ TASK_MODULES = [
     "verdict.modules.catalog.tasks",
     "verdict.modules.tests.tasks",
     "verdict.modules.assistant.tasks",
+    "verdict.modules.analysis.tasks",
 ]
 
 app = procrastinate.App(

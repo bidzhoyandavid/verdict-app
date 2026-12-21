@@ -125,7 +125,9 @@ class LimitsIn(BaseModel):
     max_scanned_rows: int = Field(ge=1)
     max_scanned_bytes: int = Field(ge=1)
     max_check_bytes: int = Field(ge=1)
+    # Строки на единицу для анализа (этап 7). Не прислали — остаётся прежний.
+    max_analysis_rows: int | None = Field(default=None, ge=1, le=20_000_000)
 
 
 class LimitsOut(LimitsIn):
-    pass
+    max_analysis_rows: int

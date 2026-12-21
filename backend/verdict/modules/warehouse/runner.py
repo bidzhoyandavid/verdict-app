@@ -340,7 +340,11 @@ async def execute(session: AsyncSession, *, run_id: uuid.UUID, settings: Setting
         return Executed(run=run, result=None)
 
     try:
-        result = await adapter.execute(run.sql, service.limits_for(limits), params or None)
+        result = await adapter.execute(
+            run.sql,
+            service.limits_for(limits, analysis=run.source == QuerySource.ANALYSIS),
+            params or None,
+        )
     except WarehouseError as error:
         run.status = QueryStatus.FAILED
         run.error_code = error.code

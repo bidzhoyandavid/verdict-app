@@ -82,6 +82,8 @@ DEFAULT_PORTS: dict[Driver, int | None] = {
 
 TIMEOUT_RANGE = (1, 3600)
 ROWS_RANGE = (1, 1_000_000)
+# Строки анализа держит воркер в памяти: больше 20 млн единиц — уже не MVP.
+ANALYSIS_ROWS_MAX = 20_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -449,11 +451,14 @@ def adapter_for_connection(connection: Connection, settings: Settings) -> Wareho
     return adapter_for(credentials_for(connection, settings))
 
 
-def limits_for(limits: QueryLimit) -> AdapterLimits:
-    """Лимиты компании в том виде, в котором их понимает адаптер."""
+def limits_for(limits: QueryLimit, *, analysis: bool = False) -> AdapterLimits:
+    """Лимиты компании в том виде, в котором их понимает адаптер.
+
+    `analysis` — запрос анализа: строка на единицу, и потолок строк свой.
+    """
     return AdapterLimits(
         timeout_seconds=limits.timeout_seconds,
-        max_result_rows=limits.max_result_rows,
+        max_result_rows=limits.max_analysis_rows if analysis else limits.max_result_rows,
         max_scanned_bytes=limits.max_scanned_bytes,
     )
 
@@ -610,12 +615,15 @@ async def set_limits(
     max_scanned_bytes: int,
     max_check_bytes: int,
     max_scanned_rows: int,
+    max_analysis_rows: int | None = None,
 ) -> QueryLimit:
     if not TIMEOUT_RANGE[0] <= timeout_seconds <= TIMEOUT_RANGE[1]:
         raise WarehouseError("limits_out_of_range")
     if not ROWS_RANGE[0] <= max_result_rows <= ROWS_RANGE[1]:
         raise WarehouseError("limits_out_of_range")
     if max_scanned_bytes <= 0 or max_check_bytes <= 0 or max_scanned_rows <= 0:
+        raise WarehouseError("limits_out_of_range")
+    if max_analysis_rows is not None and not 1 <= max_analysis_rows <= ANALYSIS_ROWS_MAX:
         raise WarehouseError("limits_out_of_range")
 
     current = await limits(session, company_id)
@@ -624,6 +632,8 @@ async def set_limits(
     current.max_scanned_bytes = max_scanned_bytes
     current.max_check_bytes = max_check_bytes
     current.max_scanned_rows = max_scanned_rows
+    if max_analysis_rows is not None:
+        current.max_analysis_rows = max_analysis_rows
     await session.flush()
 
     audit.record(
@@ -639,6 +649,7 @@ async def set_limits(
             "max_scanned_bytes": max_scanned_bytes,
             "max_check_bytes": max_check_bytes,
             "max_scanned_rows": max_scanned_rows,
+            "max_analysis_rows": current.max_analysis_rows,
         },
     )
     return current

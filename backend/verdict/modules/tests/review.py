@@ -527,6 +527,24 @@ async def _fixed_reviewer(
     return None
 
 
+async def plan_signers(session: AsyncSession, *, test: Test) -> list[uuid.UUID]:
+    """Кто подтверждает отклонения от плана при анализе (правило 15.5).
+
+    «Проверяющий» — подписавший действующую версию плана: дизайн или его
+    изменение. Ушёл из пула одобряющих — подтверждает любой действующий
+    одобряющий команды, кроме автора: иначе анализ застрял бы навсегда.
+    """
+    eligible = await eligible_reviewers(session, test=test)
+    for approval in await repo.list_approvals(session, company_id=test.company_id, test_id=test.id):
+        if (
+            approval.plan_version_id == test.approved_version_id
+            and approval.decision == ApprovalDecision.APPROVED
+            and approval.reviewer_id in eligible
+        ):
+            return [approval.reviewer_id]
+    return eligible
+
+
 def _held_by_other(test: Test, actor_id: uuid.UUID, eligible: Sequence[uuid.UUID]) -> bool:
     """Тест за другим действующим аналитиком: выбран автором или уже взят."""
     return test.reviewer_id != actor_id and test.reviewer_id in eligible

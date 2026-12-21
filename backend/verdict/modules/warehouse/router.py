@@ -79,6 +79,7 @@ def _limits_out(limits: QueryLimit) -> LimitsOut:
         max_scanned_rows=limits.max_scanned_rows,
         max_scanned_bytes=limits.max_scanned_bytes,
         max_check_bytes=limits.max_check_bytes,
+        max_analysis_rows=limits.max_analysis_rows,
     )
 
 
@@ -289,6 +290,7 @@ async def set_limits(
         max_scanned_rows=payload.max_scanned_rows,
         max_scanned_bytes=payload.max_scanned_bytes,
         max_check_bytes=payload.max_check_bytes,
+        max_analysis_rows=payload.max_analysis_rows,
     )
     await session.commit()
     return _limits_out(limits)

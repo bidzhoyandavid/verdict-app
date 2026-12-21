@@ -26,10 +26,10 @@ from verdict.modules.warehouse.models import Driver
 register_messages(
     {
         "metric_sql_contract": {
-            "ru": "SQL метрики должен вернуть строку на единицу: колонки {columns}. "
-            "Не хватает: {missing}.",
-            "en": "The metric SQL must return one row per unit with the columns {columns}. "
-            "Missing: {missing}.",
+            "ru": "SQL метрики должен вернуть строку на единицу: unit_id и value, "
+            "для отношения — unit_id, numerator и denominator.",
+            "en": "The metric SQL must return one row per unit: unit_id and value, "
+            "or unit_id, numerator and denominator for a ratio.",
         },
     }
 )

@@ -301,7 +301,7 @@ async def test_result_is_cut_to_the_limit_and_marked(
         actor_id=None,
         connection_id=connection.id,
         sql="SELECT id FROM shop.orders",
-        source=QuerySource.ANALYSIS,
+        source=QuerySource.ASSISTANT,
         settings=settings,
     )
     executed = await runner.execute(db, run_id=verdict.run.id, settings=settings)
