@@ -56,7 +56,12 @@ export function stubApi(
       const call: Call = {
         method,
         path,
-        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        body:
+          init?.body instanceof FormData
+            ? init.body
+            : init?.body
+              ? JSON.parse(String(init.body))
+              : undefined,
         headers: Object.fromEntries(
           Object.entries((init?.headers ?? {}) as Record<string, string>).map(([key, value]) => [
             key.toLowerCase(),

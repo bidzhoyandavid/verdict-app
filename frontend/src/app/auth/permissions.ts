@@ -17,6 +17,8 @@ export type Permission =
   | 'tests.manage'
   | 'tests.view'
   | 'tests.review'
+  | 'analysis.run'
+  | 'analysis.confirm_deviations'
 
 export function usePermission(permission: Permission): boolean {
   const me = useMe()

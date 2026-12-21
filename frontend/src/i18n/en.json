@@ -475,7 +475,8 @@
       "proposal": "Proposed plan change",
       "applyProposal": "Apply the change",
       "oldProposal": "Proposed for an earlier version of the plan.",
-      "emptyTask": "Ask the assistant to draft the task or to edit its text."
+      "emptyTask": "Ask the assistant to draft the task or to edit its text.",
+      "emptyAnalysis": "Tell the assistant what to account for: drop the first days, trim outliers, add a segment. It becomes a deviation from the plan."
     },
     "design": {
       "steps": "Design steps",
@@ -757,6 +758,131 @@
       "total": "Total units: {{units}}",
       "period": "Assigned from {{first}} to {{last}}",
       "segmentValues": "Segment {{column}}: {{count}} values"
+    },
+    "analysis": {
+      "stoppedEarly": "The test was stopped early: the conclusion will carry that caveat.",
+      "start": "Analysis by plan",
+      "byPlan": "Queries and methods come strictly from the approved plan. Deviations are set in the chat and wait for the analyst who signed the plan.",
+      "lastRun": "Previous run: {{status}}.",
+      "source": "Data source",
+      "sources": {
+        "warehouse": "Warehouse",
+        "file": "File"
+      },
+      "startButton": "Start analysis",
+      "run": "Run",
+      "statuses": {
+        "draft": "draft",
+        "awaiting_confirmation": "awaiting confirmation",
+        "queued": "queued",
+        "running": "running",
+        "waiting_answer": "waiting for an answer",
+        "done": "done",
+        "failed": "failed",
+        "cancelled": "cancelled"
+      },
+      "youConfirm": "You signed the plan: check the deviations and confirm the run.",
+      "waitsSigner": "Deviations wait for the analyst who signed the plan. They have been emailed.",
+      "sendToConfirm": "Send for confirmation",
+      "launch": "Run",
+      "confirm": "Confirm and run",
+      "cancel": "Cancel run",
+      "deviations": "Deviations from the plan",
+      "noDeviations": "No deviations: the analysis follows the plan.",
+      "noDeviationsHint": "No deviations. If something needs accounting for, tell the assistant.",
+      "remove": "Remove",
+      "allMetrics": "all metrics",
+      "kinds": {
+        "window": "Window: without the first {{first}} and last {{last}} days",
+        "exclude_segment_values": "Exclude from segment “{{segment}}”: {{values}}",
+        "outliers": "Trim outliers above percentile {{q}} ({{metric}})",
+        "add_segment": "Add a segment by column {{column}}",
+        "sql_edit": "Edit the SQL of “{{metric}}”"
+      },
+      "impact": {
+        "windowMde": "Days: {{before}} → {{after}}. Minimum detectable effect: {{mdeBefore}} → {{mdeAfter}}.",
+        "window": "Days: {{before}} → {{after}}. Power drops.",
+        "fewer_units_unknown": "Fewer units; how many shows only in the data.",
+        "same_sample": "Same sample; extreme values are capped.",
+        "more_segment_comparisons": "More segment comparisons — higher chance of a fluke.",
+        "metric_redefined": "The metric is redefined: not what was approved."
+      },
+      "sqlChange": "Changed SQL",
+      "queries": "Queries",
+      "roles": {
+        "primary": "primary",
+        "secondary": "secondary",
+        "guardrail": "guardrail"
+      },
+      "sqlEdited": "SQL edited",
+      "skipped": {},
+      "progress": "Analysis progress",
+      "steps": {
+        "data": "Data",
+        "checks": "Data checks",
+        "effects": "Effects",
+        "segments": "Segments",
+        "verdict": "Verdict"
+      },
+      "stepStatus": {
+        "pending": "pending",
+        "running": "running",
+        "done": "done",
+        "failed": "failed"
+      },
+      "outcome": "Outcome",
+      "verdicts": {
+        "ship": "Ship",
+        "tradeoff": "Gain with a trade-off",
+        "rollback": "Roll back",
+        "no_effect": "No effect",
+        "inconclusive": "Inconclusive"
+      },
+      "caveats": "Caveats: {{list}}.",
+      "reportNext": "The test went to conclusion review; the report comes next.",
+      "question": "Question about the data",
+      "mismatch": "The data differs from the plan. Decide whether to continue: the answer goes into the conclusion.",
+      "questions": {
+        "variants_mismatch": "Variants in the data differ from the plan",
+        "srm": "Sample ratio mismatch (SRM)",
+        "overlap": "Units in several variants",
+        "undersampled": "Sample is below plan",
+        "nulls_high": "Many empty metric values",
+        "stopped_early": "Stopped early"
+      },
+      "facts": {
+        "planned": "Planned",
+        "observed": "In the data",
+        "variants": "Variants",
+        "units": "Units",
+        "share": "Share",
+        "groups": "Units by group",
+        "expected": "Expected shares",
+        "p_value": "p-value",
+        "planned_per_group": "Needed per group",
+        "smallest_group": "In the smallest group",
+        "reached": "Reached of plan",
+        "metric_id": "Metric"
+      },
+      "answers": {
+        "continue": "Continue with a caveat",
+        "stop": "Stop the analysis"
+      },
+      "answer": "Answer",
+      "file": {
+        "hint": "CSV or Parquet: a row per unit with variant and metric columns.",
+        "choose": "Data file",
+        "uploading": "Uploading…",
+        "columns": "File columns",
+        "loaded": "{{name}}: {{rows}} rows.",
+        "unit": "Unit",
+        "variant": "Variant",
+        "numerator": "numerator",
+        "denominator": "denominator",
+        "segment": "Segment “{{name}}”",
+        "check": "Check columns",
+        "mapped": "Columns checked against the plan."
+      }
     }
   }
 }

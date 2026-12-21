@@ -5,6 +5,7 @@ import { useMe } from '@/api/auth'
 import { useTest } from '@/api/tests'
 import { usePermission } from '@/app/auth/permissions'
 
+import { AnalysisPage } from './AnalysisPage'
 import { DesignPage } from './DesignPage'
 import { DevTaskPage } from './DevTaskPage'
 import { ReviewPage } from './ReviewPage'
@@ -12,11 +13,14 @@ import { RunPage } from './RunPage'
 
 /** Тест запущен: идёт, остановлен досрочно или дошёл до даты остановки. */
 const LAUNCHED = new Set(['running', 'stopped_early', 'analysis_due'])
+/** Анализ начат: дальше — прогоны и вывод (S11a, S11). */
+const ANALYSED = new Set(['analysis', 'conclusion_review', 'conclusion_returned'])
 
 /**
  * Адрес у теста один: письма и карточки ведут на `/tests/{id}`, а экран
  * выбирает статус. На проверке аналитик видит S9, автор и продакт — S8;
- * после одобрения — задача на разработку (S16), после запуска — S10.
+ * после одобрения — задача на разработку (S16), после запуска — S10 (там же
+ * начинают анализ), после начала анализа — S11a и S11.
  */
 export function TestPage() {
   const { t } = useTranslation()
@@ -33,5 +37,6 @@ export function TestPage() {
   // key: несохранённые правки одного теста не должны переехать в другой.
   if (test.data.status === 'approved') return <DevTaskPage key={testId} test={test.data} />
   if (LAUNCHED.has(test.data.status)) return <RunPage key={testId} test={test.data} />
+  if (ANALYSED.has(test.data.status)) return <AnalysisPage key={testId} test={test.data} />
   return reviewing ? <ReviewPage key={testId} test={test.data} /> : <DesignPage key={testId} />
 }

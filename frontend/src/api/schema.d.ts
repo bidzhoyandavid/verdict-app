@@ -2043,6 +2043,11 @@ export interface components {
             over_limit: boolean;
             /** Error Code */
             error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
         };
         /** AnalysisRunOut */
         AnalysisRunOut: {
@@ -2084,6 +2089,11 @@ export interface components {
             };
             /** Error Code */
             error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
             /** Created By */
             created_by: string | null;
             /**

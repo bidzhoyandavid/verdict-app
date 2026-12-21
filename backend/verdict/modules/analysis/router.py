@@ -14,7 +14,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, UploadFile, status
 
-from verdict.core.errors import ConflictError
+from verdict.core.errors import ConflictError, error_text
 from verdict.modules.analysis import service, tasks
 from verdict.modules.analysis.models import AnalysisRun, AnalysisStatus
 from verdict.modules.analysis.schemas import (
@@ -299,7 +299,7 @@ def _dataset_out(dataset: Dataset) -> DatasetOut:
     )
 
 
-def _query_out(query_run: QueryRun) -> AnalysisQueryOut:
+def _query_out(query_run: QueryRun, *, locale: str) -> AnalysisQueryOut:
     return AnalysisQueryOut(
         id=query_run.id,
         status=QueryStatus(query_run.status),
@@ -309,11 +309,14 @@ def _query_out(query_run: QueryRun) -> AnalysisQueryOut:
         estimate_cost=query_run.estimate_cost,
         over_limit=query_run.over_limit,
         error_code=query_run.error_code,
+        error_message=error_text(query_run.error_code, locale),
     )
 
 
 async def _run_out(session: DbSession, principal: Principal, run: AnalysisRun) -> AnalysisRunOut:
     queries = {str(item.id): item for item in await service.query_runs(session, run=run)}
+    # Язык вошедшего: прогон показывают только ему, и его язык уже известен.
+    locale = principal.user.locale
     test = await tests.get_test(session, company_id=run.company_id, test_id=run.test_id)
     signer = can(principal.user.role, Permission.CONFIRM_DEVIATIONS) and (
         principal.user.id in await review.plan_signers(session, test=test)
@@ -333,7 +336,7 @@ async def _run_out(session: DbSession, principal: Principal, run: AnalysisRun) -
                 skipped=item.get("skipped"),
                 sql_edited=bool(item.get("sql_edited")),
                 query=(
-                    _query_out(queries[item["query_run_id"]])
+                    _query_out(queries[item["query_run_id"]], locale=locale)
                     if item.get("query_run_id") in queries
                     else None
                 ),
@@ -349,6 +352,7 @@ async def _run_out(session: DbSession, principal: Principal, run: AnalysisRun) -
         # данных, числа не должны подталкивать к ответу.
         results=run.results if run.status == AnalysisStatus.DONE else {},
         error_code=run.error_code,
+        error_message=error_text(run.error_code, locale),
         created_by=run.created_by,
         created_at=run.created_at,
         started_at=run.started_at,

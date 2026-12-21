@@ -45,6 +45,7 @@ class AnalysisQueryOut(BaseModel):
     estimate_cost: float | None
     over_limit: bool
     error_code: str
+    error_message: str = ""
 
 
 class AnalysisMetricOut(BaseModel):
@@ -73,6 +74,7 @@ class AnalysisRunOut(BaseModel):
     questions: list[dict[str, Any]]
     results: dict[str, Any]
     error_code: str
+    error_message: str = ""
     created_by: uuid.UUID | None
     created_at: datetime
     started_at: datetime | None

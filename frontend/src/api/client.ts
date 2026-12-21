@@ -45,7 +45,9 @@ export interface RequestOptions {
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
   const headers: Record<string, string> = { accept: 'application/json' }
-  if (options.body !== undefined) headers['content-type'] = 'application/json'
+  // Файл уходит формой: границу частей в content-type проставит сам браузер.
+  const form = options.body instanceof FormData
+  if (options.body !== undefined && !form) headers['content-type'] = 'application/json'
   if (!SAFE_METHODS.has(method)) headers[CSRF_HEADER] = csrfToken()
   if (options.locale) headers['accept-language'] = options.locale
 
@@ -54,7 +56,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     headers,
     credentials: 'same-origin',
     signal: options.signal,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body:
+      options.body === undefined
+        ? undefined
+        : form
+          ? (options.body as FormData)
+          : JSON.stringify(options.body),
   })
 
   if (response.status === 204) return undefined as T

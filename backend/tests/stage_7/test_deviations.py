@@ -442,3 +442,6 @@ async def test_deviations_api_and_company_isolation(
     assert shown["deviations"][0]["impact"] == {"kind": "same_sample"}
     # Продакт задаёт отклонения, но подтверждать их не может.
     assert shown["can_confirm"] is False
+    # Текст ошибки — рядом с кодом, на языке вошедшего; ошибок нет — пусто.
+    assert shown["error_message"] == ""
+    assert shown["metrics"][0]["query"]["error_message"] == ""

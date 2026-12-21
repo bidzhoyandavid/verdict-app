@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { type Run, type TestCard, useDevTask, useRun } from '@/api/tests'
+import { usePermission } from '@/app/auth/permissions'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { dayOfTest, formatDay } from '@/lib/days'
 
+import { StartPanel } from './AnalysisPage'
 import { ApprovedPlan } from './ApprovedPlan'
 import { ChangeRequests } from './ChangeRequests'
 import { DevTaskPanel } from './DevTaskPanel'
@@ -21,6 +23,7 @@ export function RunPage({ test }: { test: TestCard }) {
   const run = useRun(test.id)
   const task = useDevTask(test.id)
   const [dialog, setDialog] = useState<'dates' | 'stop' | null>(null)
+  const canAnalyse = usePermission('analysis.run')
 
   if (!run.data) {
     return <p className="p-6 text-sm text-muted-foreground">{t('common.loading')}</p>
@@ -65,6 +68,8 @@ export function RunPage({ test }: { test: TestCard }) {
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="space-y-4">
+          {/* Остановленный тест ждёт анализа: начинают здесь, дальше — S11a. */}
+          {test.status !== 'running' && canAnalyse ? <StartPanel test={test} /> : null}
           <Dates run={run.data} running={test.status === 'running'} />
           <ChangeRequests testId={test.id} run={run.data} />
           {task.data && task.data.revision > 0 ? (
