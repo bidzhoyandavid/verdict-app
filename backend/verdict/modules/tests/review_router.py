@@ -14,7 +14,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from verdict.core.errors import ConflictError
+from verdict.core.errors import ConflictError, RequestLocale, error_text
 from verdict.modules.auth.deps import AppSettings, DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.org.deps import requires
@@ -208,6 +208,7 @@ async def start_baseline(
     session: DbSession,
     principal: ReviewTests,
     settings: AppSettings,
+    locale: RequestLocale,
 ) -> BaselineRunOut:
     """«Изменить SQL»: разбор и оценка. Выполняет воркер, дороже лимита — после решения."""
     verdict = await baseline.start(
@@ -225,32 +226,43 @@ async def start_baseline(
     await session.commit()
     if verdict.may_run and verdict.run.status == QueryStatus.ESTIMATED:
         await tasks.baseline_later(verdict.run.id)
-    return _run_out(verdict.run)
+    return _run_out(verdict.run, locale=locale)
 
 
 @router.get("/baseline", response_model=list[BaselineRunOut])
 async def list_baselines(
-    test_id: uuid.UUID, session: DbSession, principal: ViewTests
+    test_id: uuid.UUID,
+    session: DbSession,
+    principal: ViewTests,
+    locale: RequestLocale,
 ) -> list[BaselineRunOut]:
     """Запросы аналитика по этому тесту, сверху последний: экран переживает перезагрузку."""
     runs = await baseline.list_runs(session, company_id=principal.user.company_id, test_id=test_id)
-    return [_run_out(run) for run in runs]
+    return [_run_out(run, locale=locale) for run in runs]
 
 
 @router.get("/baseline/{run_id}", response_model=BaselineRunOut)
 async def get_baseline(
-    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ViewTests
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    session: DbSession,
+    principal: ViewTests,
+    locale: RequestLocale,
 ) -> BaselineRunOut:
     """«Показать запрос» (S8) и ход выполнения. Строк ответа здесь нет, только агрегаты."""
     run = await baseline.get_run(
         session, company_id=principal.user.company_id, test_id=test_id, run_id=run_id
     )
-    return _run_out(run)
+    return _run_out(run, locale=locale)
 
 
 @router.post("/baseline/{run_id}/confirm", response_model=BaselineRunOut)
 async def confirm_baseline(
-    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    session: DbSession,
+    principal: ConfirmCost,
+    locale: RequestLocale,
 ) -> BaselineRunOut:
     """«Подтверждаю» для запроса выше лимита (15.1): в очередь — только после этого."""
     run = await baseline.confirm(
@@ -262,12 +274,16 @@ async def confirm_baseline(
     )
     await session.commit()
     await tasks.baseline_later(run.id)
-    return _run_out(run)
+    return _run_out(run, locale=locale)
 
 
 @router.post("/baseline/{run_id}/refuse", response_model=BaselineRunOut)
 async def refuse_baseline(
-    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    session: DbSession,
+    principal: ConfirmCost,
+    locale: RequestLocale,
 ) -> BaselineRunOut:
     run = await baseline.refuse(
         session,
@@ -277,7 +293,7 @@ async def refuse_baseline(
         run_id=run_id,
     )
     await session.commit()
-    return _run_out(run)
+    return _run_out(run, locale=locale)
 
 
 @router.post("/baseline/{run_id}/apply", response_model=PlanEditOut)
@@ -368,7 +384,11 @@ def _approval_out(approval: Approval) -> ApprovalOut:
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def start_assignment_check(
-    test_id: uuid.UUID, session: DbSession, principal: ViewTests, settings: AppSettings
+    test_id: uuid.UUID,
+    session: DbSession,
+    principal: ViewTests,
+    settings: AppSettings,
+    locale: RequestLocale,
 ) -> AssignmentCheckOut:
     """«Проверить назначения»: запрос по полям последней версии плана. Выполняет воркер."""
     verdict = await assignments.start(
@@ -381,32 +401,43 @@ async def start_assignment_check(
     await session.commit()
     if verdict.may_run and verdict.run.status == QueryStatus.ESTIMATED:
         await tasks.assignment_check_later(verdict.run.id)
-    return _check_out(verdict.run)
+    return _check_out(verdict.run, locale=locale)
 
 
 @router.get("/assignment-checks", response_model=list[AssignmentCheckOut])
 async def list_assignment_checks(
-    test_id: uuid.UUID, session: DbSession, principal: ViewTests
+    test_id: uuid.UUID,
+    session: DbSession,
+    principal: ViewTests,
+    locale: RequestLocale,
 ) -> list[AssignmentCheckOut]:
     runs = await assignments.list_runs(
         session, company_id=principal.user.company_id, test_id=test_id
     )
-    return [_check_out(run) for run in runs]
+    return [_check_out(run, locale=locale) for run in runs]
 
 
 @router.get("/assignment-checks/{run_id}", response_model=AssignmentCheckOut)
 async def get_assignment_check(
-    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ViewTests
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    session: DbSession,
+    principal: ViewTests,
+    locale: RequestLocale,
 ) -> AssignmentCheckOut:
     run = await assignments.get_run(
         session, company_id=principal.user.company_id, test_id=test_id, run_id=run_id
     )
-    return _check_out(run)
+    return _check_out(run, locale=locale)
 
 
 @router.post("/assignment-checks/{run_id}/confirm", response_model=AssignmentCheckOut)
 async def confirm_assignment_check(
-    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    session: DbSession,
+    principal: ConfirmCost,
+    locale: RequestLocale,
 ) -> AssignmentCheckOut:
     """«Подтверждаю» для проверки выше лимита (15.1)."""
     run = await assignments.confirm(
@@ -418,12 +449,16 @@ async def confirm_assignment_check(
     )
     await session.commit()
     await tasks.assignment_check_later(run.id)
-    return _check_out(run)
+    return _check_out(run, locale=locale)
 
 
 @router.post("/assignment-checks/{run_id}/refuse", response_model=AssignmentCheckOut)
 async def refuse_assignment_check(
-    test_id: uuid.UUID, run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
+    test_id: uuid.UUID,
+    run_id: uuid.UUID,
+    session: DbSession,
+    principal: ConfirmCost,
+    locale: RequestLocale,
 ) -> AssignmentCheckOut:
     run = await assignments.refuse(
         session,
@@ -433,10 +468,10 @@ async def refuse_assignment_check(
         run_id=run_id,
     )
     await session.commit()
-    return _check_out(run)
+    return _check_out(run, locale=locale)
 
 
-def _check_out(run: QueryRun) -> AssignmentCheckOut:
+def _check_out(run: QueryRun, *, locale: str) -> AssignmentCheckOut:
     found = run.result_aggregates or {}
     return AssignmentCheckOut(
         id=run.id,
@@ -453,12 +488,13 @@ def _check_out(run: QueryRun) -> AssignmentCheckOut:
         last_at=found.get("last_at"),
         findings=found.get("findings", []),
         error_code=run.error_code,
+        error_message=error_text(run.error_code, locale),
         created_at=run.created_at,
         finished_at=run.finished_at,
     )
 
 
-def _run_out(run: QueryRun) -> BaselineRunOut:
+def _run_out(run: QueryRun, *, locale: str) -> BaselineRunOut:
     done = run.status == QueryStatus.DONE
     try:
         fields = baseline.plan_fields(run) if done else None
@@ -480,6 +516,7 @@ def _run_out(run: QueryRun) -> BaselineRunOut:
         plan_fields=fields,
         elapsed_ms=run.elapsed_ms,
         error_code=run.error_code,
+        error_message=error_text(run.error_code, locale),
         created_at=run.created_at,
         finished_at=run.finished_at,
     )

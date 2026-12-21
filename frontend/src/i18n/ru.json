@@ -732,7 +732,31 @@
         "variants_mismatch": "вариантов не столько, сколько в плане",
         "too_many_variants": "вариантов слишком много — похоже, перепутана колонка варианта",
         "units_in_several_variants": "есть единицы в нескольких вариантах"
-      }
+      },
+      "title": "Назначения",
+      "hint": "Откуда анализ узнаёт, кто в какой группе: таблица назначений в хранилище и её колонки. Без них анализ не начнётся.",
+      "placeholders": {
+        "assignment_table": "shop.experiment_assignment",
+        "assignment_unit_column": "user_id",
+        "assignment_variant_column": "variant",
+        "control_variant": "control",
+        "assignment_experiment_column": "experiment — если в таблице много тестов",
+        "experiment_key": "checkout-2026",
+        "assignment_time_column": "assigned_at",
+        "segment_columns": "country, platform — через запятую"
+      },
+      "check": "Проверить назначения",
+      "recheck": "Проверить ещё раз",
+      "saveFirst": "Сначала сохраните план: проверяется сохранённая версия.",
+      "running": "Проверяем назначения…",
+      "ok": "Назначения в порядке.",
+      "byVariant": "Единицы по вариантам",
+      "variant": "Вариант",
+      "units": "Единиц",
+      "crossed": "Из них в нескольких вариантах",
+      "total": "Всего единиц: {{units}}",
+      "period": "Назначения с {{first}} по {{last}}",
+      "segmentValues": "Срез {{column}}: значений — {{count}}"
     }
   }
 }

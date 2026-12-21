@@ -732,7 +732,31 @@
         "variants_mismatch": "the number of variants differs from the plan",
         "too_many_variants": "too many variants: the variant column looks wrong",
         "units_in_several_variants": "some units are in several variants"
-      }
+      },
+      "title": "Assignments",
+      "hint": "Where the analysis learns who is in which group: the assignment table in the warehouse and its columns. Analysis will not start without them.",
+      "placeholders": {
+        "assignment_table": "shop.experiment_assignment",
+        "assignment_unit_column": "user_id",
+        "assignment_variant_column": "variant",
+        "control_variant": "control",
+        "assignment_experiment_column": "experiment — if the table holds many tests",
+        "experiment_key": "checkout-2026",
+        "assignment_time_column": "assigned_at",
+        "segment_columns": "country, platform — comma-separated"
+      },
+      "check": "Check assignments",
+      "recheck": "Check again",
+      "saveFirst": "Save the plan first: the saved version is checked.",
+      "running": "Checking assignments…",
+      "ok": "Assignments look fine.",
+      "byVariant": "Units by variant",
+      "variant": "Variant",
+      "units": "Units",
+      "crossed": "Of them in several variants",
+      "total": "Total units: {{units}}",
+      "period": "Assigned from {{first}} to {{last}}",
+      "segmentValues": "Segment {{column}}: {{count}} values"
     }
   }
 }

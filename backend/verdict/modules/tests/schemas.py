@@ -364,6 +364,8 @@ class BaselineRunOut(BaseModel):
     plan_fields: dict[str, Any] | None
     elapsed_ms: int | None
     error_code: str
+    # Текст причины на языке пользователя: код — для ветвления, текст — для экрана.
+    error_message: str = ""
     created_at: datetime
     finished_at: datetime | None
 
@@ -394,6 +396,8 @@ class AssignmentCheckOut(BaseModel):
     # units_in_several_variants — текст по коду строит экран.
     findings: list[str]
     error_code: str
+    # Текст причины на языке пользователя: код — для ветвления, текст — для экрана.
+    error_message: str = ""
     created_at: datetime
     finished_at: datetime | None
 

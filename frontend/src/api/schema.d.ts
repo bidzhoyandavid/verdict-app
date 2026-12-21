@@ -2174,6 +2174,11 @@ export interface components {
             /** Error Code */
             error_code: string;
             /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
+            /**
              * Created At
              * Format: date-time
              */
@@ -2281,6 +2286,11 @@ export interface components {
             elapsed_ms: number | null;
             /** Error Code */
             error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
             /**
              * Created At
              * Format: date-time
@@ -2650,6 +2660,11 @@ export interface components {
              * @default
              */
             error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
             /**
              * Created At
              * Format: date-time

@@ -439,3 +439,27 @@ async def test_another_company_does_not_see_the_check(
     assert shown["units"] == 2000
     assert shown["findings"] == []
     assert {item["variant"] for item in shown["variants"]} == {"control", "variant"}
+
+
+async def test_a_refused_check_explains_itself_in_the_user_language(
+    api: AsyncClient, crew: Crew, db: AsyncSession, settings: Settings
+) -> None:
+    """Экран показывает причину отказа текстом, а не кодом вроде `sql_table_not_visible`."""
+    await demo_connection(db, settings, crew.scene.company_id)
+    await _fields(db, crew.scene, {**PG_FIELDS, "assignment_table": "shop.users"})
+    await assignments.start(
+        db,
+        company_id=crew.scene.company_id,
+        actor_id=crew.scene.product_id,
+        test_id=crew.scene.test_id,
+        settings=settings,
+    )
+    await db.commit()
+
+    await sign_in(api, crew.product)
+    path = f"{API}/tests/{crew.scene.test_id}/assignment-checks"
+    shown = (await api.get(path, headers={"accept-language": "ru"})).json()[0]
+    assert shown["status"] == "refused"
+    assert shown["error_code"]
+    assert shown["error_message"]
+    assert shown["error_message"] != shown["error_code"]

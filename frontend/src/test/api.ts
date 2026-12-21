@@ -562,6 +562,31 @@ export const DESIGN_ROUTES: Record<string, Handler> = {
   'GET /api/v1/members': { status: 200, body: MEMBERS },
   [`GET /api/v1/tests/${TEST_ID}/overlaps`]: { status: 200, body: [OVERLAP] },
   [`GET /api/v1/tests/${TEST_ID}/similar`]: { status: 200, body: [SIMILAR] },
+  [`GET /api/v1/tests/${TEST_ID}/assignment-checks`]: { status: 200, body: [] },
+}
+
+/** Последняя «Проверить назначения»: две группы, выводов нет. */
+export const ASSIGNMENT_CHECK = {
+  id: 'cccccccc-cccc-7ccc-8ccc-cccccccccccc',
+  status: 'done',
+  sql: 'SELECT …',
+  estimate_rows: 2000,
+  estimate_bytes: null,
+  over_limit: false,
+  variants: [
+    { variant: 'control', units: 1000, crossed: 0 },
+    { variant: 'variant', units: 1000, crossed: 0 },
+  ],
+  units: 2000,
+  crossed: 0,
+  segments: { country: 3 },
+  first_at: '2026-12-01T10:00:00Z',
+  last_at: '2026-12-02T10:00:00Z',
+  findings: [] as string[],
+  error_code: '',
+  error_message: '',
+  created_at: '2026-12-02T11:00:00Z',
+  finished_at: '2026-12-02T11:00:05Z',
 }
 
 /** Поток сообщений в тестах: настоящего EventSource в jsdom нет. */

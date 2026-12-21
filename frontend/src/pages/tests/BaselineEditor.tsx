@@ -183,7 +183,7 @@ function Run({ test, run }: { test: TestCard; run: BaselineRun }) {
         <output>{t('tests.sql.running')}</output>
       ) : null}
       {run.status === 'failed' || run.status === 'refused' ? (
-        <Alert>{t('metrics.checkFailed', { code: run.error_code })}</Alert>
+        <Alert>{t('metrics.checkFailed', { code: run.error_message || run.error_code })}</Alert>
       ) : null}
 
       {run.status === 'done' ? (

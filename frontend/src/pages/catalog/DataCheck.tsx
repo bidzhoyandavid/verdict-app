@@ -120,7 +120,9 @@ export function DataCheck({
           ) : null}
 
           {current.status === 'refused' || current.status === 'failed' ? (
-            <Alert>{t('metrics.checkFailed', { code: current.error_code })}</Alert>
+            <Alert>
+              {t('metrics.checkFailed', { code: current.error_message || current.error_code })}
+            </Alert>
           ) : null}
 
           {current.status === 'done' ? (

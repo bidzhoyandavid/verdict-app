@@ -12,7 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from verdict.core.errors import NotFoundError
+from verdict.core.errors import NotFoundError, RequestLocale, error_text
 from verdict.modules.auth.deps import AppSettings, DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.catalog import check as catalog_check
@@ -112,7 +112,7 @@ async def _require_catalog_run(session: DbSession, principal: Principal, run_id:
         raise NotFoundError()
 
 
-def _run_out(run: QueryRun, *, needs_confirmation: bool | None = None) -> CheckRunOut:
+def _run_out(run: QueryRun, *, locale: str, needs_confirmation: bool | None = None) -> CheckRunOut:
     return CheckRunOut(
         id=run.id,
         status=QueryStatus(run.status),
@@ -132,6 +132,7 @@ def _run_out(run: QueryRun, *, needs_confirmation: bool | None = None) -> CheckR
         result_aggregates=run.result_aggregates or {},
         elapsed_ms=run.elapsed_ms,
         error_code=run.error_code,
+        error_message=error_text(run.error_code, locale),
         created_at=run.created_at,
         finished_at=run.finished_at,
     )
@@ -264,6 +265,7 @@ async def start_check(
     session: DbSession,
     principal: ManageCatalog,
     settings: AppSettings,
+    locale: RequestLocale,
 ) -> CheckRunOut:
     """Шаг 1 проверки (S4b-2): разбор и оценка. Выполняет её воркер.
 
@@ -286,19 +288,24 @@ async def start_check(
     await session.commit()
     if verdict.may_run and verdict.run.status == QueryStatus.ESTIMATED:
         await tasks.check_later(verdict.run.id)
-    return _run_out(verdict.run, needs_confirmation=verdict.needs_confirmation)
+    return _run_out(verdict.run, needs_confirmation=verdict.needs_confirmation, locale=locale)
 
 
 @router.get("/checks/{run_id}", response_model=CheckRunOut)
-async def get_check(run_id: uuid.UUID, session: DbSession, principal: ViewCatalog) -> CheckRunOut:
+async def get_check(
+    run_id: uuid.UUID, session: DbSession, principal: ViewCatalog, locale: RequestLocale
+) -> CheckRunOut:
     """Итог проверки: оценка, статус и агрегаты. Строк ответа здесь нет."""
     run = await runner.get_run(session, company_id=principal.user.company_id, run_id=run_id)
-    return _run_out(run)
+    return _run_out(run, locale=locale)
 
 
 @router.post("/checks/{run_id}/confirm", response_model=CheckRunOut)
 async def confirm_check(
-    run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
+    run_id: uuid.UUID,
+    session: DbSession,
+    principal: ConfirmCost,
+    locale: RequestLocale,
 ) -> CheckRunOut:
     """«Подтверждаю» для запроса выше лимита (правило 15.1): в очередь после этого."""
     await _require_catalog_run(session, principal, run_id)
@@ -310,12 +317,15 @@ async def confirm_check(
     )
     await session.commit()
     await tasks.check_later(run.id)
-    return _run_out(run, needs_confirmation=False)
+    return _run_out(run, needs_confirmation=False, locale=locale)
 
 
 @router.post("/checks/{run_id}/refuse", response_model=CheckRunOut)
 async def refuse_check(
-    run_id: uuid.UUID, session: DbSession, principal: ConfirmCost
+    run_id: uuid.UUID,
+    session: DbSession,
+    principal: ConfirmCost,
+    locale: RequestLocale,
 ) -> CheckRunOut:
     """Человек отказался платить: запрос остаётся в журнале отклонённым."""
     await _require_catalog_run(session, principal, run_id)
@@ -326,7 +336,7 @@ async def refuse_check(
         run_id=run_id,
     )
     await session.commit()
-    return _run_out(run, needs_confirmation=False)
+    return _run_out(run, needs_confirmation=False, locale=locale)
 
 
 @router.post("/versions/{version_id}/verify", response_model=VersionOut)
@@ -574,6 +584,7 @@ async def start_example_check(
     session: DbSession,
     principal: ManageCatalog,
     settings: AppSettings,
+    locale: RequestLocale,
 ) -> CheckRunOut:
     """Проверка примера на данных (S5b): тот же путь, что у метрики."""
     verdict = await catalog_check.check_example_version(
@@ -592,7 +603,7 @@ async def start_example_check(
     await session.commit()
     if verdict.may_run and verdict.run.status == QueryStatus.ESTIMATED:
         await tasks.check_later(verdict.run.id)
-    return _run_out(verdict.run, needs_confirmation=verdict.needs_confirmation)
+    return _run_out(verdict.run, needs_confirmation=verdict.needs_confirmation, locale=locale)
 
 
 @router.post("/example-versions/{version_id}/verify", response_model=ExampleVersionOut)
