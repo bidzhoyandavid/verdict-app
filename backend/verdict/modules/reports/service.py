@@ -15,14 +15,21 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import ConflictError, NotFoundError, register_messages
+from verdict.modules.analysis import extra
 from verdict.modules.analysis import service as analysis
-from verdict.modules.analysis.models import AnalysisRun, AnalysisSource, AnalysisStatus
+from verdict.modules.analysis.models import (
+    AnalysisPurpose,
+    AnalysisRun,
+    AnalysisSource,
+    AnalysisStatus,
+)
 from verdict.modules.catalog import service as catalog
 from verdict.modules.files import service as files
 from verdict.modules.org import service as org
 from verdict.modules.reports import charts, explain
 from verdict.modules.reports.schemas import (
     DataDeviationOut,
+    ExtraCheckOut,
     PersonOut,
     ReportMetricOut,
     ReportOut,
@@ -53,6 +60,9 @@ async def find_run(
     """
     if run_id is not None:
         run = await analysis.get_run(session, company_id=company_id, test_id=test_id, run_id=run_id)
+        if run.purpose != AnalysisPurpose.ANALYSIS:
+            # Проверка — часть отчёта своего анализа, а не отчёт.
+            raise NotFoundError()
         if run.status != AnalysisStatus.DONE:
             raise ConflictError("report_not_ready")
         return run
@@ -98,6 +108,12 @@ async def build(session: AsyncSession, *, run: AnalysisRun, locale: str) -> Repo
         instructions_confirmed_at=run.confirmed_at,
         data_deviations=_data_deviations(results, run.questions or [], person),
         queries=await _queries(session, run, names, person),
+        extra_checks=[
+            _extra(check, names, person)
+            for check in await extra.list_checks(
+                session, company_id=run.company_id, test_id=run.test_id, parent_run_id=run.id
+            )
+        ],
         charts=_charts(results, names, locale),
     )
 
@@ -209,6 +225,34 @@ async def _queries(
             )
         )
     return found
+
+
+def _extra(check: AnalysisRun, names: dict[str, str | None], person: Any) -> ExtraCheckOut:
+    """Проверка в отчёте: только числа сравнений — графики у неё не рисуются."""
+    results = check.results if check.status == AnalysisStatus.DONE else {}
+    return ExtraCheckOut(
+        run_id=check.id,
+        status=check.status,
+        request=check.request,
+        requested_by=person(check.created_by),
+        created_at=check.created_at,
+        finished_at=check.finished_at,
+        variations=extra.variations(check),
+        questions=[question["code"] for question in check.questions],
+        verdict=dict(results.get("verdict") or {}),
+        groups=dict(results.get("groups") or {}),
+        metrics=[
+            {
+                "metric_id": metric["metric_id"],
+                "name": names.get(metric["metric_id"]),
+                "role": metric["role"],
+                "metric_type": metric["metric_type"],
+                "comparisons": metric.get("comparisons") or [],
+            }
+            for metric in results.get("metrics") or ()
+        ],
+        error_code=check.error_code,
+    )
 
 
 def _charts(

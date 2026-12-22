@@ -23,6 +23,7 @@ import { Card, CardContent } from '@/components/ui/card'
 
 import { describe, fact, format, impactText, type T } from './AnalysisPage'
 import { ApprovedPlan } from './ApprovedPlan'
+import { ChatPanel } from './ChatPanel'
 
 type Mode = 'team' | 'detailed'
 
@@ -36,7 +37,11 @@ export function ReportPage({ test }: { test: TestCard }) {
   const { t } = useTranslation()
   const canReview = usePermission('tests.review')
   const [mode, setMode] = useState<Mode>(canReview ? 'detailed' : 'team')
+  const canManage = usePermission('tests.manage')
   const report = useReport(test.id)
+  // Спросить про отчёт и заказать проверку — пока вывод на проверке: потом
+  // по нему уже решают, а не считают.
+  const talking = test.status === 'conclusion_review'
 
   const missing = report.error instanceof ApiError && report.error.status === 404
   return (
@@ -75,6 +80,12 @@ export function ReportPage({ test }: { test: TestCard }) {
           ) : (
             <DetailedView report={report.data} />
           )}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <ExtraChecks report={report.data} />
+            {talking ? (
+              <ChatPanel testId={test.id} canWrite={canManage} empty="emptyReport" />
+            ) : null}
+          </div>
         </>
       ) : null}
       <ApprovedPlan test={test} />
@@ -557,6 +568,68 @@ function Queries({ report }: { report: Report }) {
 }
 
 // --- числа --------------------------------------------------------------------------------
+
+// --- проверки из чата ---------------------------------------------------------------------
+
+/** Проверки по просьбе: тот же расчёт с вариацией. Вывод не меняют — помечено явно. */
+function ExtraChecks({ report }: { report: Report }) {
+  const { t } = useTranslation()
+  const name = nameById(t, report)
+  return (
+    <section className="space-y-2" aria-label={t('tests.report.extra.title')}>
+      <h2 className="font-serif text-lg font-semibold">{t('tests.report.extra.title')}</h2>
+      <p className="text-xs text-muted-foreground">{t('tests.report.extra.note')}</p>
+      {!report.extra_checks.length ? (
+        <p className="text-sm text-muted-foreground">{t('tests.report.extra.none')}</p>
+      ) : null}
+      <ul className="space-y-3 text-sm">
+        {report.extra_checks.map((check) => (
+          <li key={check.run_id} className="space-y-1 rounded-md border p-3">
+            <p className="font-medium">«{check.request}»</p>
+            <p className="text-xs text-muted-foreground">
+              {(check.variations as unknown as Deviation[])
+                .map((item) => describe(t, item, name))
+                .join(' · ')}
+              {check.requested_by ? ` · ${check.requested_by.name}` : ''}
+            </p>
+            {check.status === 'done' ? (
+              <ul className="space-y-1">
+                {check.metrics.flatMap((raw) => {
+                  const metric = raw as unknown as ReportMetric
+                  return (metric.comparisons as unknown as Comparison[]).map((row) => (
+                    <li key={`${metric.metric_id}-${row.variant}`}>
+                      {metricName(t, metric)}, {row.variant}: {change(t, metric.metric_type, row)}{' '}
+                      <span className="text-xs text-muted-foreground">
+                        {t('tests.report.intervalValue', {
+                          level: Math.round(row.ci_level * 1000) / 10,
+                          low: diff(t, metric.metric_type, row.ci_low),
+                          high: diff(t, metric.metric_type, row.ci_high),
+                        })}
+                      </span>
+                    </li>
+                  ))
+                })}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {t(`tests.report.extra.statuses.${check.status}`, check.status)}
+              </p>
+            )}
+            {check.questions.length ? (
+              <p className="text-xs text-muted-foreground">
+                {t('tests.report.extra.caveats', {
+                  list: check.questions
+                    .map((code) => t(`tests.analysis.questions.${code}`, code))
+                    .join('; '),
+                })}
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 function figureOf(report: Report, key: string): Figure | undefined {
   return report.charts[key] as unknown as Figure | undefined

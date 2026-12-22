@@ -24,7 +24,7 @@ from verdict.modules.catalog import service as catalog
 from verdict.modules.llm.schemas import ToolSpec
 from verdict.modules.tests.models import Test
 
-_DEVIATION = {
+DEVIATION_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "type": {
@@ -72,7 +72,7 @@ SET_ANALYSIS_DEVIATIONS = ToolSpec(
     ),
     input_schema={
         "type": "object",
-        "properties": {"deviations": {"type": "array", "items": _DEVIATION}},
+        "properties": {"deviations": {"type": "array", "items": DEVIATION_SCHEMA}},
         "required": ["deviations"],
     },
 )
@@ -135,7 +135,7 @@ async def prompt_state(session: AsyncSession, *, test: Test) -> dict[str, Any]:
     compared = (version.analysis or {}).get("metrics") or []
     return {
         "comparison_plan": compared,
-        "metric_names": await _metric_names(session, test=test, compared=compared),
+        "metric_names": await metric_names(session, test=test, compared=compared),
         "plan_segments": plan.get("segment_columns") or [],
         "assignment_table": plan.get("assignment_table"),
         "draft": (
@@ -174,7 +174,7 @@ def _run_state(run: Any) -> dict[str, Any]:
     }
 
 
-async def _metric_names(
+async def metric_names(
     session: AsyncSession, *, test: Test, compared: list[dict[str, Any]]
 ) -> dict[str, str]:
     """Имена метрик плана: объяснять человеку «Конверсия в оплату», а не id."""

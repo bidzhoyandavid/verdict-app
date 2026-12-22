@@ -21,7 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from verdict.config import Settings
 from verdict.core.errors import AppError, register_messages
 from verdict.modules.analysis import data, deviations, pipeline, query, service, steps
-from verdict.modules.analysis.models import AnalysisRun, AnalysisSource, AnalysisStatus
+from verdict.modules.analysis.models import (
+    AnalysisPurpose,
+    AnalysisRun,
+    AnalysisSource,
+    AnalysisStatus,
+)
 from verdict.modules.files import service as files
 from verdict.modules.files import storage
 from verdict.modules.warehouse import runner
@@ -72,6 +77,10 @@ async def execute(
         await session.flush()
         return run
 
+    if run.purpose == AnalysisPurpose.CHECK and run.status == AnalysisStatus.WAITING_ANSWER:
+        # Проверка вывода не даёт, ответ на её вопросы ничего не решает: вопросы
+        # остаются фактами рядом с числами, а не ожиданием человека.
+        run.status = AnalysisStatus.RUNNING
     if run.status == AnalysisStatus.RUNNING:
         run.status = AnalysisStatus.DONE
         run.finished_at = datetime.now(UTC)

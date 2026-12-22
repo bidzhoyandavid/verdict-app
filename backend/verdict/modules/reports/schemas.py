@@ -62,6 +62,24 @@ class DataDeviationOut(BaseModel):
     answered_at: datetime | None
 
 
+class ExtraCheckOut(BaseModel):
+    """Проверка по просьбе в чате (S12): не замена метода плана, вывод не меняет."""
+
+    run_id: uuid.UUID
+    status: str
+    request: str
+    requested_by: PersonOut | None
+    created_at: datetime
+    finished_at: datetime | None
+    variations: list[dict[str, Any]]
+    # Вопросы, которые конвейер задал бы при анализе: у проверки — оговорки.
+    questions: list[str]
+    verdict: dict[str, Any]
+    groups: dict[str, int]
+    metrics: list[dict[str, Any]]
+    error_code: str
+
+
 class ReportOut(BaseModel):
     run_id: uuid.UUID
     test_id: uuid.UUID
@@ -83,6 +101,7 @@ class ReportOut(BaseModel):
     instructions_confirmed_at: datetime | None
     data_deviations: list[DataDeviationOut]
     queries: list[ReportQueryOut]
+    extra_checks: list[ExtraCheckOut]
     # Plotly JSON: `effect:<metric>`, `cumulative:<metric>`, `daily:<metric>`,
     # `distribution:<metric>`, `segments:<n>`.
     charts: dict[str, dict[str, Any]]

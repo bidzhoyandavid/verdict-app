@@ -124,6 +124,30 @@ const REPORT = {
     },
   ],
   charts: { [`effect:${METRIC.id}`]: FIGURE },
+  extra_checks: [] as unknown[],
+}
+
+const CHECK = {
+  run_id: 'cccccccc-3333-7ccc-8ccc-cccccccccccc',
+  status: 'done',
+  request: 'А если без первых двух дней?',
+  requested_by: { id: ME.id, name: ME.name },
+  created_at: '2026-12-22T10:00:00Z',
+  finished_at: '2026-12-22T10:01:00Z',
+  variations: [{ type: 'window', drop_first_days: 2, drop_last_days: 0, instruction: '' }],
+  questions: ['undersampled'],
+  verdict: { code: 'ship' },
+  groups: { control: 900, variant: 900 },
+  metrics: [
+    {
+      metric_id: METRIC.id,
+      name: METRIC.name,
+      role: 'primary',
+      metric_type: 'proportion',
+      comparisons: [{ ...ROW, absolute_diff: 0.02, relative_lift: 0.2 }],
+    },
+  ],
+  error_code: '',
 }
 
 function routes(permissions: string[], report: Handler): Record<string, Handler> {
@@ -211,6 +235,24 @@ describe('[stage8] отчёт (S12, S12b)', () => {
         'Статус: выполнен · 1.2 с · строк 2000 · запустил(а) Анна · стоимость подтвердил(а) Борис',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('проверка из чата — рядом с анализом и с пометкой «не замена метода плана»', async () => {
+    stubEventSource()
+    stubApi(routes(['tests.manage'], { status: 200, body: { ...REPORT, extra_checks: [CHECK] } }))
+    renderApp({ path: PATH })
+
+    const checks = await screen.findByRole('region', { name: 'Проверки по просьбе' })
+    expect(within(checks).getByText(/не замена метода плана/)).toBeInTheDocument()
+    expect(within(checks).getByText('«А если без первых двух дней?»')).toBeInTheDocument()
+    expect(
+      within(checks).getByText(/Конверсия в заказ, variant: \+2 п.п. \(\+20 %\)/),
+    ).toBeInTheDocument()
+    expect(within(checks).getByText('Оговорки: Выборка меньше плановой')).toBeInTheDocument()
+    // Вывод по-прежнему по анализу: карточка вердикта не тронута.
+    expect(within(screen.getByLabelText('Вердикт')).getByText('Раскатывать')).toBeInTheDocument()
+    // Пока вывод на проверке, про отчёт можно спросить ассистента.
+    expect(screen.getByRole('textbox', { name: 'Сообщение ассистенту' })).toBeInTheDocument()
   })
 
   it('пока анализа нет — честное «появится позже», а не ошибка', async () => {

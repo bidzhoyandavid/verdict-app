@@ -476,7 +476,8 @@
       "applyProposal": "Apply the change",
       "oldProposal": "Proposed for an earlier version of the plan.",
       "emptyTask": "Ask the assistant to draft the task or to edit its text.",
-      "emptyAnalysis": "Tell the assistant what to account for: drop the first days, trim outliers, add a segment. It becomes a deviation from the plan."
+      "emptyAnalysis": "Tell the assistant what to account for: drop the first days, trim outliers, add a segment. It becomes a deviation from the plan.",
+      "emptyReport": "Ask about the report: why this verdict, what the interval means. Or ask for a check: without the first days, without some segment values, without outliers, by another segment."
     },
     "design": {
       "steps": "Design steps",
@@ -1035,7 +1036,19 @@
       "changedFromPlan_one": "{{count}} change from the plan: see Detailed.",
       "changedFromPlan_few": "{{count}} changes from the plan: see Detailed.",
       "changedFromPlan_many": "{{count}} changes from the plan: see Detailed.",
-      "changedFromPlan_other": "{{count}} changes from the plan: see Detailed."
+      "changedFromPlan_other": "{{count}} changes from the plan: see Detailed.",
+      "extra": {
+        "title": "Checks on request",
+        "note": "A check is the same calculation by the plan's method with one variation. It is a check, not a replacement of the plan's method: the conclusion stays with the analysis.",
+        "none": "No checks yet. Ask the assistant “what if…”.",
+        "caveats": "Caveats: {{list}}",
+        "statuses": {
+          "queued": "Queued",
+          "running": "Running",
+          "failed": "Failed",
+          "cancelled": "Not started: the query was refused"
+        }
+      }
     }
   }
 }

@@ -1,0 +1,40 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "sql",
+            "name": "run_check",
+            "input": {
+              "request": "Посчитай по другому SQL",
+              "variations": [
+                {
+                  "type": "sql_edit",
+                  "sql": "SELECT user_id AS unit_id, 1 AS value FROM shop.orders"
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {"input_tokens": 3100, "output_tokens": 60}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Проверка не меняет определение метрики: другой SQL — это новый анализ после возврата вывода."
+          }
+        ],
+        "usage": {"input_tokens": 3400, "output_tokens": 40}
+      }
+    }
+  ]
+}

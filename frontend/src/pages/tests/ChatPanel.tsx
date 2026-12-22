@@ -33,7 +33,7 @@ export function ChatPanel({
   /** Версия плана, к которой можно применить предложение ассистента (S9). */
   proposalsFor?: string
   /** Подсказка пустого чата: о чём здесь говорят. */
-  empty?: 'empty' | 'emptyReview' | 'emptyTask' | 'emptyAnalysis'
+  empty?: 'empty' | 'emptyReview' | 'emptyTask' | 'emptyAnalysis' | 'emptyReport'
 }) {
   const { t } = useTranslation()
   const me = useMe()

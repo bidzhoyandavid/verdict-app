@@ -31,6 +31,7 @@ from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, re
 from verdict.modules.analysis import deviations, query
 from verdict.modules.analysis.models import (
     ACTIVE,
+    AnalysisPurpose,
     AnalysisRun,
     AnalysisSource,
     AnalysisStatus,
@@ -142,11 +143,21 @@ async def get_run_any_company(session: AsyncSession, *, run_id: uuid.UUID) -> An
 
 
 async def list_runs(
-    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    test_id: uuid.UUID,
+    purpose: AnalysisPurpose = AnalysisPurpose.ANALYSIS,
 ) -> list[AnalysisRun]:
+    """Прогоны теста, сверху последний. По умолчанию — анализ: проверки из чата
+    отчёта вывода не дают и в ходе анализа (S11) не видны."""
     stmt = (
         select(AnalysisRun)
-        .where(AnalysisRun.company_id == company_id, AnalysisRun.test_id == test_id)
+        .where(
+            AnalysisRun.company_id == company_id,
+            AnalysisRun.test_id == test_id,
+            AnalysisRun.purpose == purpose,
+        )
         .order_by(AnalysisRun.created_at.desc())
     )
     return list((await session.scalars(stmt)).all())
@@ -554,6 +565,9 @@ async def finish(session: AsyncSession, *, run: AnalysisRun, actor_id: uuid.UUID
     Повторный анализ после возврата вывода идёт из «вывод возвращён» — оттуда
     тот же путь на проверку.
     """
+    if run.purpose == AnalysisPurpose.CHECK:
+        # Проверка вывода не даёт: тест остаётся там, где был.
+        return
     test = await tests.lock_test(session, company_id=run.company_id, test_id=run.test_id)
     if TestStatus(test.status) not in {TestStatus.ANALYSIS, TestStatus.CONCLUSION_RETURNED}:
         return

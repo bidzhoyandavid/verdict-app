@@ -3181,6 +3181,49 @@ export interface components {
             /** Examples */
             examples?: components["schemas"]["ExampleOut"][];
         };
+        /**
+         * ExtraCheckOut
+         * @description Проверка по просьбе в чате (S12): не замена метода плана, вывод не меняет.
+         */
+        ExtraCheckOut: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Status */
+            status: string;
+            /** Request */
+            request: string;
+            requested_by: components["schemas"]["PersonOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Variations */
+            variations: {
+                [key: string]: unknown;
+            }[];
+            /** Questions */
+            questions: string[];
+            /** Verdict */
+            verdict: {
+                [key: string]: unknown;
+            };
+            /** Groups */
+            groups: {
+                [key: string]: number;
+            };
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            }[];
+            /** Error Code */
+            error_code: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3804,6 +3847,8 @@ export interface components {
             data_deviations: components["schemas"]["DataDeviationOut"][];
             /** Queries */
             queries: components["schemas"]["ReportQueryOut"][];
+            /** Extra Checks */
+            extra_checks: components["schemas"]["ExtraCheckOut"][];
             /** Charts */
             charts: {
                 [key: string]: {
