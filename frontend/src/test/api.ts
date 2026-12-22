@@ -378,6 +378,7 @@ export const TEST_CARD = {
   author_id: ME.id,
   reviewer_id: null,
   waiting_on: [ME.id],
+  turn: 'author' as const,
   primary_metric_id: METRIC.id,
   platform: 'ios',
   planned_start: '2027-01-15',
@@ -393,6 +394,7 @@ export const IDEA_CARD = {
   status: 'backlog',
   column: 'backlog',
   waiting_on: [],
+  turn: 'nobody' as const,
   primary_metric_id: null,
   planned_start: null,
   // Ждёт четвёртый день: карточка должна покраснеть (S6).

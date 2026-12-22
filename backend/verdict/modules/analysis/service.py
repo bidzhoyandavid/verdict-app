@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime, time
 from typing import Any
 
@@ -163,6 +164,25 @@ async def list_runs(
         .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
     )
     return list((await session.scalars(stmt)).all())
+
+
+async def awaiting_confirmation(
+    session: AsyncSession, *, company_id: uuid.UUID, test_ids: Collection[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Тесты, чей анализ ждёт подтверждения отклонений (15.5): ход за подписавшим.
+
+    Канбан (S6) спрашивает это для «у кого сейчас»: таблицу прогонов модуль
+    тестов сам не читает. Незаконченный прогон у теста один — значит, текущий.
+    """
+    if not test_ids:
+        return set()
+    stmt = select(AnalysisRun.test_id).where(
+        AnalysisRun.company_id == company_id,
+        AnalysisRun.test_id.in_(test_ids),
+        AnalysisRun.purpose == AnalysisPurpose.ANALYSIS,
+        AnalysisRun.status == AnalysisStatus.AWAITING_CONFIRMATION,
+    )
+    return set((await session.scalars(stmt)).all())
 
 
 async def plan_in_force(session: AsyncSession, *, test: Test) -> TestPlanVersion:

@@ -2481,6 +2481,7 @@ export interface components {
             reviewer_id: string | null;
             /** Waiting On */
             waiting_on: string[];
+            turn: components["schemas"]["Turn"];
             /** Primary Metric Id */
             primary_metric_id: string | null;
             platform: components["schemas"]["Platform"];
@@ -4454,6 +4455,12 @@ export interface components {
          * @enum {string}
          */
         TestStatus: "backlog" | "design" | "design_returned" | "design_review" | "approved" | "running" | "stopped_early" | "analysis_due" | "analysis" | "conclusion_review" | "conclusion_returned" | "concluded" | "decided";
+        /**
+         * Turn
+         * @description Чей ход (раздел 5, «Кто действует»): от этого — «у кого сейчас» и «Ждут меня».
+         * @enum {string}
+         */
+        Turn: "nobody" | "author" | "pool" | "signers" | "author_and_signers";
         /** ValidationError */
         ValidationError: {
             /** Location */

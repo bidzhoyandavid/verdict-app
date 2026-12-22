@@ -127,6 +127,7 @@ describe('[stage6] идущие тесты на доске', () => {
       status: 'running',
       column: 'running',
       waiting_on: [],
+      turn: 'pool',
       started_on: '2026-12-14',
       planned_stop: '2026-12-28',
       change_pending: true,

@@ -94,6 +94,39 @@ COLUMN_OF: dict[TestStatus, BoardColumn] = {
 }
 
 
+class Turn(StrEnum):
+    """Чей ход (раздел 5, «Кто действует»): от этого — «у кого сейчас» и «Ждут меня»."""
+
+    # Идея в бэклоге, идущий тест и принятое решение никого не ждут: «Ждут меня» —
+    # только то, что требует действия.
+    NOBODY = "nobody"
+    AUTHOR = "author"
+    # Взявший проверку, а пока никто не взял — весь пул одобряющих команды.
+    POOL = "pool"
+    # Подписавший действующий план (`plan_signers`): проверяет отклонения и вывод.
+    SIGNERS = "signers"
+    # «Продакт или аналитик»: анализ начинает и ведёт любой из них.
+    AUTHOR_AND_SIGNERS = "author_and_signers"
+
+
+# Таблица раздела 5 целиком: у каждого статуса — чей ход. Тест держит её полной.
+TURN_OF: dict[TestStatus, Turn] = {
+    TestStatus.BACKLOG: Turn.NOBODY,
+    TestStatus.DESIGN: Turn.AUTHOR,
+    TestStatus.DESIGN_RETURNED: Turn.AUTHOR,
+    TestStatus.DESIGN_REVIEW: Turn.POOL,
+    TestStatus.APPROVED: Turn.AUTHOR,
+    TestStatus.RUNNING: Turn.NOBODY,
+    TestStatus.STOPPED_EARLY: Turn.POOL,
+    TestStatus.ANALYSIS_DUE: Turn.AUTHOR_AND_SIGNERS,
+    TestStatus.ANALYSIS: Turn.AUTHOR_AND_SIGNERS,
+    TestStatus.CONCLUSION_REVIEW: Turn.SIGNERS,
+    TestStatus.CONCLUSION_RETURNED: Turn.AUTHOR_AND_SIGNERS,
+    TestStatus.CONCLUDED: Turn.AUTHOR,
+    TestStatus.DECIDED: Turn.NOBODY,
+}
+
+
 class Platform(StrEnum):
     """Где идёт тест (S7). `other` — чтобы форма не упиралась в список."""
 

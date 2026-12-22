@@ -127,12 +127,17 @@ function BoardCard({ card, today }: { card: TestCardRow; today: string }) {
   const me = useMe()
   const nameOf = useMemberName()
   const late = card.waiting_days > WAITING_ALERT_DAYS
-  const [holder, ...others] = card.waiting_on
+  const holder = card.waiting_on.length > 0
 
-  /** «У кого сейчас»: человек или пул проверки, где взять может любой. */
-  function heldBy(userId: string): string {
-    if (others.length > 0) return t('tests.card.pool')
-    return userId === me.data?.id ? t('tests.card.you') : nameOf(userId)
+  /**
+   * «У кого сейчас»: пул проверки, где взять может любой, — одной фразой;
+   * иначе люди по именам: анализ, например, ведут и автор, и аналитик.
+   */
+  function heldBy(): string {
+    if (card.turn === 'pool' && card.waiting_on.length > 1) return t('tests.card.pool')
+    return card.waiting_on
+      .map((userId) => (userId === me.data?.id ? t('tests.card.you') : nameOf(userId)))
+      .join(', ')
   }
 
   return (
@@ -149,7 +154,7 @@ function BoardCard({ card, today }: { card: TestCardRow; today: string }) {
         ) : null}
         {holder ? (
           <p className="text-xs text-muted-foreground">
-            {t('tests.card.holder', { name: heldBy(holder) })}
+            {t('tests.card.holder', { name: heldBy() })}
           </p>
         ) : null}
         {card.status === 'running' && card.started_on && card.planned_stop ? (
