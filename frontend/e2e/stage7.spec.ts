@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { lastLetter, RUN } from './helpers.ts'
+import { closeOpened, lastLetter, RUN } from './helpers.ts'
 import { Journey } from './journey.ts'
 
 /**
@@ -14,6 +14,7 @@ import { Journey } from './journey.ts'
  * отклонение, а запись, проверку и запрет запуска делает код.
  */
 test.describe('@stage7 анализ по плану', () => {
+  test.afterEach(closeOpened)
   test.describe.configure({ mode: 'serial' })
 
   const journey = new Journey('analysis', RUN, 'Новая кнопка оплаты')

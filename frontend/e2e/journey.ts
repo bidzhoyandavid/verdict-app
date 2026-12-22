@@ -1,6 +1,6 @@
 import { type Browser, expect, type Page } from '@playwright/test'
 
-import { address, lastLetter, PASSWORD, pathFrom, verdict, WAREHOUSE } from './helpers.ts'
+import { address, lastLetter, openPage, PASSWORD, pathFrom, verdict, WAREHOUSE } from './helpers.ts'
 
 /**
  * Золотой сценарий до остановки теста: общий у этапов 7 и 8. Каждый этап
@@ -56,7 +56,7 @@ export class Journey {
   }
 
   async asUser(browser: Browser, email: string): Promise<Page> {
-    const page = await browser.newPage()
+    const page = await openPage(browser)
     await this.signIn(page, email)
     return page
   }
@@ -157,7 +157,7 @@ export class Journey {
 
   /** Аналитик подписывает SQL метрики, продакт пишет план с назначениями и отправляет. */
   async writePlan(browser: Browser) {
-    const analystPage = await browser.newPage()
+    const analystPage = await openPage(browser)
     await this.acceptInvite(analystPage, this.analyst, 'Анна Аналитик')
     await analystPage.goto('/settings/metrics')
     await analystPage.getByRole('main').getByRole('button', { name: 'Открыть' }).click()
@@ -167,7 +167,7 @@ export class Journey {
     await card.getByRole('button', { name: 'Отметить SQL проверенным' }).click({ timeout: 60_000 })
     await expect(card.getByText('Версия отмечена проверенной.')).toBeVisible()
 
-    const page = await browser.newPage()
+    const page = await openPage(browser)
     await this.acceptInvite(page, this.product, 'Пётр Продакт')
     await page.goto('/tests/new')
     await page.getByLabel('Название').fill(this.name)

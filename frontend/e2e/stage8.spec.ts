@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { lastLetter, RUN } from './helpers.ts'
+import { closeOpened, lastLetter, RUN } from './helpers.ts'
 import { Journey } from './journey.ts'
 
 /**
@@ -14,6 +14,7 @@ import { Journey } from './journey.ts'
  * (`tests/golden/report`), а сквозной прогон — про путь людей и письма.
  */
 test.describe('@stage8 отчёт, вывод и решение', () => {
+  test.afterEach(closeOpened)
   test.describe.configure({ mode: 'serial' })
 
   const journey = new Journey('decision', RUN, 'Крупная кнопка оплаты')
@@ -121,8 +122,15 @@ test.describe('@stage8 отчёт, вывод и решение', () => {
     await page.getByRole('button', { name: 'Зафиксировать решение' }).click()
 
     // S17: итог сверху, ход теста и история подписей — только для чтения.
-    await expect(page.getByText('Не выкатывать — Пётр Продакт')).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText('Кнопка ломает вёрстку, эффекта не видно')).toBeVisible()
+    await expect(
+      page.getByRole('list', { name: 'Решения' }).getByText('Не выкатывать — Пётр Продакт'),
+    ).toBeVisible({ timeout: 30_000 })
+    // Обоснование — в панели решения; та же строка есть и в полной истории (этап 9).
+    await expect(
+      page
+        .getByRole('list', { name: 'Решения' })
+        .getByText('Кнопка ломает вёрстку, эффекта не видно'),
+    ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Зафиксировать решение' })).toBeHidden()
     const record = page.getByRole('region', { name: 'Ход теста' })
     await expect(record).toContainText('Кнопка перекрывает цену на узких экранах')
