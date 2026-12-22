@@ -185,6 +185,20 @@ async def awaiting_confirmation(
     return set((await session.scalars(stmt)).all())
 
 
+async def results_of(
+    session: AsyncSession, *, company_id: uuid.UUID, run_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    """Результаты готовых прогонов по id — одним запросом (история тестов, S16-h)."""
+    if not run_ids:
+        return {}
+    stmt = select(AnalysisRun.id, AnalysisRun.results).where(
+        AnalysisRun.company_id == company_id,
+        AnalysisRun.id.in_(run_ids),
+        AnalysisRun.status == AnalysisStatus.DONE,
+    )
+    return {run_id: dict(results or {}) for run_id, results in (await session.execute(stmt))}
+
+
 async def plan_in_force(session: AsyncSession, *, test: Test) -> TestPlanVersion:
     """Действующая версия плана: последняя одобренная (15.3)."""
     if test.approved_version_id is None:

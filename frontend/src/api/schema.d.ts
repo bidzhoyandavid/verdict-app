@@ -2055,6 +2055,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History
+         * @description Завершённые тесты видимых команд: владелец — всех, остальные — своих.
+         */
+        get: operations["history_api_v1_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3234,6 +3254,24 @@ export interface components {
          * @enum {string}
          */
         Driver: "postgres" | "clickhouse" | "bigquery";
+        /**
+         * EffectOut
+         * @description Эффект на главную метрику в анализе, по которому решали: вариант вердикта.
+         */
+        EffectOut: {
+            /** Variant */
+            variant: string;
+            /** Absolute Diff */
+            absolute_diff: number | null;
+            /** Relative Lift */
+            relative_lift: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Ci High */
+            ci_high: number | null;
+            /** Significant */
+            significant: boolean | null;
+        };
         /** ExampleCardOut */
         ExampleCardOut: {
             /**
@@ -3429,6 +3467,58 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** HistoryOut */
+        HistoryOut: {
+            /** Rows */
+            rows: components["schemas"]["HistoryRowOut"][];
+            summary: components["schemas"]["HistorySummaryOut"] | null;
+        };
+        /** HistoryRowOut */
+        HistoryRowOut: {
+            /**
+             * Test Id
+             * Format: uuid
+             */
+            test_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Primary Metric Id */
+            primary_metric_id: string | null;
+            decision: components["schemas"]["DecisionKind"];
+            /** Reason */
+            reason: string;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /** Verdict */
+            verdict: string | null;
+            effect: components["schemas"]["EffectOut"] | null;
+        };
+        /**
+         * HistorySummaryOut
+         * @description Сводка по выбранной метрике: сколько тестов, сколько выкатили и типичный
+         *     относительный эффект выкаченных (медиана — устойчива к одному громкому тесту).
+         */
+        HistorySummaryOut: {
+            /**
+             * Metric Id
+             * Format: uuid
+             */
+            metric_id: string;
+            /** Tests */
+            tests: number;
+            /** Shipped */
+            shipped: number;
+            /** Typical Lift */
+            typical_lift: number | null;
         };
         /** InviteAcceptIn */
         InviteAcceptIn: {
@@ -8553,6 +8643,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_api_v1_history_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                metric_id?: string | null;
+                team_id?: string | null;
+                decision?: components["schemas"]["DecisionKind"] | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryOut"];
                 };
             };
             /** @description Validation Error */

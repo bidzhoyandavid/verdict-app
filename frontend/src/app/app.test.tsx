@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
-import { ALL_SECTIONS, REAL_STAGE_3 } from '@/app/routes'
+import { ALL_SECTIONS } from '@/app/routes'
 import { EMPTY_BOARD_ROUTES, ME, READY, stubApi } from '@/test/api'
 import { renderApp } from '@/test/render'
 
@@ -10,7 +10,13 @@ import { renderApp } from '@/test/render'
 function signedIn() {
   // Канбан (S6) — стартовый экран, поэтому справочники доски нужны всем тестам
   // макета: без них экран падал бы на отсутствующей заглушке сети.
-  return stubApi({ ...EMPTY_BOARD_ROUTES, 'GET /api/v1/auth/me': { status: 200, body: ME } })
+  return stubApi({
+    ...EMPTY_BOARD_ROUTES,
+    // История (S16-h, этап 9) — последний раздел меню, у которого была заглушка.
+    'GET /api/v1/history': { status: 200, body: { rows: [], summary: null } },
+    'GET /api/v1/catalog/metrics?include_archived=true': { status: 200, body: { metrics: [] } },
+    'GET /api/v1/auth/me': { status: 200, body: ME },
+  })
 }
 
 describe('[stage0] макет и навигация', () => {
@@ -36,20 +42,6 @@ describe('[stage0] макет и навигация', () => {
       'page',
     )
   })
-
-  // Настоящие экраны: этапы 1 и 2 (S2, контекст компании, S3), каталог метрик и
-  // библиотека запросов этапа 3 (S4, S5) — заглушки остались у разделов дальше.
-  it.each(ALL_SECTIONS.filter((section) => section.stage > 2 && !REAL_STAGE_3.has(section.path)))(
-    'раздел $path открывается и говорит, на каком этапе появится',
-    async (section) => {
-      signedIn()
-      renderApp({ path: section.path })
-
-      expect(
-        await screen.findByText(`Экран появится на этапе ${section.stage}.`),
-      ).toBeInTheDocument()
-    },
-  )
 
   it('переход по меню меняет экран', async () => {
     signedIn()

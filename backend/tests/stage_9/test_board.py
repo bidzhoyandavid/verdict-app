@@ -17,8 +17,7 @@ from httpx import AsyncClient
 from tests.conftest import csrf
 from tests.stage_4.conftest import sign_in
 from tests.stage_5.test_review_api import API, Crew
-from verdict.modules.tests import service
-from verdict.modules.tests.models import Test as TestRow
+from verdict.modules.tests import models, service
 from verdict.modules.tests.models import Turn
 
 pytestmark = pytest.mark.stage_9
@@ -28,8 +27,8 @@ MOSCOW = ZoneInfo("Europe/Moscow")
 FRIDAY = datetime(2026, 12, 18, 9, tzinfo=UTC)
 
 
-def _since(moment: datetime) -> TestRow:
-    return TestRow(status_changed_at=moment)
+def _since(moment: datetime) -> models.Test:
+    return models.Test(status_changed_at=moment)
 
 
 @pytest.mark.parametrize(

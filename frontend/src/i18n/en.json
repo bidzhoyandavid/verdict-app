@@ -25,9 +25,30 @@
     "ready": "System is up",
     "notReady": "System is unavailable"
   },
-  "placeholder": {
-    "comingOnStage": "This screen arrives in stage {{stage}}.",
-    "description": "We build in stages: the foundation first, then screens along the test lifecycle."
+  "history": {
+    "filters": "History filters",
+    "search": "Search",
+    "searchHint": "Name or hypothesis",
+    "metric": "Metric",
+    "team": "Team",
+    "decision": "Decision",
+    "any": "Any",
+    "from": "From",
+    "to": "To",
+    "summary": "Metric summary",
+    "summaryOf": "Metric “{{metric}}”",
+    "summaryLine": "Tests: {{tests}} · shipped: {{shipped}} · typical effect of shipped: {{lift}}",
+    "table": "Finished tests",
+    "empty": "No finished tests found.",
+    "notSignificant": "no significant difference",
+    "columns": {
+      "test": "Test",
+      "team": "Team",
+      "metric": "Primary metric",
+      "effect": "Effect",
+      "decision": "Decision",
+      "date": "Decided on"
+    }
   },
   "notFound": {
     "title": "Page not found",

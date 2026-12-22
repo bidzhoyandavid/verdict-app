@@ -29,10 +29,12 @@ from verdict.modules.tests import overlaps, plan_diff, repo, schemas, transition
 from verdict.modules.tests.models import (
     COLUMN_OF,
     BoardColumn,
+    DecisionKind,
     Message,
     MessageRole,
     Platform,
     Test,
+    TestDecision,
     TestPlanVersion,
     TestStatus,
     Turn,
@@ -771,6 +773,30 @@ class SimilarTest:
     same_team: bool
     expected_effect: Any = None
     plan_number: int | None = None
+
+
+async def decided_tests(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    team_ids: Sequence[uuid.UUID] | None,
+    search: str | None = None,
+    metric_id: uuid.UUID | None = None,
+    kind: DecisionKind | None = None,
+    since: datetime | None = None,
+    before: datetime | None = None,
+) -> list[tuple[Test, TestDecision]]:
+    """История тестов (S16-h, N5): завершённые тесты с окончательным решением."""
+    return await repo.decided_tests(
+        session,
+        company_id,
+        team_ids=team_ids,
+        search=search,
+        metric_id=metric_id,
+        kind=kind,
+        since=since,
+        before=before,
+    )
 
 
 async def similar_tests(
