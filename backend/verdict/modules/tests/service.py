@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from psycopg.errors import LockNotAvailable
 from sqlalchemy import text as sql_text
@@ -20,6 +21,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, register_messages
+from verdict.core.workdays import add_working_days
 from verdict.modules.analysis import comparisons, power
 from verdict.modules.audit import service as audit
 from verdict.modules.catalog import service as catalog
@@ -33,6 +35,7 @@ from verdict.modules.tests.models import (
     Test,
     TestPlanVersion,
     TestStatus,
+    Turn,
 )
 
 register_messages(
@@ -151,6 +154,19 @@ def waiting_days(test: Test, *, now: datetime | None = None) -> int:
     """Сколько тест стоит в текущем статусе: карточка S6 краснеет после двух дней."""
     moment = now or datetime.now(UTC)
     return max((moment - test.status_changed_at).days, 0)
+
+
+# Карточка краснеет, когда ход за кем-то дольше двух рабочих дней (S6) — тот же
+# срок, что у напоминания «проверку никто не взял» (15.4).
+OVERDUE_WORKING_DAYS = 2
+
+
+def overdue(test: Test, *, turn: Turn, zone: ZoneInfo, now: datetime | None = None) -> bool:
+    """Ждут дольше срока. Идущий тест и принятое решение никого не ждут — не краснеют."""
+    if turn is Turn.NOBODY:
+        return False
+    moment = now or datetime.now(UTC)
+    return add_working_days(test.status_changed_at, OVERDUE_WORKING_DAYS, zone=zone) <= moment
 
 
 def require_author(test: Test, actor_id: uuid.UUID | None) -> None:

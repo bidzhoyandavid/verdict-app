@@ -37,12 +37,13 @@ describe('[stage4] канбан тестов (S6)', () => {
     expect(screen.getByRole('link', { name: TEST_CARD.name })).toBeInTheDocument()
   })
 
-  it('карточка, которая ждёт дольше двух дней, отмечена тревожным цветом', async () => {
+  // Этап 9: красит сервер (`overdue`) — ход за кем-то дольше двух рабочих дней.
+  // Идея в бэклоге никого не ждёт и не краснеет, сколько бы ни лежала.
+  it('карточка, где ход за кем-то дольше срока, отмечена тревожным цветом', async () => {
     stubApi(TESTS_ROUTES)
     renderApp({ path: '/tests' })
 
-    const late = await screen.findByText('Ждёт 4 дня')
-    expect(late).toHaveClass('text-destructive')
+    expect(await screen.findByText('Ждёт 4 дня')).not.toHaveClass('text-destructive')
     expect(screen.getByText('Ждёт 0 дней')).not.toHaveClass('text-destructive')
   })
 

@@ -11,7 +11,7 @@ import {
   screenOf,
   useBoard,
   useCreateIdea,
-  WAITING_ALERT_DAYS,
+  useMoveTest,
 } from '@/api/tests'
 import { usePermission } from '@/app/auth/permissions'
 import { Alert } from '@/components/ui/alert'
@@ -22,9 +22,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { dayOfTest, formatDay } from '@/lib/days'
 
-/** S6. Канбан тестов: семь колонок, карточки, фильтры команды и «Мои». */
+/**
+ * S6. Канбан тестов: семь колонок, карточки, фильтры команды, «Мои» и «Ждут меня».
+ * Карточки двигаются сами по смене статуса; руками — только своя идея из
+ * «Бэклога» в «Дизайн», остальное двигают действия на экранах теста.
+ */
 export function BoardPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const toDesign = useMoveTest('design')
+  const [dragged, setDragged] = useState<string | null>(null)
   const [teamId, setTeamId] = useState('')
   const [mine, setMine] = useState(false)
   const [waiting, setWaiting] = useState(false)
@@ -35,6 +42,18 @@ export function BoardPage() {
 
   if (!board.data) {
     return <p className="p-6 text-sm text-muted-foreground">{t('common.loading')}</p>
+  }
+
+  /** В дизайн без полной формы нельзя (S7): тогда — в форму, дописать её. */
+  function startDesign(testId: string) {
+    toDesign.mutate(testId, {
+      onSuccess: () => void navigate(`/tests/${testId}`),
+      onError: (error) => {
+        if (error instanceof ApiError && error.code === 'test_form_incomplete') {
+          void navigate(`/tests/${testId}/form`)
+        }
+      },
+    })
   }
 
   const columns = board.data.columns
@@ -91,6 +110,9 @@ export function BoardPage() {
         </Label>
       </div>
 
+      {toDesign.error instanceof ApiError && toDesign.error.code !== 'test_form_incomplete' ? (
+        <Alert>{toDesign.error.message}</Alert>
+      ) : null}
       {total === 0 ? (
         <p className="text-sm text-muted-foreground">
           {t(teamId || mine || waiting ? 'tests.nothingFound' : 'tests.empty')}
@@ -100,14 +122,34 @@ export function BoardPage() {
           {COLUMNS.map((name) => {
             const column = columns.find((item) => item.column === name)
             return (
-              <section key={name} aria-label={t(`tests.columns.${name}`)} className="space-y-2">
+              // Колонка — цель перетаскивания мышью; с клавиатуры ту же идею двигает
+              // кнопка «В дизайн» на карточке, поэтому правило здесь не про доступность.
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+              <section
+                key={name}
+                aria-label={t(`tests.columns.${name}`)}
+                className="space-y-2"
+                onDragOver={(event) => {
+                  if (name === 'design' && dragged) event.preventDefault()
+                }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  if (name === 'design' && dragged) startDesign(dragged)
+                  setDragged(null)
+                }}
+              >
                 <h2 className="text-sm font-medium text-muted-foreground">
                   {t(`tests.columns.${name}`)} · {column?.count ?? 0}
                 </h2>
                 <ul className="space-y-2">
                   {(column?.tests ?? []).map((card) => (
                     <li key={card.id}>
-                      <BoardCard card={card} today={board.data.today} />
+                      <BoardCard
+                        card={card}
+                        today={board.data.today}
+                        onDrag={(dragging) => setDragged(dragging ? card.id : null)}
+                        onDesign={() => startDesign(card.id)}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -122,11 +164,22 @@ export function BoardPage() {
   )
 }
 
-function BoardCard({ card, today }: { card: TestCardRow; today: string }) {
+function BoardCard({
+  card,
+  today,
+  onDrag,
+  onDesign,
+}: {
+  card: TestCardRow
+  today: string
+  onDrag: (dragging: boolean) => void
+  onDesign: () => void
+}) {
   const { t, i18n } = useTranslation()
   const me = useMe()
   const nameOf = useMemberName()
-  const late = card.waiting_days > WAITING_ALERT_DAYS
+  // Двигать руками можно только свою идею: в дизайн её ведёт автор (S7).
+  const movable = card.status === 'backlog' && card.author_id === me.data?.id
   const holder = card.waiting_on.length > 0
 
   /**
@@ -141,7 +194,12 @@ function BoardCard({ card, today }: { card: TestCardRow; today: string }) {
   }
 
   return (
-    <Card>
+    <Card
+      draggable={movable}
+      onDragStart={movable ? () => onDrag(true) : undefined}
+      onDragEnd={movable ? () => onDrag(false) : undefined}
+      className={movable ? 'cursor-grab' : undefined}
+    >
       <CardContent className="space-y-2 p-3">
         <Link to={screenOf(card)} className="block font-medium hover:underline">
           {card.name}
@@ -168,9 +226,14 @@ function BoardCard({ card, today }: { card: TestCardRow; today: string }) {
         {card.change_pending ? (
           <p className="text-xs font-medium">{t('tests.card.changePending')}</p>
         ) : null}
-        <p className={`text-xs ${late ? 'text-destructive' : 'text-muted-foreground'}`}>
+        <p className={`text-xs ${card.overdue ? 'text-destructive' : 'text-muted-foreground'}`}>
           {t('tests.waiting', { count: card.waiting_days })}
         </p>
+        {movable ? (
+          <Button size="sm" variant="outline" onClick={onDesign}>
+            {t('tests.toDesign')}
+          </Button>
+        ) : null}
       </CardContent>
     </Card>
   )

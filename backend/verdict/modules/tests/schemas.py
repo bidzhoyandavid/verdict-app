@@ -145,6 +145,8 @@ class CardOut(BaseModel):
     # Просьба изменить план ждёт аналитика (15.3).
     change_pending: bool
     waiting_days: int
+    # Ход за кем-то дольше двух рабочих дней: красный бейдж S6.
+    overdue: bool
     status_changed_at: datetime
 
 

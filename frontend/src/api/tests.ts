@@ -29,9 +29,6 @@ export const COLUMNS: ColumnName[] = [
 /** Платформы формы S7: порядок как в ТЗ. */
 export const PLATFORMS: Platform[] = ['web', 'ios', 'android', 'backend', 'other']
 
-/** Карточка краснеет после двух дней ожидания (S6). */
-export const WAITING_ALERT_DAYS = 2
-
 export interface BoardFilter {
   teamId?: string
   mine?: boolean

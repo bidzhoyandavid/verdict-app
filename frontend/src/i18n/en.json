@@ -328,6 +328,7 @@
   "tests": {
     "title": "Tests",
     "add": "+ New test",
+    "toDesign": "To design",
     "addIdea": "+ Idea to backlog",
     "empty": "No tests yet. Create the first one — the form takes a minute.",
     "waiting_one": "Waiting {{count}} day",

@@ -2495,6 +2495,8 @@ export interface components {
             change_pending: boolean;
             /** Waiting Days */
             waiting_days: number;
+            /** Overdue */
+            overdue: boolean;
             /**
              * Status Changed At
              * Format: date-time
