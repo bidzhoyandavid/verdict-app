@@ -16,7 +16,7 @@ import { ChangeTable } from './ChangeTable'
 
 type Approval = Review['approvals'][number]
 
-/** История версий плана (S9, H1): кто, когда, что изменил и какое решение принято. */
+/** История версий плана (S9, H1, S17): кто, когда, что изменил и кто под чем подписался. */
 export function PlanHistory({ test, approvals }: { test: TestCard; approvals: Approval[] }) {
   const { t } = useTranslation()
   const versions = usePlanVersions(test.id)
@@ -83,7 +83,10 @@ function Version({
       </div>
       {decisions.map((decision) => (
         <p key={decision.id} className="whitespace-pre-wrap text-muted-foreground">
-          {t(`tests.history.${decision.decision}`, { name: nameOf(decision.reviewer_id) })}
+          {/* Под версией подписывают не только дизайн: вывод и изменение плана — тоже. */}
+          {t(`tests.history.${decision.kind}.${decision.decision}`, {
+            name: nameOf(decision.reviewer_id),
+          })}
           {decision.comment ? `: ${decision.comment}` : ''}
         </p>
       ))}

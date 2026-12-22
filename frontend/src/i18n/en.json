@@ -593,8 +593,18 @@
       "changes": "What changed",
       "changesOf": "What changed in version {{number}}",
       "same": "No differences from the previous version.",
-      "approved": "{{name}}: design approved",
-      "returned": "{{name}}: design returned"
+      "design": {
+        "approved": "{{name}}: design approved",
+        "returned": "{{name}}: design returned"
+      },
+      "conclusion": {
+        "approved": "{{name}}: conclusion approved",
+        "returned": "{{name}}: conclusion returned"
+      },
+      "plan_change": {
+        "approved": "{{name}}: plan change approved",
+        "returned": "{{name}}: plan change returned"
+      }
     },
     "sql": {
       "title": "Baseline SQL",
@@ -1068,6 +1078,9 @@
       "returnSend": "Return",
       "returnedBy": "Conclusion returned with a question — {{name}}",
       "returnedNext": "Take the question into account and run the analysis again: the new conclusion goes to review again."
+    },
+    "record": {
+      "title": "How the test went"
     },
     "decision": {
       "title": "Team decision",

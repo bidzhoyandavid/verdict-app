@@ -3,10 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  ANALYST_ID,
   DESIGN_ROUTES,
   type Handler,
   METRIC,
   ME,
+  PLAN_VERSION,
+  REVIEW,
   stubApi,
   stubEventSource,
   TEST_DETAIL,
@@ -433,5 +436,141 @@ describe('[stage8] решение команды (S14)', () => {
     expect(await screen.findByText(`Не выкатывать — ${ME.name}`)).toBeInTheDocument()
     expect(screen.getByText('Эффекта нет')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Зафиксировать решение' })).not.toBeInTheDocument()
+  })
+})
+
+describe('[stage8] карточка завершённого теста (S17)', () => {
+  const DECIDED = {
+    can_decide: false,
+    ship_needs_analyst: false,
+    duration_days: 14,
+    extension_pending: false,
+    history: [
+      {
+        id: 'dddddddd-4444-7ddd-8ddd-dddddddddddd',
+        kind: 'no_ship',
+        reason: 'Эффекта нет',
+        decided_by: { id: ME.id, name: ME.name },
+        analysis_run_id: RUN_ID,
+        plan_change_id: null,
+        created_at: '2026-12-22T12:00:00Z',
+      },
+    ],
+  }
+  const RUN = {
+    timezone: 'Europe/Moscow',
+    today: '2026-12-22',
+    planned_start: '2026-12-01',
+    started_on: '2026-12-01',
+    planned_stop: '2026-12-15',
+    duration_days: 14,
+    stopped_at: '2026-12-10T09:00:00Z',
+    stop_reason: 'harm',
+    stop_details: 'Упали платежи',
+    decision_overdue: false,
+    can_manage: false,
+    can_decide: false,
+    can_withdraw: false,
+    changes: [
+      {
+        id: 'c1',
+        status: 'returned',
+        reason: 'Продлить',
+        requested_by: ME.id,
+        base_number: 2,
+        number: 3,
+        version_id: 'v3',
+        planned_stop: '2027-01-04',
+        diff: [],
+        created_at: '2026-12-05T09:00:00Z',
+        closed_at: '2026-12-06T09:00:00Z',
+      },
+    ],
+  }
+  const TASK = {
+    revision: 2,
+    flag_key: 'green-button',
+    summary: 'Зелёная кнопка в варианте B',
+    logging: 'exposure: user_id, variant, ts',
+    acceptance: 'Флаг выключается без релиза',
+    parameters: null,
+    outdated: false,
+    can_edit: false,
+    updated_by: ME.id,
+    updated_at: '2026-12-01T10:00:00Z',
+  }
+  const approval = (kind: string, decision: string, comment: string) => ({
+    id: `${kind}-${decision}`,
+    kind,
+    decision,
+    reviewer_id: ANALYST_ID,
+    plan_version_id: PLAN_VERSION.id,
+    comment,
+    field_refs: [],
+    analysis_run_id: kind === 'conclusion' ? RUN_ID : null,
+    created_at: '2026-12-20T10:00:00Z',
+  })
+
+  function decided(): Record<string, Handler> {
+    return {
+      ...routes([], { status: 200, body: REPORT }),
+      [`GET ${API}`]: {
+        status: 200,
+        body: { ...TEST_IN_DESIGN, status: 'decided', can_edit: false },
+      },
+      [`GET ${API}/decision`]: { status: 200, body: DECIDED },
+      [`GET ${API}/run`]: { status: 200, body: RUN },
+      [`GET ${API}/dev-task`]: { status: 200, body: TASK },
+      [`GET ${API}/review`]: {
+        status: 200,
+        body: {
+          ...REVIEW,
+          approvals: [
+            approval('design', 'approved', ''),
+            approval('conclusion', 'returned', 'Почему без первых дней?'),
+            approval('conclusion', 'approved', ''),
+          ],
+        },
+      },
+    }
+  }
+
+  it('итог сверху, ход теста и задача — только для чтения', async () => {
+    stubEventSource()
+    stubApi(decided())
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText(`Не выкатывать — ${ME.name}`)).toBeInTheDocument()
+    expect(screen.getByText('Эффекта нет')).toBeInTheDocument()
+    // Решение — первым, до вердикта: карточку открывают ради итога.
+    const decision = screen.getByRole('heading', { name: 'Решение команды' })
+    const verdict = screen.getByLabelText('Вердикт')
+    expect(decision.compareDocumentPosition(verdict)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    const record = await screen.findByRole('region', { name: 'Ход теста' })
+    expect(await within(record).findByText('Сбой или вред')).toBeInTheDocument()
+    expect(within(record).getByText('Упали платежи')).toBeInTheDocument()
+    expect(within(record).getByText(/отказано/)).toBeInTheDocument()
+    expect(await within(record).findByText('Зелёная кнопка в варианте B')).toBeInTheDocument()
+
+    // Ни одной кнопки действия: ни решения, ни чата, ни правки задачи.
+    expect(screen.queryByRole('button', { name: 'Зафиксировать решение' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Сообщение ассистенту' })).not.toBeInTheDocument()
+    for (const field of within(record).getAllByRole('textbox')) {
+      expect(field.matches(':disabled, [readonly]')).toBe(true)
+    }
+  })
+
+  it('в истории плана видно, под чем подписались: дизайн, возврат и одобрение вывода', async () => {
+    stubEventSource()
+    stubApi(decided())
+    renderApp({ path: PATH })
+
+    const history = await screen.findByRole('list', { name: 'История плана' })
+    expect(await within(history).findByText('Борис: дизайн одобрен')).toBeInTheDocument()
+    expect(
+      within(history).getByText('Борис: вывод возвращён: Почему без первых дней?'),
+    ).toBeInTheDocument()
+    expect(within(history).getByText('Борис: вывод одобрен')).toBeInTheDocument()
   })
 })

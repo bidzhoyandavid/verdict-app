@@ -26,6 +26,7 @@ import { ApprovedPlan } from './ApprovedPlan'
 import { ChatPanel } from './ChatPanel'
 import { ConclusionPanel } from './ConclusionPanel'
 import { DecisionPanel } from './DecisionPanel'
+import { TestRecord } from './TestRecord'
 
 type Mode = 'team' | 'detailed'
 
@@ -33,7 +34,8 @@ type Mode = 'team' | 'detailed'
  * S12 и S12b. Отчёт по готовому анализу: вердикт простыми словами для
  * команды и подробный отчёт для аналитика. Числа — из прогона, экран их не
  * пересчитывает. Аналитику по умолчанию открывается «Подробно», остальным —
- * «Для команды»; переключиться может каждый.
+ * «Для команды»; переключиться может каждый. После решения тот же экран —
+ * карточка завершённого теста (S17): только чтение, плюс ход теста и задача.
  */
 export function ReportPage({ test }: { test: TestCard }) {
   const { t } = useTranslation()
@@ -44,6 +46,8 @@ export function ReportPage({ test }: { test: TestCard }) {
   // Спросить про отчёт и заказать проверку — пока вывод на проверке: потом
   // по нему уже решают, а не считают.
   const talking = test.status === 'conclusion_review'
+  // S17: после решения это карточка завершённого теста — итог сверху, ход теста снизу.
+  const closed = test.status === 'decided'
 
   const missing = report.error instanceof ApiError && report.error.status === 404
   return (
@@ -76,11 +80,10 @@ export function ReportPage({ test }: { test: TestCard }) {
 
       {report.data ? (
         <>
+          {closed ? <DecisionPanel test={test} report={report.data} /> : null}
           <VerdictCard report={report.data} />
           <ConclusionPanel testId={test.id} report={report.data} />
-          {test.status === 'concluded' || test.status === 'decided' ? (
-            <DecisionPanel test={test} report={report.data} />
-          ) : null}
+          {test.status === 'concluded' ? <DecisionPanel test={test} report={report.data} /> : null}
           {mode === 'team' ? (
             <TeamView report={report.data} />
           ) : (
@@ -94,6 +97,7 @@ export function ReportPage({ test }: { test: TestCard }) {
           </div>
         </>
       ) : null}
+      {closed ? <TestRecord test={test} /> : null}
       <ApprovedPlan test={test} />
     </div>
   )

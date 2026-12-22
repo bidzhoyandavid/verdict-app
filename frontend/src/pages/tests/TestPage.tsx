@@ -16,7 +16,7 @@ import { RunPage } from './RunPage'
 const LAUNCHED = new Set(['running', 'stopped_early', 'analysis_due'])
 /** Анализ начат или вывод вернули: прогоны (S11a, S11). */
 const ANALYSED = new Set(['analysis', 'conclusion_returned'])
-/** Анализ готов: отчёт (S12). Решение (S14) и карточка (S17) — следующие шаги этапа 8. */
+/** Анализ готов: отчёт (S12), решение (S14), после решения — карточка завершённого теста (S17). */
 const REPORTED = new Set(['conclusion_review', 'concluded', 'decided'])
 
 /**

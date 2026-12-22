@@ -84,7 +84,7 @@ export function RunPage({ test }: { test: TestCard }) {
   )
 }
 
-function Dates({ run, running }: { run: Run; running: boolean }) {
+export function Dates({ run, running }: { run: Run; running: boolean }) {
   const { t, i18n } = useTranslation()
   const day = (value: string | null) => (value ? formatDay(value, i18n.language) : '—')
   const rows: [string, string][] = [
