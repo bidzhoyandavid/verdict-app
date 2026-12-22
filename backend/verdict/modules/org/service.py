@@ -25,7 +25,7 @@ from verdict.modules.org.models import (
     User,
     UserStatus,
 )
-from verdict.modules.org.permissions import APPROVER_ROLES
+from verdict.modules.org.permissions import APPROVER_ROLES, MATRIX, Permission
 
 register_messages(
     {
@@ -155,6 +155,13 @@ async def company_zone(session: AsyncSession, company_id: uuid.UUID) -> ZoneInfo
     if company is None:
         raise NotFoundError("company")
     return ZoneInfo(company.timezone)
+
+
+async def active_user_ids_with(
+    session: AsyncSession, company_id: uuid.UUID, permission: Permission
+) -> list[uuid.UUID]:
+    """Действующие люди, чья роль даёт право: кому слать «нужно ваше действие»."""
+    return await repo.active_user_ids(session, company_id, MATRIX[permission])
 
 
 async def active_owner_ids(session: AsyncSession, company_id: uuid.UUID) -> list[uuid.UUID]:

@@ -183,7 +183,7 @@ async def analysis_confirmation_needed(
 async def conclusion_review_needed(
     session: AsyncSession, *, test: Test, reviewers: Sequence[uuid.UUID]
 ) -> None:
-    """Анализ готов — одобряющим команды (S11, S15); автор вывод не одобряет."""
+    """Анализ готов — подписавшему план (S11, S15, 15.4); автор вывод не одобряет."""
     await _send(
         session,
         test=test,

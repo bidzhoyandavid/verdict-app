@@ -1,0 +1,6 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+{% if reason == 'proposed' %}{{ actor_name or 'A colleague' }} proposed the metric "{{ metric_name }}" for the catalog. Check the description and accept or decline it.{% else %}The metric "{{ metric_name }}" has a new SQL version{% if actor_name %} by {{ actor_name }}{% endif %}. It is not checked yet: tests will not use it until an analyst checks it.{% endif %}
+
+
+Open the metric: {{ link }}

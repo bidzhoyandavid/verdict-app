@@ -596,7 +596,7 @@ async def _sql_before(
 
 
 async def finish(session: AsyncSession, *, run: AnalysisRun, actor_id: uuid.UUID | None) -> None:
-    """Прогон готов: тест — на проверку вывода, одобряющим — письмо (S11, S15).
+    """Прогон готов: тест — на проверку вывода, подписавшему план — письмо (S11, S15).
 
     Повторный анализ после возврата вывода идёт из «вывод возвращён» — оттуда
     тот же путь на проверку.
@@ -614,8 +614,11 @@ async def finish(session: AsyncSession, *, run: AnalysisRun, actor_id: uuid.UUID
         actor_id=actor_id,
         details={"analysis_run_id": str(run.id)},
     )
+    # Одобрить вывод может только подписавший план (15.4: «тот же аналитик, если
+    # доступен»), и письмо — ему: остальным одобряющим сделать по нему нечего.
+    # Ушёл из пула — `plan_signers` отдаёт всех действующих одобряющих.
     await letters.conclusion_review_needed(
-        session, test=test, reviewers=await review.eligible_reviewers(session, test=test)
+        session, test=test, reviewers=await review.plan_signers(session, test=test)
     )
 
 

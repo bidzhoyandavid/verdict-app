@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 
 import { ApiError } from '@/api/client'
 import { type Metric, useMetricAction, useMetrics } from '@/api/catalog'
@@ -29,7 +30,9 @@ export function MetricsPage() {
   const accept = useMetricAction('accept')
   const archive = useMetricAction('archive')
 
-  const [openMetricId, setOpenMetricId] = useState<string | null>(null)
+  // Ссылка из письма «Метрике нужна проверка» (S15) открывает карточку сразу.
+  const [params, setParams] = useSearchParams()
+  const [openMetricId, setOpenMetricId] = useState<string | null>(() => params.get('metric'))
   const [draft, setDraft] = useState<MetricDraft | null>(null)
 
   if (!metrics.data) {
@@ -99,6 +102,7 @@ export function MetricsPage() {
           if (!open) {
             setDraft(null)
             setOpenMetricId(null)
+            if (params.has('metric')) setParams({}, { replace: true })
           }
         }}
       />
