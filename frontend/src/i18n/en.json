@@ -1101,6 +1101,17 @@
       "returnedBy": "Conclusion returned with a question — {{name}}",
       "returnedNext": "Take the question into account and run the analysis again: the new conclusion goes to review again."
     },
+    "timeline": {
+      "title": "Full history",
+      "system": "System",
+      "version": "Plan version {{number}} — {{name}}",
+      "analysis": "Analysis by plan — {{name}}",
+      "check": "Check from the report — {{name}}",
+      "queries_one": "{{count}} query",
+      "queries_few": "{{count}} queries",
+      "queries_many": "{{count}} queries",
+      "queries_other": "{{count}} queries"
+    },
     "record": {
       "title": "How the test went"
     },

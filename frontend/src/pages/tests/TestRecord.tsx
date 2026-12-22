@@ -5,10 +5,11 @@ import { type TestCard, useDevTask, useRun } from '@/api/tests'
 import { ChangeRequests } from './ChangeRequests'
 import { DevTaskPanel } from './DevTaskPanel'
 import { Dates } from './RunPage'
+import { TestTimeline } from './TestTimeline'
 
 /**
  * S17. Как шёл завершённый тест: даты и досрочная остановка, просьбы изменить
- * план и чем они кончились, задача на разработку. Всё только для чтения: после
+ * план и чем они кончились, задача на разработку, полная история (H1). Всё только для чтения: после
  * решения сервер правок не принимает, и форма задачи это знает по `can_edit`.
  */
 export function TestRecord({ test }: { test: TestCard }) {
@@ -29,6 +30,7 @@ export function TestRecord({ test }: { test: TestCard }) {
           <DevTaskPanel test={test} task={task.data} edits={{}} onEdits={() => undefined} />
         ) : null}
       </div>
+      <TestTimeline testId={test.id} />
     </section>
   )
 }

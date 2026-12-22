@@ -9,15 +9,15 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter
 
 from verdict.modules.auth.deps import DbSession
-from verdict.modules.history import service
-from verdict.modules.history.schemas import HistoryOut
-from verdict.modules.tests.deps import ViewTests, visible_team_ids
+from verdict.modules.history import service, timeline
+from verdict.modules.history.schemas import HistoryOut, TimelineEventOut
+from verdict.modules.tests.deps import ViewTests, VisibleTest, visible_team_ids
 from verdict.modules.tests.models import DecisionKind
 
-router = APIRouter(prefix="/history", tags=["history"])
+router = APIRouter(tags=["history"])
 
 
-@router.get("", response_model=HistoryOut)
+@router.get("/history", response_model=HistoryOut)
 async def history(
     session: DbSession,
     principal: ViewTests,
@@ -43,3 +43,9 @@ async def history(
             date_to=date_to,
         ),
     )
+
+
+@router.get("/tests/{test_id}/timeline", response_model=list[TimelineEventOut])
+async def test_timeline(test: VisibleTest, session: DbSession) -> list[TimelineEventOut]:
+    """Полная история теста (H1, S17) — всем, кто видит тест."""
+    return await timeline.timeline(session, test=test)

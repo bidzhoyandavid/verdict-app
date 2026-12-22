@@ -439,102 +439,104 @@ describe('[stage8] решение команды (S14)', () => {
   })
 })
 
+// --- S17: решённый тест, общий для этапов 8 и 9 ---
+
+const DECIDED = {
+  can_decide: false,
+  ship_needs_analyst: false,
+  duration_days: 14,
+  extension_pending: false,
+  history: [
+    {
+      id: 'dddddddd-4444-7ddd-8ddd-dddddddddddd',
+      kind: 'no_ship',
+      reason: 'Эффекта нет',
+      decided_by: { id: ME.id, name: ME.name },
+      analysis_run_id: RUN_ID,
+      plan_change_id: null,
+      created_at: '2026-12-22T12:00:00Z',
+    },
+  ],
+}
+const RUN = {
+  timezone: 'Europe/Moscow',
+  today: '2026-12-22',
+  planned_start: '2026-12-01',
+  started_on: '2026-12-01',
+  planned_stop: '2026-12-15',
+  duration_days: 14,
+  stopped_at: '2026-12-10T09:00:00Z',
+  stop_reason: 'harm',
+  stop_details: 'Упали платежи',
+  decision_overdue: false,
+  can_manage: false,
+  can_decide: false,
+  can_withdraw: false,
+  changes: [
+    {
+      id: 'c1',
+      status: 'returned',
+      reason: 'Продлить',
+      requested_by: ME.id,
+      base_number: 2,
+      number: 3,
+      version_id: 'v3',
+      planned_stop: '2027-01-04',
+      diff: [],
+      created_at: '2026-12-05T09:00:00Z',
+      closed_at: '2026-12-06T09:00:00Z',
+    },
+  ],
+}
+const TASK = {
+  revision: 2,
+  flag_key: 'green-button',
+  summary: 'Зелёная кнопка в варианте B',
+  logging: 'exposure: user_id, variant, ts',
+  acceptance: 'Флаг выключается без релиза',
+  parameters: null,
+  outdated: false,
+  can_edit: false,
+  updated_by: ME.id,
+  updated_at: '2026-12-01T10:00:00Z',
+}
+const approval = (kind: string, decision: string, comment: string) => ({
+  id: `${kind}-${decision}`,
+  kind,
+  decision,
+  reviewer_id: ANALYST_ID,
+  plan_version_id: PLAN_VERSION.id,
+  comment,
+  field_refs: [],
+  analysis_run_id: kind === 'conclusion' ? RUN_ID : null,
+  created_at: '2026-12-20T10:00:00Z',
+})
+
+function decided(): Record<string, Handler> {
+  return {
+    ...routes([], { status: 200, body: REPORT }),
+    [`GET ${API}`]: {
+      status: 200,
+      body: { ...TEST_IN_DESIGN, status: 'decided', can_edit: false },
+    },
+    [`GET ${API}/decision`]: { status: 200, body: DECIDED },
+    [`GET ${API}/run`]: { status: 200, body: RUN },
+    [`GET ${API}/dev-task`]: { status: 200, body: TASK },
+    [`GET ${API}/review`]: {
+      status: 200,
+      body: {
+        ...REVIEW,
+        approvals: [
+          approval('design', 'approved', ''),
+          approval('conclusion', 'returned', 'Почему без первых дней?'),
+          approval('conclusion', 'approved', ''),
+        ],
+      },
+    },
+  }
+}
+
 describe('[stage8] карточка завершённого теста (S17)', () => {
-  const DECIDED = {
-    can_decide: false,
-    ship_needs_analyst: false,
-    duration_days: 14,
-    extension_pending: false,
-    history: [
-      {
-        id: 'dddddddd-4444-7ddd-8ddd-dddddddddddd',
-        kind: 'no_ship',
-        reason: 'Эффекта нет',
-        decided_by: { id: ME.id, name: ME.name },
-        analysis_run_id: RUN_ID,
-        plan_change_id: null,
-        created_at: '2026-12-22T12:00:00Z',
-      },
-    ],
-  }
-  const RUN = {
-    timezone: 'Europe/Moscow',
-    today: '2026-12-22',
-    planned_start: '2026-12-01',
-    started_on: '2026-12-01',
-    planned_stop: '2026-12-15',
-    duration_days: 14,
-    stopped_at: '2026-12-10T09:00:00Z',
-    stop_reason: 'harm',
-    stop_details: 'Упали платежи',
-    decision_overdue: false,
-    can_manage: false,
-    can_decide: false,
-    can_withdraw: false,
-    changes: [
-      {
-        id: 'c1',
-        status: 'returned',
-        reason: 'Продлить',
-        requested_by: ME.id,
-        base_number: 2,
-        number: 3,
-        version_id: 'v3',
-        planned_stop: '2027-01-04',
-        diff: [],
-        created_at: '2026-12-05T09:00:00Z',
-        closed_at: '2026-12-06T09:00:00Z',
-      },
-    ],
-  }
-  const TASK = {
-    revision: 2,
-    flag_key: 'green-button',
-    summary: 'Зелёная кнопка в варианте B',
-    logging: 'exposure: user_id, variant, ts',
-    acceptance: 'Флаг выключается без релиза',
-    parameters: null,
-    outdated: false,
-    can_edit: false,
-    updated_by: ME.id,
-    updated_at: '2026-12-01T10:00:00Z',
-  }
-  const approval = (kind: string, decision: string, comment: string) => ({
-    id: `${kind}-${decision}`,
-    kind,
-    decision,
-    reviewer_id: ANALYST_ID,
-    plan_version_id: PLAN_VERSION.id,
-    comment,
-    field_refs: [],
-    analysis_run_id: kind === 'conclusion' ? RUN_ID : null,
-    created_at: '2026-12-20T10:00:00Z',
-  })
-
-  function decided(): Record<string, Handler> {
-    return {
-      ...routes([], { status: 200, body: REPORT }),
-      [`GET ${API}`]: {
-        status: 200,
-        body: { ...TEST_IN_DESIGN, status: 'decided', can_edit: false },
-      },
-      [`GET ${API}/decision`]: { status: 200, body: DECIDED },
-      [`GET ${API}/run`]: { status: 200, body: RUN },
-      [`GET ${API}/dev-task`]: { status: 200, body: TASK },
-      [`GET ${API}/review`]: {
-        status: 200,
-        body: {
-          ...REVIEW,
-          approvals: [
-            approval('design', 'approved', ''),
-            approval('conclusion', 'returned', 'Почему без первых дней?'),
-            approval('conclusion', 'approved', ''),
-          ],
-        },
-      },
-    }
-  }
-
   it('итог сверху, ход теста и задача — только для чтения', async () => {
     stubEventSource()
     stubApi(decided())
@@ -572,5 +574,91 @@ describe('[stage8] карточка завершённого теста (S17)', 
       within(history).getByText('Борис: вывод возвращён: Почему без первых дней?'),
     ).toBeInTheDocument()
     expect(within(history).getByText('Борис: вывод одобрен')).toBeInTheDocument()
+  })
+})
+
+describe('[stage9] полная история теста (H1, S17)', () => {
+  const SECOND_RUN = 'aaaaaaaa-2222-7aaa-8aaa-aaaaaaaaaaaa'
+  const event = (kind: string, at: string, fields: Record<string, unknown>) => ({
+    id: `${kind}-${at}`,
+    kind,
+    at,
+    actor_id: ANALYST_ID,
+    plan_version: null,
+    approval_kind: null,
+    approval_decision: null,
+    comment: '',
+    run_id: null,
+    purpose: null,
+    status: null,
+    verdict: null,
+    request: '',
+    queries: [],
+    decision: null,
+    reason: '',
+    ...fields,
+  })
+  const TIMELINE = [
+    event('plan_version', '2026-11-20T10:00:00Z', { plan_version: 2 }),
+    event('approval', '2026-11-21T10:00:00Z', {
+      approval_kind: 'design',
+      approval_decision: 'approved',
+      plan_version: 2,
+    }),
+    event('analysis', '2026-12-16T10:00:00Z', {
+      run_id: RUN_ID,
+      purpose: 'analysis',
+      status: 'done',
+      verdict: 'no_effect',
+      queries: [{ id: 'q1', status: 'done', sql: SQL }],
+    }),
+    event('approval', '2026-12-17T10:00:00Z', {
+      approval_kind: 'conclusion',
+      approval_decision: 'returned',
+      comment: 'Почему без первых дней?',
+      run_id: RUN_ID,
+    }),
+    event('analysis', '2026-12-18T10:00:00Z', {
+      run_id: SECOND_RUN,
+      purpose: 'analysis',
+      status: 'done',
+      verdict: 'no_effect',
+    }),
+    event('approval', '2026-12-19T10:00:00Z', {
+      approval_kind: 'conclusion',
+      approval_decision: 'approved',
+      run_id: SECOND_RUN,
+    }),
+    event('decision', '2026-12-22T12:00:00Z', {
+      actor_id: ME.id,
+      decision: 'no_ship',
+      reason: 'Эффекта нет',
+      run_id: SECOND_RUN,
+    }),
+  ]
+
+  it('оба прогона, возврат с вопросом, запросы и решение — по порядку', async () => {
+    stubEventSource()
+    stubApi({ ...decided(), [`GET ${API}/timeline`]: { status: 200, body: TIMELINE } })
+    const user = userEvent.setup()
+    renderApp({ path: PATH })
+
+    const list = await screen.findByRole('list', { name: 'Полная история' })
+    const items = await within(list).findAllByRole('listitem')
+    expect(items).toHaveLength(TIMELINE.length)
+    expect(items[0]).toHaveTextContent('Версия плана 2 — Борис')
+    expect(items[1]).toHaveTextContent('Борис: дизайн одобрен')
+    expect(items[2]).toHaveTextContent('Анализ по плану — Борис · готов · Эффекта нет')
+    expect(items[3]).toHaveTextContent('Борис: вывод возвращён')
+    expect(items[3]).toHaveTextContent('Почему без первых дней?')
+    expect(items[4]).toHaveTextContent('Анализ по плану — Борис')
+    expect(items[5]).toHaveTextContent('Борис: вывод одобрен')
+    expect(items[6]).toHaveTextContent(`Не выкатывать — ${ME.name}`)
+    expect(items[6]).toHaveTextContent('Эффекта нет')
+
+    // Выполненный SQL — под спойлером у своего прогона, только у первого.
+    expect(within(items[4]!).queryByText('1 запрос')).not.toBeInTheDocument()
+    await user.click(within(items[2]!).getByText('1 запрос'))
+    expect(within(items[2]!).getByText(/FROM shop\.orders/)).toBeVisible()
   })
 })

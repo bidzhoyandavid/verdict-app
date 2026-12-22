@@ -2075,6 +2075,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Test Timeline
+         * @description Полная история теста (H1, S17) — всем, кто видит тест.
+         */
+        get: operations["test_timeline_api_v1_tests__test_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4547,6 +4567,79 @@ export interface components {
          * @enum {string}
          */
         TestStatus: "backlog" | "design" | "design_returned" | "design_review" | "approved" | "running" | "stopped_early" | "analysis_due" | "analysis" | "conclusion_review" | "conclusion_returned" | "concluded" | "decided";
+        /**
+         * TimelineEventOut
+         * @description Событие полной истории теста (H1, S17). Поля — по виду события, прочие пусты.
+         */
+        TimelineEventOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "plan_version" | "approval" | "analysis" | "decision";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Actor Id */
+            actor_id: string | null;
+            /** Plan Version */
+            plan_version?: number | null;
+            /** Approval Kind */
+            approval_kind?: string | null;
+            /** Approval Decision */
+            approval_decision?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Purpose */
+            purpose?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Verdict */
+            verdict?: string | null;
+            /**
+             * Request
+             * @default
+             */
+            request: string;
+            /**
+             * Queries
+             * @default []
+             */
+            queries: components["schemas"]["TimelineQueryOut"][];
+            decision?: components["schemas"]["DecisionKind"] | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /**
+         * TimelineQueryOut
+         * @description Выполненный запрос прогона: SQL — тот, что ушёл в хранилище (шаблон, без значений).
+         */
+        TimelineQueryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+            /** Sql */
+            sql: string;
+        };
         /**
          * Turn
          * @description Чей ход (раздел 5, «Кто действует»): от этого — «у кого сейчас» и «Ждут меня».
@@ -8679,6 +8772,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_timeline_api_v1_tests__test_id__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEventOut"][];
                 };
             };
             /** @description Validation Error */

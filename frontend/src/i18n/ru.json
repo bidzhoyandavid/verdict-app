@@ -1101,6 +1101,17 @@
       "returnedBy": "Вывод возвращён с вопросом — {{name}}",
       "returnedNext": "Учтите вопрос и запустите анализ заново: новый вывод снова уйдёт на проверку."
     },
+    "timeline": {
+      "title": "Полная история",
+      "system": "Система",
+      "version": "Версия плана {{number}} — {{name}}",
+      "analysis": "Анализ по плану — {{name}}",
+      "check": "Проверка из отчёта — {{name}}",
+      "queries_one": "{{count}} запрос",
+      "queries_few": "{{count}} запроса",
+      "queries_many": "{{count}} запросов",
+      "queries_other": "{{count}} запроса"
+    },
     "record": {
       "title": "Ход теста"
     },

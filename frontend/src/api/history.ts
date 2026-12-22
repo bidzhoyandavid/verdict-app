@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { request } from './client'
 import type { components } from './schema'
+import { TESTS_KEY } from './tests'
 
 export type History = components['schemas']['HistoryOut']
 export type HistoryRow = History['rows'][number]
@@ -37,5 +38,17 @@ export function useHistory(filter: HistoryFilter) {
       request<History>(`/history${query ? `?${query}` : ''}`, { locale: i18n.language, signal }),
     // Пока печатают в поиске, таблица не мигает пустотой между ответами.
     placeholderData: keepPreviousData,
+  })
+}
+
+export type TimelineEvent = components['schemas']['TimelineEventOut']
+
+/** H1: полная история теста одной лентой — для карточки завершённого теста (S17). */
+export function useTimeline(testId: string) {
+  const { i18n } = useTranslation()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'timeline'],
+    queryFn: ({ signal }) =>
+      request<TimelineEvent[]>(`/tests/${testId}/timeline`, { locale: i18n.language, signal }),
   })
 }
