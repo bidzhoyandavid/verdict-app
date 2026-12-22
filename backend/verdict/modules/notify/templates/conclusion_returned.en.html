@@ -1,0 +1,12 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'A colleague' }} returned the conclusion of the test "{{ test_name }}" with a question.</p>
+  <p>Question:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
+  <p>Answer it with a new analysis: take the question into account and run the analysis again.</p>
+  {% with label = 'Open the analysis' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You get this email because you are the author of the test.
+{% endblock %}

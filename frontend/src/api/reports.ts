@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { request } from './client'
+import { type Payload, request } from './client'
 import type { components } from './schema'
 import { TESTS_KEY } from './tests'
 
@@ -9,6 +9,9 @@ export type Report = components['schemas']['ReportOut']
 export type ReportMetric = Report['metrics'][number]
 export type ReportQuery = Report['queries'][number]
 export type DataDeviation = Report['data_deviations'][number]
+export type ConclusionReview = Report['review']
+export type ConclusionIn = Payload<'/api/v1/tests/{test_id}/conclusion/approve', 'post'>
+export type ConclusionReturnIn = Payload<'/api/v1/tests/{test_id}/conclusion/return', 'post'>
 
 /** Plotly-фигура с бэкенда: экран её только рисует. */
 export interface Figure {
@@ -76,4 +79,23 @@ export function useReport(testId: string) {
       request<Report>(`/tests/${testId}/report`, { locale: i18n.language, signal }),
     retry: false,
   })
+}
+
+/** Решение по выводу (S12): статус теста меняется — перечитать карточку и отчёт. */
+function useConclusionAction<In>(path: string) {
+  const { i18n } = useTranslation()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: In) =>
+      request<unknown>(path, { method: 'POST', body, locale: i18n.language }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+export function useApproveConclusion(testId: string) {
+  return useConclusionAction<ConclusionIn>(`/tests/${testId}/conclusion/approve`)
+}
+
+export function useReturnConclusion(testId: string) {
+  return useConclusionAction<ConclusionReturnIn>(`/tests/${testId}/conclusion/return`)
 }

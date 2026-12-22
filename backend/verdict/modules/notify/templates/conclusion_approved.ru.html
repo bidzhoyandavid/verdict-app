@@ -1,0 +1,13 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'Коллега' }} одобрил(а) вывод по тесту «{{ test_name }}». Теперь решение за вами: выкатить, не выкатывать или продлить тест.</p>
+  {% if comment %}
+  <p>Комментарий аналитика:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
+  {% endif %}
+  {% with label = 'Принять решение' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  Письмо пришло, потому что вы автор теста.
+{% endblock %}

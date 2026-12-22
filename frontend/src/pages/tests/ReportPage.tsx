@@ -24,6 +24,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { describe, fact, format, impactText, type T } from './AnalysisPage'
 import { ApprovedPlan } from './ApprovedPlan'
 import { ChatPanel } from './ChatPanel'
+import { ConclusionPanel } from './ConclusionPanel'
 
 type Mode = 'team' | 'detailed'
 
@@ -75,6 +76,7 @@ export function ReportPage({ test }: { test: TestCard }) {
       {report.data ? (
         <>
           <VerdictCard report={report.data} />
+          <ConclusionPanel testId={test.id} report={report.data} />
           {mode === 'team' ? (
             <TeamView report={report.data} />
           ) : (

@@ -1,0 +1,13 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'A colleague' }} approved the conclusion of the test "{{ test_name }}". The decision is yours now: ship, do not ship, or extend the test.</p>
+  {% if comment %}
+  <p>Analyst's comment:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
+  {% endif %}
+  {% with label = 'Make the decision' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You get this email because you are the author of the test.
+{% endblock %}

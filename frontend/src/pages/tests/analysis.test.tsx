@@ -352,3 +352,37 @@ describe('[stage8] агент предупреждает о расхождени
     expect(screen.getByRole('group', { name: 'Много пустых значений метрики' })).toBeVisible()
   })
 })
+
+describe('[stage8] вывод возвращён с вопросом', () => {
+  it('на S11a виден вопрос аналитика и что делать дальше', async () => {
+    stubEventSource()
+    stubApi(
+      routes('conclusion_returned', [run({ status: 'done' })], {
+        [`GET ${API}/report`]: {
+          status: 200,
+          body: {
+            review: {
+              reviewers: [],
+              can_decide: false,
+              needs_early_confirmation: false,
+              history: [
+                {
+                  decision: 'returned',
+                  comment: 'Проверьте iOS отдельно',
+                  reviewer: { id: ME.id, name: 'Борис' },
+                  run_id: null,
+                  created_at: '2026-12-21T12:00:00Z',
+                },
+              ],
+            },
+          },
+        },
+      }),
+    )
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText('Вывод возвращён с вопросом — Борис')).toBeInTheDocument()
+    expect(screen.getByText('Проверьте iOS отдельно')).toBeInTheDocument()
+    expect(screen.getByText(/запустите анализ заново/)).toBeInTheDocument()
+  })
+})

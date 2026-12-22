@@ -1049,6 +1049,25 @@
           "cancelled": "Not started: the query was refused"
         }
       }
+    },
+    "conclusion": {
+      "title": "Conclusion review",
+      "reviewers": "Reviewer: {{names}}",
+      "decisions": {
+        "approved": "Conclusion approved — {{name}}",
+        "returned": "Conclusion returned with a question — {{name}}"
+      },
+      "approve": "Approve the conclusion",
+      "return": "Return with a question",
+      "approveTitle": "Approve the conclusion",
+      "approveHint": "You sign the numbers of this report. The author gets an email and decides: ship, do not ship, or extend.",
+      "confirmEarly": "The test was stopped early. I confirm the ship verdict anyway.",
+      "returnTitle": "Return with a question",
+      "returnHint": "The author answers with a new analysis; it comes back to you for review.",
+      "question": "Question about the analysis",
+      "returnSend": "Return",
+      "returnedBy": "Conclusion returned with a question — {{name}}",
+      "returnedNext": "Take the question into account and run the analysis again: the new conclusion goes to review again."
     }
   }
 }

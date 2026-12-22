@@ -373,12 +373,22 @@ class Approval(IdMixin, Base):
     comment: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Имена полей плана, к которым относится возврат (S9b-2): их подсветит S8.
     field_refs: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    # Вывод одобряют по конкретному прогону: числа, которые аналитик видел (этап 8).
+    analysis_run_id: Mapped[uuid.UUID | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     __table_args__ = (
         CheckConstraint(_check_in("kind", ApprovalKind), name="kind"),
+        CheckConstraint(
+            "(kind = 'conclusion') = (analysis_run_id IS NOT NULL)", name="conclusion_has_run"
+        ),
+        ForeignKeyConstraint(
+            ["analysis_run_id", "test_id", "company_id"],
+            ["analysis_run.id", "analysis_run.test_id", "analysis_run.company_id"],
+            name="fk_approval_analysis_run",
+        ),
         CheckConstraint(_check_in("decision", ApprovalDecision), name="decision"),
         CheckConstraint("decision = 'approved' OR comment <> ''", name="return_has_comment"),
         ForeignKeyConstraint(

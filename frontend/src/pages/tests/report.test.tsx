@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -125,6 +125,12 @@ const REPORT = {
   ],
   charts: { [`effect:${METRIC.id}`]: FIGURE },
   extra_checks: [] as unknown[],
+  review: {
+    reviewers: [ANALYST],
+    can_decide: false,
+    needs_early_confirmation: false,
+    history: [] as unknown[],
+  },
 }
 
 const CHECK = {
@@ -253,6 +259,87 @@ describe('[stage8] отчёт (S12, S12b)', () => {
     expect(within(screen.getByLabelText('Вердикт')).getByText('Раскатывать')).toBeInTheDocument()
     // Пока вывод на проверке, про отчёт можно спросить ассистента.
     expect(screen.getByRole('textbox', { name: 'Сообщение ассистенту' })).toBeInTheDocument()
+  })
+
+  it('подписавший план одобряет вывод; «выкатывать» после досрочной — с подтверждением', async () => {
+    stubEventSource()
+    const calls = stubApi({
+      ...routes(['tests.review'], {
+        status: 200,
+        body: {
+          ...REPORT,
+          review: { ...REPORT.review, can_decide: true, needs_early_confirmation: true },
+        },
+      }),
+      [`POST ${API}/conclusion/approve`]: { status: 200, body: {} },
+    })
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText('Проверяет: Борис')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Одобрить вывод' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const send = dialog.getByRole('button', { name: 'Одобрить вывод' })
+    expect(send).toBeDisabled()
+    await userEvent.click(dialog.getByRole('checkbox'))
+    await userEvent.click(send)
+    await waitFor(() =>
+      expect(calls.find((call) => call.path.endsWith('/conclusion/approve'))?.body).toEqual({
+        run_id: RUN_ID,
+        comment: '',
+        confirm_early_ship: true,
+      }),
+    )
+  })
+
+  it('возврат с вопросом: вопрос обязателен и виден в истории', async () => {
+    stubEventSource()
+    const calls = stubApi({
+      ...routes(['tests.review'], {
+        status: 200,
+        body: {
+          ...REPORT,
+          review: {
+            ...REPORT.review,
+            can_decide: true,
+            history: [
+              {
+                decision: 'returned',
+                comment: 'Проверьте iOS отдельно',
+                reviewer: ANALYST,
+                run_id: RUN_ID,
+                created_at: '2026-12-21T12:00:00Z',
+              },
+            ],
+          },
+        },
+      }),
+      [`POST ${API}/conclusion/return`]: { status: 200, body: {} },
+    })
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText('Вывод возвращён с вопросом — Борис')).toBeInTheDocument()
+    expect(screen.getByText('Проверьте iOS отдельно')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Вернуть с вопросом' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: 'Вернуть' })).toBeDisabled()
+    await userEvent.type(dialog.getByLabelText('Вопрос к анализу'), 'А без выбросов?')
+    await userEvent.click(dialog.getByRole('button', { name: 'Вернуть' }))
+    await waitFor(() =>
+      expect(calls.find((call) => call.path.endsWith('/conclusion/return'))?.body).toEqual({
+        run_id: RUN_ID,
+        comment: 'А без выбросов?',
+      }),
+    )
+  })
+
+  it('продакт не видит кнопок решения по выводу', async () => {
+    stubEventSource()
+    stubApi(routes([], { status: 200, body: REPORT }))
+    renderApp({ path: PATH })
+
+    await screen.findByLabelText('Вердикт')
+    expect(screen.getByText('Проверка вывода')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Одобрить вывод' })).not.toBeInTheDocument()
   })
 
   it('пока анализа нет — честное «появится позже», а не ошибка', async () => {

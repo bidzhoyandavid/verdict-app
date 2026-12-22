@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class PersonOut(BaseModel):
@@ -80,6 +80,37 @@ class ExtraCheckOut(BaseModel):
     error_code: str
 
 
+class ConclusionDecisionOut(BaseModel):
+    """Решение по выводу: возврат с вопросом или одобрение — с тем, кто решил."""
+
+    decision: str
+    comment: str
+    reviewer: PersonOut | None
+    run_id: uuid.UUID | None
+    created_at: datetime
+
+
+class ConclusionReviewOut(BaseModel):
+    """Проверка вывода (S12): кто проверяет, может ли смотрящий решить, история."""
+
+    reviewers: list[PersonOut]
+    can_decide: bool
+    needs_early_confirmation: bool
+    history: list[ConclusionDecisionOut]
+
+
+class ConclusionIn(BaseModel):
+    run_id: uuid.UUID
+    comment: str = Field(default="", max_length=4000)
+    # «Выкатывать» после досрочной остановки — только явным решением аналитика.
+    confirm_early_ship: bool = False
+
+
+class ConclusionReturnIn(BaseModel):
+    run_id: uuid.UUID
+    comment: str = Field(min_length=1, max_length=4000)
+
+
 class ReportOut(BaseModel):
     run_id: uuid.UUID
     test_id: uuid.UUID
@@ -102,6 +133,7 @@ class ReportOut(BaseModel):
     data_deviations: list[DataDeviationOut]
     queries: list[ReportQueryOut]
     extra_checks: list[ExtraCheckOut]
+    review: ConclusionReviewOut
     # Plotly JSON: `effect:<metric>`, `cumulative:<metric>`, `daily:<metric>`,
     # `distribution:<metric>`, `segments:<n>`.
     charts: dict[str, dict[str, Any]]

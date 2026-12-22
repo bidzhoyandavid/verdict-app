@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.config import Settings
 from verdict.core.errors import AppError, NotFoundError
+from verdict.modules.analysis import conclusion
 from verdict.modules.analysis import service as analysis
 from verdict.modules.analysis.models import AnalysisStatus
 from verdict.modules.assistant.tools import ToolCallContext
@@ -147,6 +148,12 @@ async def prompt_state(session: AsyncSession, *, test: Test) -> dict[str, Any]:
                 ],
             }
             if draft is not None
+            else None
+        ),
+        # Аналитик вернул вывод с вопросом: на него отвечает повторный анализ.
+        "returned_question": (
+            question.comment
+            if (question := await conclusion.open_question(session, test=test)) is not None
             else None
         ),
         "current_run": _run_state(current)

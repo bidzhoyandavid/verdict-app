@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import ConflictError, NotFoundError, register_messages
-from verdict.modules.analysis import extra
+from verdict.modules.analysis import conclusion, extra
 from verdict.modules.analysis import service as analysis
 from verdict.modules.analysis.models import (
     AnalysisPurpose,
@@ -28,6 +28,8 @@ from verdict.modules.files import service as files
 from verdict.modules.org import service as org
 from verdict.modules.reports import charts, explain
 from verdict.modules.reports.schemas import (
+    ConclusionDecisionOut,
+    ConclusionReviewOut,
     DataDeviationOut,
     ExtraCheckOut,
     PersonOut,
@@ -35,6 +37,7 @@ from verdict.modules.reports.schemas import (
     ReportOut,
     ReportQueryOut,
 )
+from verdict.modules.tests import service as tests
 
 register_messages(
     {
@@ -72,7 +75,9 @@ async def find_run(
     raise NotFoundError()
 
 
-async def build(session: AsyncSession, *, run: AnalysisRun, locale: str) -> ReportOut:
+async def build(
+    session: AsyncSession, *, run: AnalysisRun, locale: str, actor_id: uuid.UUID
+) -> ReportOut:
     results = run.results or {}
     people = {
         member.user.id: member.user.name
@@ -115,6 +120,31 @@ async def build(session: AsyncSession, *, run: AnalysisRun, locale: str) -> Repo
             )
         ],
         charts=_charts(results, names, locale),
+        review=await _review(session, run=run, actor_id=actor_id, person=person),
+    )
+
+
+async def _review(
+    session: AsyncSession, *, run: AnalysisRun, actor_id: uuid.UUID, person: Any
+) -> ConclusionReviewOut:
+    test = await tests.get_test(session, company_id=run.company_id, test_id=run.test_id)
+    found = await conclusion.standing(session, test=test, run=run, actor_id=actor_id)
+    latest = await extra.latest_analysis(session, company_id=run.company_id, test_id=run.test_id)
+    return ConclusionReviewOut(
+        reviewers=[person(user_id) for user_id in found.reviewer_ids],
+        # Решают по последнему анализу: старый отчёт — только для чтения.
+        can_decide=found.can_decide and latest is not None and latest.id == run.id,
+        needs_early_confirmation=found.needs_early_confirmation,
+        history=[
+            ConclusionDecisionOut(
+                decision=item.decision,
+                comment=item.comment,
+                reviewer=person(item.reviewer_id),
+                run_id=item.analysis_run_id,
+                created_at=item.created_at,
+            )
+            for item in await conclusion.history(session, test=test)
+        ],
     )
 
 

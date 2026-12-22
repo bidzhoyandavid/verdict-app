@@ -28,7 +28,9 @@ def upgrade() -> None:
         sa.Column("purpose", sa.String(length=20), server_default="analysis", nullable=False),
     )
     op.add_column("analysis_run", sa.Column("parent_run_id", sa.Uuid(), nullable=True))
-    op.add_column("analysis_run", sa.Column("request", sa.Text(), server_default="", nullable=False))
+    op.add_column(
+        "analysis_run", sa.Column("request", sa.Text(), server_default="", nullable=False)
+    )
     op.create_check_constraint(
         op.f("ck_analysis_run_purpose"), "analysis_run", "purpose IN ('analysis', 'check')"
     )

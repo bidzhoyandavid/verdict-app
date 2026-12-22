@@ -1,0 +1,10 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+{{ actor_name or 'A colleague' }} approved the conclusion of the test "{{ test_name }}". The decision is yours now: ship, do not ship, or extend the test.
+
+{% if comment %}
+Analyst's comment:
+{{ comment }}
+
+{% endif %}
+Make the decision: {{ link }}

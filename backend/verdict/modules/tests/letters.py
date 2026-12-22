@@ -187,6 +187,21 @@ async def conclusion_review_needed(
     )
 
 
+async def conclusion_decided(session: AsyncSession, *, test: Test, approval: Approval) -> None:
+    """Вывод одобрен — автору пора решать (S14); возвращён — повторный анализ (S11a)."""
+    returned = approval.decision == ApprovalDecision.RETURNED
+    await _send(
+        session,
+        test=test,
+        to=[test.author_id],
+        kind=NotificationKind.CONCLUSION_RETURNED
+        if returned
+        else NotificationKind.CONCLUSION_APPROVED,
+        actor_id=approval.reviewer_id,
+        payload={"comment": approval.comment},
+    )
+
+
 async def stopped_early(
     session: AsyncSession, *, test: Test, actor_id: uuid.UUID, approvers: Sequence[uuid.UUID]
 ) -> None:

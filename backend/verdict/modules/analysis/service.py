@@ -158,7 +158,9 @@ async def list_runs(
             AnalysisRun.test_id == test_id,
             AnalysisRun.purpose == purpose,
         )
-        .order_by(AnalysisRun.created_at.desc())
+        # `now()` — время начала транзакции: два прогона одной транзакции равны по
+        # времени, порядок держит id (UUIDv7 растёт со временем).
+        .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
     )
     return list((await session.scalars(stmt)).all())
 

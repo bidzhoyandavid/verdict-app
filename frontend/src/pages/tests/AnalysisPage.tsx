@@ -17,6 +17,7 @@ import {
 } from '@/api/analysis'
 import { useMetrics } from '@/api/catalog'
 import { ApiError } from '@/api/client'
+import { useReport } from '@/api/reports'
 import type { TestCard } from '@/api/tests'
 import { usePermission } from '@/app/auth/permissions'
 import { Alert } from '@/components/ui/alert'
@@ -59,6 +60,7 @@ export function AnalysisPage({ test }: { test: TestCard }) {
         <p className="text-sm text-muted-foreground">{t(`tests.statuses.${test.status}`)}</p>
       </div>
       {test.status === 'stopped_early' ? <Alert>{t('tests.analysis.stoppedEarly')}</Alert> : null}
+      {test.status === 'conclusion_returned' ? <ReturnedQuestion testId={test.id} /> : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
@@ -70,6 +72,23 @@ export function AnalysisPage({ test }: { test: TestCard }) {
 
       <ApprovedPlan test={test} />
     </div>
+  )
+}
+
+/** Вопрос, с которым аналитик вернул вывод: на него отвечает повторный анализ. */
+function ReturnedQuestion({ testId }: { testId: string }) {
+  const { t } = useTranslation()
+  const report = useReport(testId)
+  const last = report.data?.review.history[0]
+  if (!last || last.decision !== 'returned') return null
+  return (
+    <Alert tone="info">
+      <p className="font-medium">
+        {t('tests.conclusion.returnedBy', { name: last.reviewer?.name ?? '—' })}
+      </p>
+      <p className="whitespace-pre-line">{last.comment}</p>
+      <p className="text-xs">{t('tests.conclusion.returnedNext')}</p>
+    </Alert>
   )
 }
 
