@@ -88,9 +88,9 @@ follow_untyped_imports = true
 
 # abex — наша же библиотека, но без py.typed: типы её функций описаны в
 # docstring и проверяются её тестами, а обёртка `analysis/power.py` узкая и
-# типизирована целиком.
+# типизирована целиком. plotly тоже без типов: им пользуется только `reports/charts.py`.
 [[tool.mypy.overrides]]
-module = ["abex.*"]
+module = ["abex.*", "plotly.*"]
 ignore_missing_imports = true
 
 # pandas, pyarrow и scipy без типов: таблицы анализа живут в узких модулях

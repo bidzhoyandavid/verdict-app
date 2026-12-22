@@ -1970,6 +1970,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report
+         * @description Отчёт по последнему готовому прогону или по названному (`run_id`).
+         */
+        get: operations["get_report_api_v1_tests__test_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2870,6 +2890,23 @@ export interface components {
             /** Connections */
             connections: components["schemas"]["ConnectionOut"][];
         };
+        /**
+         * DataDeviationOut
+         * @description Расхождение данных с планом и ответ человека на вопрос о нём (S11).
+         */
+        DataDeviationOut: {
+            /** Code */
+            code: string;
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Answer */
+            answer: string | null;
+            answered_by: components["schemas"]["PersonOut"] | null;
+            /** Answered At */
+            answered_at: string | null;
+        };
         /** DatasetOut */
         DatasetOut: {
             /**
@@ -3519,6 +3556,16 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** PersonOut */
+        PersonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * PlanChangeStatus
          * @description Просьба изменить одобренный план (правило 15.3).
@@ -3667,6 +3714,142 @@ export interface components {
         RenameIn: {
             /** Title */
             title: string;
+        };
+        /** ReportMetricOut */
+        ReportMetricOut: {
+            /** Metric Id */
+            metric_id: string;
+            /** Name */
+            name: string | null;
+            /** Role */
+            role: string;
+            /** Metric Type */
+            metric_type: string;
+            /** Direction */
+            direction: string;
+            /** Method */
+            method: {
+                [key: string]: unknown;
+            };
+            /** Comparisons */
+            comparisons: {
+                [key: string]: unknown;
+            }[];
+            /** Outliers */
+            outliers: {
+                [key: string]: unknown;
+            } | null;
+            /** Dynamics */
+            dynamics: {
+                [key: string]: unknown;
+            };
+        };
+        /** ReportOut */
+        ReportOut: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Test Id
+             * Format: uuid
+             */
+            test_id: string;
+            /**
+             * Plan Version Id
+             * Format: uuid
+             */
+            plan_version_id: string;
+            /** Source */
+            source: string;
+            /** Dataset */
+            dataset: {
+                [key: string]: unknown;
+            } | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Alpha */
+            alpha: number;
+            /** Control */
+            control: string;
+            /** Variants */
+            variants: string[];
+            /** Groups */
+            groups: {
+                [key: string]: number;
+            };
+            /** Verdict */
+            verdict: {
+                [key: string]: unknown;
+            };
+            /** Metrics */
+            metrics: components["schemas"]["ReportMetricOut"][];
+            /** Checks */
+            checks: {
+                [key: string]: unknown;
+            }[];
+            /** Segments */
+            segments: {
+                [key: string]: unknown;
+            }[];
+            /** Instructions */
+            instructions: {
+                [key: string]: unknown;
+            }[];
+            instructions_confirmed_by: components["schemas"]["PersonOut"] | null;
+            /** Instructions Confirmed At */
+            instructions_confirmed_at: string | null;
+            /** Data Deviations */
+            data_deviations: components["schemas"]["DataDeviationOut"][];
+            /** Queries */
+            queries: components["schemas"]["ReportQueryOut"][];
+            /** Charts */
+            charts: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /**
+         * ReportQueryOut
+         * @description Запрос анализа одной метрики — вкладка «Запросы» (S12b).
+         */
+        ReportQueryOut: {
+            /** Metric Id */
+            metric_id: string;
+            /** Metric Name */
+            metric_name: string | null;
+            /** Status */
+            status: string;
+            /** Sql */
+            sql: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Result Rows */
+            result_rows: number | null;
+            /** Estimate Bytes */
+            estimate_bytes: number | null;
+            /** Estimate Cost */
+            estimate_cost: number | null;
+            run_by: components["schemas"]["PersonOut"] | null;
+            cost_confirmed_by: components["schemas"]["PersonOut"] | null;
+            /** Cost Confirmed At */
+            cost_confirmed_at: string | null;
+            /** Columns */
+            columns: {
+                [key: string]: unknown;
+            }[];
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Finished At */
+            finished_at: string | null;
         };
         /** ReturnIn */
         ReturnIn: {
@@ -7957,6 +8140,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_api_v1_tests__test_id__report_get: {
+        parameters: {
+            query?: {
+                run_id?: string | null;
+            };
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
                 };
             };
             /** @description Validation Error */

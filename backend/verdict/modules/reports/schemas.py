@@ -1,0 +1,88 @@
+"""Отчёт по прогону анализа (S12, S12b).
+
+Только агрегаты и выводы кода: числа по группам, дням и корзинам, SQL и его
+журнал. Строк данных и идентификаторов единиц здесь нет (ТЗ 9).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel
+
+
+class PersonOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class ReportMetricOut(BaseModel):
+    metric_id: str
+    # Пусто, если метрику удалили из каталога после анализа: id остаётся.
+    name: str | None
+    role: str
+    metric_type: str
+    direction: str
+    method: dict[str, Any]
+    comparisons: list[dict[str, Any]]
+    outliers: dict[str, Any] | None
+    dynamics: dict[str, Any]
+
+
+class ReportQueryOut(BaseModel):
+    """Запрос анализа одной метрики — вкладка «Запросы» (S12b)."""
+
+    metric_id: str
+    metric_name: str | None
+    status: str
+    sql: str
+    params: dict[str, Any]
+    elapsed_ms: int | None
+    result_rows: int | None
+    estimate_bytes: int | None
+    estimate_cost: float | None
+    run_by: PersonOut | None
+    cost_confirmed_by: PersonOut | None
+    cost_confirmed_at: datetime | None
+    # Структура ответа (имена и типы колонок) и числа о данных — без значений.
+    columns: list[dict[str, Any]]
+    facts: dict[str, Any]
+    finished_at: datetime | None
+
+
+class DataDeviationOut(BaseModel):
+    """Расхождение данных с планом и ответ человека на вопрос о нём (S11)."""
+
+    code: str
+    facts: dict[str, Any]
+    answer: str | None
+    answered_by: PersonOut | None
+    answered_at: datetime | None
+
+
+class ReportOut(BaseModel):
+    run_id: uuid.UUID
+    test_id: uuid.UUID
+    plan_version_id: uuid.UUID
+    source: str
+    dataset: dict[str, Any] | None
+    finished_at: datetime | None
+    alpha: float
+    control: str
+    variants: list[str]
+    groups: dict[str, int]
+    verdict: dict[str, Any]
+    metrics: list[ReportMetricOut]
+    checks: list[dict[str, Any]]
+    segments: list[dict[str, Any]]
+    # Отклонения из инструкций (15.5) и кто их подтвердил.
+    instructions: list[dict[str, Any]]
+    instructions_confirmed_by: PersonOut | None
+    instructions_confirmed_at: datetime | None
+    data_deviations: list[DataDeviationOut]
+    queries: list[ReportQueryOut]
+    # Plotly JSON: `effect:<metric>`, `cumulative:<metric>`, `daily:<metric>`,
+    # `distribution:<metric>`, `segments:<n>`.
+    charts: dict[str, dict[str, Any]]

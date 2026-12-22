@@ -15,7 +15,7 @@ import pandas as pd
 
 from verdict.modules.analysis import query
 from verdict.modules.analysis.comparisons import Correction, Role
-from verdict.modules.analysis.domain import checks, dynamics, effects
+from verdict.modules.analysis.domain import checks, distribution, dynamics, effects
 from verdict.modules.analysis.domain.verdict import decide, outcome
 from verdict.modules.analysis.power import DEFAULT_ALPHA
 
@@ -119,6 +119,9 @@ def run(frames: dict[str, pd.DataFrame], plan: Plan, step: Step) -> Outcome:
                 "correction": correction,
                 "outliers": effects.outliers(frame, metric_type=metric["metric_type"]),
                 "comparisons": rows,
+                "distribution": distribution.histogram(
+                    frame, metric_type=metric["metric_type"], groups=[plan.control, *treatments]
+                ),
                 "dynamics": dynamics.compute(
                     splits[metric["metric_id"]].days,
                     frame,
