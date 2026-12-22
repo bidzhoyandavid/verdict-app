@@ -302,7 +302,8 @@ test.describe('@stage7 анализ по плану', () => {
     }
     await ask.getByRole('button', { name: 'Ответить' }).click()
 
-    const outcome = page.getByLabel('Итог')
+    // Готовый анализ уходит на проверку вывода, и экран теста — уже отчёт (S12, этап 8).
+    const outcome = page.getByLabel('Вердикт')
     await expect(outcome).toBeVisible({ timeout: 30_000 })
     await expect(outcome).toContainText('Остановлен досрочно')
     await expect(outcome).toContainText('Выборка меньше плановой')

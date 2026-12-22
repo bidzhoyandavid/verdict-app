@@ -1,0 +1,223 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+
+import {
+  DESIGN_ROUTES,
+  type Handler,
+  METRIC,
+  ME,
+  stubApi,
+  stubEventSource,
+  TEST_DETAIL,
+  TEST_ID,
+  TEST_IN_DESIGN,
+} from '@/test/api'
+import { renderApp } from '@/test/render'
+
+// Plotly в jsdom не рисует: проверяем, что фигура дошла и подписана.
+vi.mock('plotly.js-dist-min', () => ({
+  default: { react: vi.fn<() => Promise<void>>(async () => {}), purge: vi.fn<() => void>() },
+}))
+
+const API = `/api/v1/tests/${TEST_ID}`
+const PATH = `/tests/${TEST_ID}`
+const RUN_ID = 'aaaaaaaa-1111-7aaa-8aaa-aaaaaaaaaaaa'
+const ANALYST = { id: 'bbbbbbbb-2222-7bbb-8bbb-bbbbbbbbbbbb', name: 'Борис' }
+const SQL = 'SELECT user_id AS unit_id, max(paid) AS value\nFROM shop.orders\nGROUP BY user_id'
+const FIGURE = { data: [{ type: 'scatter', x: [1], y: [1] }], layout: { title: { text: 'x' } } }
+
+const ROW = {
+  variant: 'variant',
+  n_control: 1000,
+  n_treatment: 1000,
+  control_mean: 0.1,
+  treatment_mean: 0.125,
+  absolute_diff: 0.025,
+  relative_lift: 0.25,
+  ci_low: 0.004,
+  ci_high: 0.046,
+  ci_level: 0.95,
+  p_value: 0.012,
+  p_adjusted: 0.012,
+  significant: true,
+  outcome: 'better',
+}
+
+const REPORT = {
+  run_id: RUN_ID,
+  test_id: TEST_ID,
+  plan_version_id: TEST_IN_DESIGN.plan.id,
+  source: 'warehouse',
+  dataset: null,
+  finished_at: '2026-12-21T10:00:00Z',
+  alpha: 0.05,
+  control: 'control',
+  variants: ['variant'],
+  groups: { control: 1000, variant: 1000 },
+  verdict: {
+    code: 'ship',
+    variant: 'variant',
+    winners: ['variant'],
+    losers: [],
+    guardrails_worse: {},
+    powered: false,
+    caveats: ['undersampled'],
+  },
+  metrics: [
+    {
+      metric_id: METRIC.id,
+      name: METRIC.name,
+      role: 'primary',
+      metric_type: 'proportion',
+      direction: 'up',
+      method: {
+        method: 'z_test_proportions',
+        reason: 'proportion',
+        correction: 'none',
+        correction_reason: null,
+      },
+      comparisons: [ROW],
+      outliers: null,
+      dynamics: { skipped: 'no_day' },
+    },
+  ],
+  checks: [
+    {
+      code: 'srm',
+      status: 'ok',
+      facts: { p_value: 0.8, alpha: 0.001, has_srm: false, groups: { control: 1000 } },
+    },
+    { code: 'sample', status: 'warning', facts: { planned_per_group: 4000, reached: 0.25 } },
+    { code: 'balance', status: 'unavailable', facts: { reason: 'no_pre_period' } },
+  ],
+  segments: [],
+  instructions: [],
+  instructions_confirmed_by: null,
+  instructions_confirmed_at: null,
+  data_deviations: [
+    {
+      code: 'undersampled',
+      facts: { planned_per_group: 4000, smallest_group: 1000, reached: 0.25 },
+      answer: 'continue',
+      answered_by: { id: ME.id, name: ME.name },
+      answered_at: '2026-12-21T09:00:00Z',
+    },
+  ],
+  queries: [
+    {
+      metric_id: METRIC.id,
+      metric_name: METRIC.name,
+      status: 'done',
+      sql: SQL,
+      params: {},
+      elapsed_ms: 1200,
+      result_rows: 2000,
+      estimate_bytes: null,
+      estimate_cost: null,
+      run_by: { id: ME.id, name: ME.name },
+      cost_confirmed_by: ANALYST,
+      cost_confirmed_at: '2026-12-21T08:00:00Z',
+      columns: [{ name: 'unit_id' }, { name: 'variant' }, { name: 'value' }],
+      facts: { units: 2000 },
+      finished_at: '2026-12-21T08:01:00Z',
+    },
+  ],
+  charts: { [`effect:${METRIC.id}`]: FIGURE },
+}
+
+function routes(permissions: string[], report: Handler): Record<string, Handler> {
+  return {
+    ...DESIGN_ROUTES,
+    'GET /api/v1/auth/me': {
+      status: 200,
+      body: { ...ME, permissions: [...ME.permissions, 'tests.view', ...permissions] },
+    },
+    [`GET ${API}`]: {
+      status: 200,
+      body: { ...TEST_IN_DESIGN, status: 'conclusion_review', can_edit: false },
+    },
+    [`GET ${API}/report`]: report,
+    'GET /api/v1/catalog/metrics?include_archived=true': {
+      status: 200,
+      body: { metrics: [METRIC] },
+    },
+  }
+}
+
+describe('[stage8] отчёт (S12, S12b)', () => {
+  it('продакт видит вердикт простыми словами и главные цифры', async () => {
+    stubEventSource()
+    stubApi(routes([], { status: 200, body: REPORT }))
+    renderApp({ path: PATH })
+
+    await screen.findByRole('heading', { level: 1, name: TEST_DETAIL.name })
+    const verdict = await screen.findByLabelText('Вердикт')
+    expect(within(verdict).getByText('Раскатывать')).toBeInTheDocument()
+    expect(
+      within(verdict).getByText(
+        'Выкатывать вариант «variant»: «Конверсия в заказ» изменилась на +2.5 п.п. (+25 %), и защитные метрики не ухудшились.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(verdict).getByText('Оговорки: Выборка меньше плановой.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Для команды' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByText(/10 % → 12.5 % · лучше/)).toBeInTheDocument()
+    expect(
+      screen.getByText('Против плана — 1 изменение: подробности в режиме «Подробно».'),
+    ).toBeInTheDocument()
+    // Подробный отчёт — по кнопке, не по умолчанию.
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('аналитику — подробно: таблица, метод с причиной, ответ на вопрос с автором', async () => {
+    stubEventSource()
+    stubApi(routes(['tests.review'], { status: 200, body: REPORT }))
+    renderApp({ path: PATH })
+
+    const table = await screen.findByRole('table')
+    expect(within(table).getByText('+2.5 п.п. (+25 %)')).toBeInTheDocument()
+    expect(within(table).getByText('95 %: +0.4 п.п. … +4.6 п.п.')).toBeInTheDocument()
+    expect(within(table).getByText('0.012 *')).toBeInTheDocument()
+    expect(screen.getByText(/z-тест двух долей — метрика — доля единиц/)).toBeInTheDocument()
+    const deviations = screen.getByRole('region', { name: 'Отклонения от плана' })
+    expect(within(deviations).getByText('Ответ: Продолжить с оговоркой — Анна')).toBeInTheDocument()
+    expect(screen.getByRole('figure', { name: 'Эффект: Конверсия в заказ' })).toBeInTheDocument()
+    // Без дня в SQL метрики динамики нет — и отчёт говорит почему.
+    expect(
+      screen.getByText(
+        'Динамики по дням нет: SQL метрики «Конверсия в заказ» не возвращает колонку day.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('вкладки: проверки с «почему важно» и формулой, запросы с SQL и людьми', async () => {
+    stubEventSource()
+    stubApi(routes(['tests.review'], { status: 200, body: REPORT }))
+    renderApp({ path: PATH })
+
+    await screen.findByRole('table')
+    expect(screen.getByText('Деление групп (SRM)')).toBeInTheDocument()
+    expect(screen.getByText(/χ² = Σ/)).toBeInTheDocument()
+    expect(screen.getByText('Баланс до теста')).toBeInTheDocument()
+    expect(screen.getByText('недоступна')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Запросы' }))
+    expect(await screen.findByText(/max\(paid\) AS value/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Статус: выполнен · 1.2 с · строк 2000 · запустил(а) Анна · стоимость подтвердил(а) Борис',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('пока анализа нет — честное «появится позже», а не ошибка', async () => {
+    stubEventSource()
+    stubApi(routes([], { status: 404, body: { code: 'not_found', message: 'Не найдено' } }))
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText('Отчёт появится, когда анализ будет готов.')).toBeInTheDocument()
+  })
+})

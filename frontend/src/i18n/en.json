@@ -230,7 +230,7 @@
     "definition": "Definition",
     "aliases": "Synonyms, comma separated",
     "sql": "Reference SQL",
-    "sqlContract": "One row per unit: unit_id and value (0 or 1 for a proportion), or unit_id, numerator and denominator for a ratio. Verdict counts the units, the mean and the spread itself.",
+    "sqlContract": "One row per unit: unit_id and value (0 or 1 for a proportion), or unit_id, numerator and denominator for a ratio. Verdict counts the units, the mean and the spread itself. You may add a day column — the day of the event: rows then go by day (daily values add up), and the report shows the dynamics.",
     "saveSql": "Save the SQL version",
     "connection": "Connection",
     "noSql": "There is no SQL yet.",
@@ -830,7 +830,6 @@
         "done": "done",
         "failed": "failed"
       },
-      "outcome": "Outcome",
       "verdicts": {
         "ship": "Ship",
         "tradeoff": "Gain with a trade-off",
@@ -839,7 +838,6 @@
         "inconclusive": "Inconclusive"
       },
       "caveats": "Caveats: {{list}}.",
-      "reportNext": "The test went to conclusion review; the report comes next.",
       "question": "Question about the data",
       "mismatch": "The data differs from the plan. Decide whether to continue: the answer goes into the conclusion.",
       "questions": {
@@ -870,7 +868,7 @@
       },
       "answer": "Answer",
       "file": {
-        "hint": "CSV or Parquet: a row per unit with variant and metric columns.",
+        "hint": "CSV or Parquet: one row per unit (or per unit and day), with variant and metric columns.",
         "choose": "Data file",
         "uploading": "Uploading…",
         "columns": "File columns",
@@ -881,8 +879,163 @@
         "denominator": "denominator",
         "segment": "Segment “{{name}}”",
         "check": "Check columns",
-        "mapped": "Columns checked against the plan."
+        "mapped": "Columns checked against the plan.",
+        "day": "Day (optional)"
       }
+    },
+    "report": {
+      "mode": "Report mode",
+      "modes": {
+        "team": "For the team",
+        "detailed": "Detailed"
+      },
+      "notReady": "The report appears once the analysis is done.",
+      "verdict": "Verdict",
+      "plain": {
+        "ship": "Ship variant “{{variant}}”: “{{metric}}” changed by {{change}}, and no guardrail got worse.",
+        "tradeoff": "Variant “{{variant}}” improved “{{metric}}” ({{change}}) but hurt guardrails: {{guards}}. The team decides.",
+        "rollback": "Do not ship: “{{metric}}” got worse and no variant got better.",
+        "no_effect": "No effect: the sample was reached and “{{metric}}” did not move significantly — less than the plan's detectable effect.",
+        "inconclusive": "No conclusion: the sample is below plan, and an effect may have gone unnoticed."
+      },
+      "mainNumbers": "Main numbers",
+      "outcomes": {
+        "better": "better",
+        "worse": "worse",
+        "flat": "no significant difference"
+      },
+      "confirmedBy": "Confirmed by {{name}}",
+      "answered": "Answer: {{answer}} — {{name}}",
+      "noQuestion": "Minor mismatch: noted without a question.",
+      "metrics": "Metrics",
+      "columns": {
+        "metric": "Metric",
+        "variant": "Variant",
+        "control": "Control",
+        "treatment": "Variant value",
+        "effect": "Effect",
+        "interval": "Interval",
+        "p": "Adjusted p"
+      },
+      "intervalValue": "{{level}}%: {{low}} … {{high}}",
+      "significantNote": "* — significant at the plan's level after the multiple-comparison correction.",
+      "pp": "{{value}} pp",
+      "effects": "Effects",
+      "effectOf": "Effect: {{metric}}",
+      "dailyOf": "By day: {{metric}}",
+      "cumulativeOf": "Cumulative effect: {{metric}}",
+      "distributionOf": "Distribution: {{metric}}",
+      "noDynamics": {
+        "no_day": "No daily dynamics: the SQL of “{{metric}}” returns no day column.",
+        "no_days": "No daily dynamics: “{{metric}}” has no rows with a day.",
+        "too_many_days": "No daily dynamics: over 120 days, the points would blur into noise."
+      },
+      "method": "Method",
+      "methods": {
+        "z_test_proportions": "two-proportion z-test",
+        "welch_t_test": "Welch's t-test",
+        "delta_method": "delta method for a ratio"
+      },
+      "reasons": {
+        "proportion": "the metric is a share of units",
+        "mean": "the metric is a mean per unit; group variances may differ",
+        "ratio": "the metric is a ratio of sums; events within a unit are not independent"
+      },
+      "correction": "Correction: {{name}} — more than one comparison.",
+      "corrections": {
+        "bonferroni": "Bonferroni",
+        "benjamini_hochberg": "Benjamini–Hochberg"
+      },
+      "tabsLabel": "Report tabs",
+      "tabs": {
+        "checks": "Checks",
+        "segments": "Segments",
+        "charts": "Charts",
+        "queries": "Queries"
+      },
+      "checkStatus": {
+        "ok": "fine",
+        "warning": "deviation",
+        "unavailable": "unavailable"
+      },
+      "checks": {
+        "srm": {
+          "title": "Group split (SRM)",
+          "why": "If group sizes differ more than chance allows, assignment is broken: the wrong people are compared.",
+          "formula": "χ² = Σ (nᵢ − N·pᵢ)² / (N·pᵢ), alarm at p < 0.001"
+        },
+        "overlap": {
+          "title": "Units in two groups",
+          "why": "A unit that saw both versions belongs to neither: it is excluded.",
+          "formula": "share = units with variants > 1 / all units"
+        },
+        "nulls": {
+          "title": "Missing metric values",
+          "why": "A unit without metric events counts as zero. Almost all empty usually means a wrong join, not “nobody bought”.",
+          "formula": "share = units without a value / assigned units"
+        },
+        "outliers": {
+          "title": "Outliers",
+          "why": "A few huge values shift the mean and inflate the spread. Only an instruction may cap them.",
+          "formula": "x > Q3 + 3·IQR"
+        },
+        "sample": {
+          "title": "Sample and power",
+          "why": "An undersized sample cannot see an effect of the planned size: “no effect” turns into “no conclusion”.",
+          "formula": "reached = smallest group / planned sample per group"
+        },
+        "balance": {
+          "title": "Pre-test balance",
+          "why": "Groups should look alike before launch too, or the difference may predate the change.",
+          "formula": "group difference in the pre-test period ≈ 0"
+        }
+      },
+      "facts": {
+        "expected": "Expected shares",
+        "p_value": "p-value",
+        "chi2": "χ²",
+        "alpha": "Threshold",
+        "has_srm": "SRM",
+        "groups": "Units by group",
+        "units": "Units",
+        "share": "Share",
+        "rule": "Rule",
+        "method": "Method",
+        "threshold": "Threshold",
+        "planned_per_group": "Needed per group",
+        "smallest_group": "Smallest group",
+        "reached": "Reached of plan",
+        "reason": "Reason"
+      },
+      "noSegments": "The plan has no segments.",
+      "segmentsNote": "The conclusion rests on the overall result. Segments are a check, not grounds for the decision: with many slices, chance “findings” are inevitable.",
+      "segmentOf": "Segment “{{segment}}”",
+      "segmentSkipped": {
+        "too_many_values": "Too many values — more an identifier than a segment."
+      },
+      "heterogeneity": "Difference of the effect across segments: p = {{p}}.",
+      "linearized": "The ratio is computed on linearized values: the difference is in their units.",
+      "peekingNote": "The cumulative effect is for the picture, not for the decision: watching it daily and stopping on it is peeking.",
+      "fromFile": "Data from the file {{name}}: {{rows}} rows.",
+      "query": {
+        "status": "Status: {{status}}",
+        "elapsed": "{{seconds}} s",
+        "rows": "{{rows}} rows",
+        "runBy": "run by {{name}}",
+        "costBy": "cost confirmed by {{name}}",
+        "columns": "Result columns: {{list}}"
+      },
+      "queryStatus": {
+        "done": "done",
+        "failed": "failed",
+        "estimated": "estimated",
+        "running": "running"
+      },
+      "deletedMetric": "Metric removed from the catalog",
+      "changedFromPlan_one": "{{count}} change from the plan: see Detailed.",
+      "changedFromPlan_few": "{{count}} changes from the plan: see Detailed.",
+      "changedFromPlan_many": "{{count}} changes from the plan: see Detailed.",
+      "changedFromPlan_other": "{{count}} changes from the plan: see Detailed."
     }
   }
 }

@@ -326,13 +326,12 @@ function Queries({ testId, run }: { testId: string; run: AnalysisRun }) {
   )
 }
 
-/** S11: шаги конвейера, вопрос при расхождении с планом, итог. */
+/** S11: шаги конвейера и вопрос при расхождении с планом. Итог — в отчёте (S12). */
 function Progress({ testId, run }: { testId: string; run: AnalysisRun }) {
   const { t } = useTranslation()
   const steps = run.steps as unknown as Step[]
   const questions = run.questions as unknown as Question[]
   const byName = new Map(steps.map((step) => [step.name, step]))
-  const verdict = (run.results as { verdict?: { code: string; caveats?: string[] } }).verdict
 
   return (
     <div className="space-y-4">
@@ -353,21 +352,6 @@ function Progress({ testId, run }: { testId: string; run: AnalysisRun }) {
       {run.status === 'failed' ? <Alert>{run.error_message || run.error_code}</Alert> : null}
       {run.status === 'waiting_answer' ? (
         <Questions testId={testId} run={run} questions={questions} />
-      ) : null}
-      {run.status === 'done' && verdict ? (
-        <div className="space-y-1 rounded-md border p-3" aria-label={t('tests.analysis.outcome')}>
-          <p className="font-medium">{t(`tests.analysis.verdicts.${verdict.code}`)}</p>
-          {verdict.caveats?.length ? (
-            <p className="text-xs text-muted-foreground">
-              {t('tests.analysis.caveats', {
-                list: verdict.caveats
-                  .map((code) => t(`tests.analysis.questions.${code}`, code))
-                  .join('; '),
-              })}
-            </p>
-          ) : null}
-          <p className="text-xs text-muted-foreground">{t('tests.analysis.reportNext')}</p>
-        </div>
       ) : null}
       {questions.some((question) => question.answer) ? (
         <ul className="text-xs text-muted-foreground">
@@ -444,7 +428,7 @@ function Questions({
 
 // --- тексты -------------------------------------------------------------------------------
 
-type T = ReturnType<typeof useTranslation>['t']
+export type T = ReturnType<typeof useTranslation>['t']
 
 function useMetricName() {
   const metrics = useMetrics(true)
@@ -452,7 +436,7 @@ function useMetricName() {
     metrics.data?.metrics?.find((metric) => metric.id === id)?.name ?? '—'
 }
 
-function describe(t: T, item: Deviation, name: (id?: string | null) => string): string {
+export function describe(t: T, item: Deviation, name: (id?: string | null) => string): string {
   switch (item.type) {
     case 'window':
       return t('tests.analysis.kinds.window', {
@@ -476,7 +460,7 @@ function describe(t: T, item: Deviation, name: (id?: string | null) => string): 
   }
 }
 
-function impactText(t: T, impact?: Record<string, unknown>): string {
+export function impactText(t: T, impact?: Record<string, unknown>): string {
   if (!impact) return ''
   const kind = String(impact.kind)
   if (kind === 'window' && impact.mde_relative_after != null) {
@@ -497,7 +481,7 @@ function impactText(t: T, impact?: Record<string, unknown>): string {
 }
 
 /** Факт вопроса для человека: доли — процентами, метрика — именем, группы — парами. */
-function fact(key: string, value: unknown, name: (id?: string | null) => string): string {
+export function fact(key: string, value: unknown, name: (id?: string | null) => string): string {
   if (key === 'metric_id') return name(String(value))
   if (key === 'share' || key === 'reached') return percent(value)
   if (Array.isArray(value)) return value.join(', ')
@@ -509,11 +493,11 @@ function fact(key: string, value: unknown, name: (id?: string | null) => string)
   return format(value)
 }
 
-function percent(value: unknown): string {
+export function percent(value: unknown): string {
   return typeof value === 'number' ? `${Math.round(value * 1000) / 10} %` : '—'
 }
 
-function format(value: unknown): string {
+export function format(value: unknown): string {
   if (typeof value === 'number') return String(Math.round(value * 10000) / 10000)
   if (value === null || value === undefined) return '—'
   return typeof value === 'object' ? JSON.stringify(value) : String(value)

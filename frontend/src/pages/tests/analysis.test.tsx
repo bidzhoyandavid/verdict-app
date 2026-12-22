@@ -291,25 +291,17 @@ describe('[stage7] анализ (S11a, S11)', () => {
     })
   })
 
-  it('готовый анализ показывает итог и оговорки', async () => {
+  it('готовый анализ ведёт на отчёт (S12), а не на ход прогона', async () => {
     stubEventSource()
     stubApi(
-      routes('conclusion_review', [
-        run({
-          status: 'done',
-          steps: ['data', 'checks', 'effects', 'segments', 'verdict'].map((name) => ({
-            name,
-            status: 'done',
-            details: {},
-          })),
-          results: { verdict: { code: 'no_effect', caveats: ['undersampled'] } },
-        }),
-      ]),
+      routes('conclusion_review', [run({ status: 'done' })], {
+        [`GET ${API}/report`]: { status: 404, body: { code: 'not_found', message: '' } },
+      }),
     )
     renderApp({ path: PATH })
 
-    expect(await screen.findByText('Эффекта нет')).toBeInTheDocument()
-    expect(screen.getByText('Оговорки: Выборка меньше плановой.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Для команды' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Ход анализа' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Начать анализ' })).not.toBeInTheDocument()
   })
 })
