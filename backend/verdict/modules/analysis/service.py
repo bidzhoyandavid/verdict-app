@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime, time
 from typing import Any
 
@@ -163,6 +164,39 @@ async def list_runs(
         .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
     )
     return list((await session.scalars(stmt)).all())
+
+
+async def awaiting_confirmation(
+    session: AsyncSession, *, company_id: uuid.UUID, test_ids: Collection[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Тесты, чей анализ ждёт подтверждения отклонений (15.5): ход за подписавшим.
+
+    Канбан (S6) спрашивает это для «у кого сейчас»: таблицу прогонов модуль
+    тестов сам не читает. Незаконченный прогон у теста один — значит, текущий.
+    """
+    if not test_ids:
+        return set()
+    stmt = select(AnalysisRun.test_id).where(
+        AnalysisRun.company_id == company_id,
+        AnalysisRun.test_id.in_(test_ids),
+        AnalysisRun.purpose == AnalysisPurpose.ANALYSIS,
+        AnalysisRun.status == AnalysisStatus.AWAITING_CONFIRMATION,
+    )
+    return set((await session.scalars(stmt)).all())
+
+
+async def results_of(
+    session: AsyncSession, *, company_id: uuid.UUID, run_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    """Результаты готовых прогонов по id — одним запросом (история тестов, S16-h)."""
+    if not run_ids:
+        return {}
+    stmt = select(AnalysisRun.id, AnalysisRun.results).where(
+        AnalysisRun.company_id == company_id,
+        AnalysisRun.id.in_(run_ids),
+        AnalysisRun.status == AnalysisStatus.DONE,
+    )
+    return {run_id: dict(results or {}) for run_id, results in (await session.execute(stmt))}
 
 
 async def plan_in_force(session: AsyncSession, *, test: Test) -> TestPlanVersion:
@@ -562,7 +596,7 @@ async def _sql_before(
 
 
 async def finish(session: AsyncSession, *, run: AnalysisRun, actor_id: uuid.UUID | None) -> None:
-    """Прогон готов: тест — на проверку вывода, одобряющим — письмо (S11, S15).
+    """Прогон готов: тест — на проверку вывода, подписавшему план — письмо (S11, S15).
 
     Повторный анализ после возврата вывода идёт из «вывод возвращён» — оттуда
     тот же путь на проверку.
@@ -580,8 +614,11 @@ async def finish(session: AsyncSession, *, run: AnalysisRun, actor_id: uuid.UUID
         actor_id=actor_id,
         details={"analysis_run_id": str(run.id)},
     )
+    # Одобрить вывод может только подписавший план (15.4: «тот же аналитик, если
+    # доступен»), и письмо — ему: остальным одобряющим сделать по нему нечего.
+    # Ушёл из пула — `plan_signers` отдаёт всех действующих одобряющих.
     await letters.conclusion_review_needed(
-        session, test=test, reviewers=await review.eligible_reviewers(session, test=test)
+        session, test=test, reviewers=await review.plan_signers(session, test=test)
     )
 
 

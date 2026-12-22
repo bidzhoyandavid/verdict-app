@@ -13,11 +13,13 @@ from verdict.modules.tests.models import (
     Approval,
     ApprovalDecision,
     ApprovalKind,
+    DecisionKind,
     DevTask,
     Message,
     PlanChange,
     PlanChangeStatus,
     Test,
+    TestDecision,
     TestPlanVersion,
     TestStatus,
 )
@@ -357,3 +359,59 @@ async def list_messages_after(
                 tuple_(Message.created_at, Message.id) > tuple_(created_at, anchor_id)
             )
     return list((await session.scalars(stmt.order_by(Message.created_at, Message.id))).all())
+
+
+def _like(text: str) -> str:
+    # Экранируем служебные символы LIKE: иначе «%» в словах продакта ищет всё.
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+async def decided_tests(
+    session: AsyncSession,
+    company_id: uuid.UUID,
+    *,
+    team_ids: Sequence[uuid.UUID] | None,
+    search: str | None = None,
+    metric_id: uuid.UUID | None = None,
+    kind: DecisionKind | None = None,
+    since: datetime | None = None,
+    before: datetime | None = None,
+) -> list[tuple[Test, TestDecision]]:
+    """Завершённые тесты с окончательным решением (S16-h), сверху свежие.
+
+    Окончательное — «выкатить» или «не выкатывать»: «продлить» тест не завершает,
+    и у решённого теста такое решение одно. Удалённые не показываются, но
+    хранятся (раздел 14).
+    """
+    stmt = (
+        select(Test, TestDecision)
+        .join(
+            TestDecision,
+            (TestDecision.test_id == Test.id) & (TestDecision.company_id == Test.company_id),
+        )
+        .where(
+            Test.company_id == company_id,
+            Test.deleted_at.is_(None),
+            Test.status == TestStatus.DECIDED,
+            TestDecision.kind.in_([DecisionKind.SHIP, DecisionKind.NO_SHIP]),
+        )
+        .order_by(TestDecision.created_at.desc(), Test.id.desc())
+    )
+    if team_ids is not None:
+        stmt = stmt.where(Test.team_id.in_(team_ids))
+    if search and search.strip():
+        pattern = _like(search.strip())
+        stmt = stmt.where(
+            or_(Test.name.ilike(pattern, escape="\\"), Test.hypothesis.ilike(pattern, escape="\\"))
+        )
+    if metric_id is not None:
+        stmt = stmt.where(Test.primary_metric_id == metric_id)
+    if kind is not None:
+        stmt = stmt.where(TestDecision.kind == kind)
+    if since is not None:
+        stmt = stmt.where(TestDecision.created_at >= since)
+    if before is not None:
+        stmt = stmt.where(TestDecision.created_at < before)
+    rows = await session.execute(stmt)
+    return [(test, decision) for test, decision in rows.all()]

@@ -9,7 +9,7 @@ import secrets
 from dataclasses import dataclass
 
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
 
 # Параметры argon2id по умолчанию — профиль RFC 9106 с малой памятью (~50 мс).
 _hasher = PasswordHasher()
@@ -43,9 +43,13 @@ class PasswordCheck:
 
 
 def _verify(password_hash: str | None, password: str) -> PasswordCheck:
+    # «Неверный пароль» — только несовпадение или негодный хеш. Прочие ошибки
+    # argon2 (например, не хватило памяти) — сбой сервера: выдать его за неверный
+    # пароль значило бы засчитать человеку неудачную попытку и со временем
+    # заблокировать вход (этап 9: так падали сквозные сценарии под нагрузкой).
     try:
         _hasher.verify(password_hash or _DUMMY_HASH, password)
-    except (VerificationError, InvalidHashError):
+    except (VerifyMismatchError, InvalidHashError):
         return PasswordCheck(ok=False)
     if password_hash is None:
         return PasswordCheck(ok=False)

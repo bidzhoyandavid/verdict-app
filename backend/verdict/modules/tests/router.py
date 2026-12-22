@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, status
 
+from verdict.modules.analysis import service as analysis
 from verdict.modules.auth.deps import DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.org.deps import requires
@@ -48,7 +49,10 @@ router = APIRouter(prefix="/tests", tags=["tests"])
 ManageTests = Annotated[Principal, Depends(requires(Permission.MANAGE_TESTS))]
 
 
-def _card(test: Test, waiting_on: list[uuid.UUID], *, changing: bool) -> CardOut:
+def _card(
+    test: Test, waiting_on: list[uuid.UUID], *, changing: bool, confirming: bool, zone: ZoneInfo
+) -> CardOut:
+    turn = review.turn_of(test, changing=changing, confirming=confirming)
     return CardOut(
         id=test.id,
         name=test.name,
@@ -58,6 +62,7 @@ def _card(test: Test, waiting_on: list[uuid.UUID], *, changing: bool) -> CardOut
         author_id=test.author_id,
         reviewer_id=test.reviewer_id,
         waiting_on=waiting_on,
+        turn=turn,
         primary_metric_id=test.primary_metric_id,
         platform=test.platform,
         planned_start=test.planned_start,
@@ -65,6 +70,7 @@ def _card(test: Test, waiting_on: list[uuid.UUID], *, changing: bool) -> CardOut
         planned_stop=test.planned_stop,
         change_pending=changing,
         waiting_days=service.waiting_days(test),
+        overdue=service.overdue(test, turn=turn, zone=zone),
         status_changed_at=test.status_changed_at,
     )
 
@@ -142,16 +148,28 @@ async def board(
     changing = await service.tests_with_pending_change(
         session, company_id=principal.user.company_id, tests=tests
     )
-    waiting_on = await review.waiting_on(session, tests=tests, changing=changing)
+    confirming = await analysis.awaiting_confirmation(
+        session, company_id=principal.user.company_id, test_ids=[test.id for test in tests]
+    )
+    waiting_on = await review.waiting_on(
+        session, tests=tests, changing=changing, confirming=confirming
+    )
     if waiting:
         tests = [test for test in tests if principal.user.id in waiting_on[test.id]]
 
+    zone = ZoneInfo(principal.company.timezone)
     by_column: dict[BoardColumn, list[CardOut]] = {column: [] for column in BoardColumn}
     for test in tests:
-        card = _card(test, waiting_on[test.id], changing=test.id in changing)
+        card = _card(
+            test,
+            waiting_on[test.id],
+            changing=test.id in changing,
+            confirming=test.id in confirming,
+            zone=zone,
+        )
         by_column[card.column].append(card)
     return BoardOut(
-        today=datetime.now(ZoneInfo(principal.company.timezone)).date(),
+        today=datetime.now(zone).date(),
         columns=[
             ColumnOut(column=column, count=len(cards), tests=cards)
             for column, cards in by_column.items()

@@ -116,6 +116,10 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "ru": "Решение по тесту принято: {test_name}",
         "en": "Decision made on the test: {test_name}",
     },
+    NotificationKind.METRIC_CHECK_NEEDED: {
+        "ru": "Метрике нужна проверка: {metric_name}",
+        "en": "Metric needs a check: {metric_name}",
+    },
 }
 
 STOP_REASONS: dict[str, dict[str, str]] = {

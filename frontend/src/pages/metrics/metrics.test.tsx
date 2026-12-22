@@ -261,3 +261,18 @@ describe('[stage3] метрика: форма и проверка на данн�
     expect(await within(dialog).findByText(/ждёт идентификатор теста/)).toBeInTheDocument()
   })
 })
+
+describe('[stage9] ссылка из письма «Метрике нужна проверка» (S15)', () => {
+  it('открывает карточку метрики сразу', async () => {
+    stubApi(CATALOG_ROUTES)
+    const { router } = renderApp({ path: `/settings/metrics?metric=${METRIC.id}` })
+
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Версия 1')).toBeInTheDocument()
+    expect(within(dialog).getByText('Нужна проверка')).toBeInTheDocument()
+
+    // Закрыли — параметр уходит: «Назад» не откроет карточку снова.
+    await userEvent.setup().keyboard('{Escape}')
+    expect(router.state.location.search).toBe('')
+  })
+})

@@ -24,6 +24,7 @@ from verdict.modules.tests.models import (
     RandomizationUnit,
     StopReason,
     TestStatus,
+    Turn,
 )
 from verdict.modules.warehouse.models import QueryStatus
 
@@ -133,6 +134,8 @@ class CardOut(BaseModel):
     reviewer_id: uuid.UUID | None
     # От кого ждут хода: один человек или весь пул проверки; пусто — ни от кого.
     waiting_on: list[uuid.UUID]
+    # Чей ход: пул, подписавший план, автор с аналитиком (раздел 5) — для подписи «у кого».
+    turn: Turn
     primary_metric_id: uuid.UUID | None
     platform: Platform
     planned_start: date | None
@@ -142,6 +145,8 @@ class CardOut(BaseModel):
     # Просьба изменить план ждёт аналитика (15.3).
     change_pending: bool
     waiting_days: int
+    # Ход за кем-то дольше двух рабочих дней: красный бейдж S6.
+    overdue: bool
     status_changed_at: datetime
 
 

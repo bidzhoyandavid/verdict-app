@@ -33,6 +33,7 @@ from verdict.modules.notify.render import (
 )
 from verdict.modules.org import service as org
 from verdict.modules.org.models import Company, User, UserStatus
+from verdict.modules.org.permissions import Permission
 
 log = structlog.get_logger(__name__)
 
@@ -42,6 +43,7 @@ INVITE_PATH = "/invite"
 RESET_PATH = "/reset-password"
 MEMBERS_PATH = "/settings/members"
 TEST_PATH = "/tests/{test_id}"
+METRIC_PATH = "/settings/metrics?metric={metric_id}"
 
 # Письма, которые ждут отправки дольше этого, воркер добирает сам: между commit
 # и постановкой задачи api мог упасть.
@@ -183,6 +185,52 @@ async def queue_test_event(
     return notification
 
 
+async def queue_metric_check(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    metric_id: uuid.UUID,
+    metric_name: str,
+    reason: str,
+) -> list[Notification]:
+    """«Метрике нужна проверка» (S15) — аналитикам компании, кроме того, кто её вызвал.
+
+    `reason`: `new_sql` — новая версия SQL пришла непроверенной (15.2);
+    `proposed` — метрику предложил продакт (раздел 16). Метрики общие для
+    компании, поэтому пишем всем аналитикам, а не команде.
+    """
+    actor = (
+        await org.get_user(session, company_id=company_id, user_id=actor_id) if actor_id else None
+    )
+    found: list[Notification] = []
+    for user_id in await org.active_user_ids_with(
+        session, company_id, Permission.VERIFY_CATALOG_SQL
+    ):
+        if user_id == actor_id:
+            continue
+        user = await org.get_user(session, company_id=company_id, user_id=user_id)
+        if user is None:
+            continue
+        found.append(
+            _add(
+                session,
+                user=user,
+                company_id=company_id,
+                kind=NotificationKind.METRIC_CHECK_NEEDED,
+                payload={
+                    "metric_id": str(metric_id),
+                    "metric_name": metric_name,
+                    "reason": reason,
+                    "actor_name": actor.name if actor else "",
+                },
+            )
+        )
+    await session.flush()
+    session.info.setdefault(QUEUED, []).extend(found)
+    return found
+
+
 async def deliver_queued(session: AsyncSession) -> int:
     """Поставить в очередь письма, записанные в этой сессии. Только после commit."""
     queued: list[Notification] = session.info.pop(QUEUED, [])
@@ -230,6 +278,8 @@ def build_letter(notification: Notification, settings: Settings, token: str | No
         context["link"] = _link(settings, RESET_PATH, token)
     elif kind is NotificationKind.MEMBER_JOINED:
         context["link"] = _link(settings, MEMBERS_PATH)
+    elif kind is NotificationKind.METRIC_CHECK_NEEDED:
+        context["link"] = _link(settings, METRIC_PATH.format(metric_id=context["metric_id"]))
     else:
         # Адрес один на все события: что показать — план, проверку или задачу на
         # разработку — экран теста решает по статусу на момент открытия.

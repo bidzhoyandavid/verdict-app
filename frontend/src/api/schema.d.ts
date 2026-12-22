@@ -2055,6 +2055,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History
+         * @description Завершённые тесты видимых команд: владелец — всех, остальные — своих.
+         */
+        get: operations["history_api_v1_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Test Timeline
+         * @description Полная история теста (H1, S17) — всем, кто видит тест.
+         */
+        get: operations["test_timeline_api_v1_tests__test_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2481,6 +2521,7 @@ export interface components {
             reviewer_id: string | null;
             /** Waiting On */
             waiting_on: string[];
+            turn: components["schemas"]["Turn"];
             /** Primary Metric Id */
             primary_metric_id: string | null;
             platform: components["schemas"]["Platform"];
@@ -2494,6 +2535,8 @@ export interface components {
             change_pending: boolean;
             /** Waiting Days */
             waiting_days: number;
+            /** Overdue */
+            overdue: boolean;
             /**
              * Status Changed At
              * Format: date-time
@@ -3231,6 +3274,24 @@ export interface components {
          * @enum {string}
          */
         Driver: "postgres" | "clickhouse" | "bigquery";
+        /**
+         * EffectOut
+         * @description Эффект на главную метрику в анализе, по которому решали: вариант вердикта.
+         */
+        EffectOut: {
+            /** Variant */
+            variant: string;
+            /** Absolute Diff */
+            absolute_diff: number | null;
+            /** Relative Lift */
+            relative_lift: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Ci High */
+            ci_high: number | null;
+            /** Significant */
+            significant: boolean | null;
+        };
         /** ExampleCardOut */
         ExampleCardOut: {
             /**
@@ -3426,6 +3487,58 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** HistoryOut */
+        HistoryOut: {
+            /** Rows */
+            rows: components["schemas"]["HistoryRowOut"][];
+            summary: components["schemas"]["HistorySummaryOut"] | null;
+        };
+        /** HistoryRowOut */
+        HistoryRowOut: {
+            /**
+             * Test Id
+             * Format: uuid
+             */
+            test_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Primary Metric Id */
+            primary_metric_id: string | null;
+            decision: components["schemas"]["DecisionKind"];
+            /** Reason */
+            reason: string;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /** Verdict */
+            verdict: string | null;
+            effect: components["schemas"]["EffectOut"] | null;
+        };
+        /**
+         * HistorySummaryOut
+         * @description Сводка по выбранной метрике: сколько тестов, сколько выкатили и типичный
+         *     относительный эффект выкаченных (медиана — устойчива к одному громкому тесту).
+         */
+        HistorySummaryOut: {
+            /**
+             * Metric Id
+             * Format: uuid
+             */
+            metric_id: string;
+            /** Tests */
+            tests: number;
+            /** Shipped */
+            shipped: number;
+            /** Typical Lift */
+            typical_lift: number | null;
         };
         /** InviteAcceptIn */
         InviteAcceptIn: {
@@ -4454,6 +4567,85 @@ export interface components {
          * @enum {string}
          */
         TestStatus: "backlog" | "design" | "design_returned" | "design_review" | "approved" | "running" | "stopped_early" | "analysis_due" | "analysis" | "conclusion_review" | "conclusion_returned" | "concluded" | "decided";
+        /**
+         * TimelineEventOut
+         * @description Событие полной истории теста (H1, S17). Поля — по виду события, прочие пусты.
+         */
+        TimelineEventOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "plan_version" | "approval" | "analysis" | "decision";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Actor Id */
+            actor_id: string | null;
+            /** Plan Version */
+            plan_version?: number | null;
+            /** Approval Kind */
+            approval_kind?: string | null;
+            /** Approval Decision */
+            approval_decision?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Purpose */
+            purpose?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Verdict */
+            verdict?: string | null;
+            /**
+             * Request
+             * @default
+             */
+            request: string;
+            /**
+             * Queries
+             * @default []
+             */
+            queries: components["schemas"]["TimelineQueryOut"][];
+            decision?: components["schemas"]["DecisionKind"] | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /**
+         * TimelineQueryOut
+         * @description Выполненный запрос прогона: SQL — тот, что ушёл в хранилище (шаблон, без значений).
+         */
+        TimelineQueryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Status */
+            status: string;
+            /** Sql */
+            sql: string;
+        };
+        /**
+         * Turn
+         * @description Чей ход (раздел 5, «Кто действует»): от этого — «у кого сейчас» и «Ждут меня».
+         * @enum {string}
+         */
+        Turn: "nobody" | "author" | "pool" | "signers" | "author_and_signers";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -8544,6 +8736,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_api_v1_history_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                metric_id?: string | null;
+                team_id?: string | null;
+                decision?: components["schemas"]["DecisionKind"] | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_timeline_api_v1_tests__test_id__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEventOut"][];
                 };
             };
             /** @description Validation Error */

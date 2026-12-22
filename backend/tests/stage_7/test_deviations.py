@@ -331,10 +331,11 @@ async def test_a_finished_analysis_goes_to_conclusion_review(
 
     assert run.status == AnalysisStatus.DONE
     assert (await load(db, scene)).status == Status.CONCLUSION_REVIEW
-    # Одобряющим команды, автор вывод не одобряет.
+    # Этап 9 (сверка писем): тому, кто подписал план, — только он одобряет вывод
+    # (этап 8). Раньше письмо уходило всем одобряющим команды, включая второго
+    # аналитика, которому по нему сделать нечего. Автор вывод не одобряет.
     assert await sent_to(db, scene, NotificationKind.CONCLUSION_REVIEW_NEEDED) == {
         scene.first_id,
-        scene.second_id,
     }
 
 

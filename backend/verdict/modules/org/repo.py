@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -98,6 +98,21 @@ async def active_owners(
     if exclude is not None:
         stmt = stmt.where(User.id != exclude)
     return int(await session.scalar(stmt) or 0)
+
+
+async def active_user_ids(
+    session: AsyncSession, company_id: uuid.UUID, roles: Collection[Role]
+) -> list[uuid.UUID]:
+    stmt = (
+        select(User.id)
+        .where(
+            User.company_id == company_id,
+            User.role.in_(list(roles)),
+            User.status == UserStatus.ACTIVE,
+        )
+        .order_by(User.created_at)
+    )
+    return list(await session.scalars(stmt))
 
 
 async def active_owner_ids(session: AsyncSession, company_id: uuid.UUID) -> list[uuid.UUID]:

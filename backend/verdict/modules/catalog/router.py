@@ -44,6 +44,7 @@ from verdict.modules.catalog.schemas import (
     VersionOut,
 )
 from verdict.modules.catalog.service import MetricDraft, SqlDraft
+from verdict.modules.notify import service as notify
 from verdict.modules.org.deps import requires, requires_any
 from verdict.modules.org.models import Role
 from verdict.modules.org.permissions import Permission, can
@@ -174,7 +175,17 @@ async def create_metric(
         draft=_draft(payload),
         proposed=proposed,
     )
+    if proposed:
+        await notify.queue_metric_check(
+            session,
+            company_id=metric.company_id,
+            actor_id=principal.user.id,
+            metric_id=metric.id,
+            metric_name=metric.name,
+            reason="proposed",
+        )
     await session.commit()
+    await notify.deliver_queued(session)
     return _card_out(metric, [])
 
 
@@ -224,7 +235,20 @@ async def add_version(
             sql=payload.sql, connection_id=payload.connection_id, dialect=payload.dialect
         ),
     )
+    # Новая версия всегда непроверенная (15.2): аналитикам есть что проверить.
+    metric = await service.get_metric(
+        session, company_id=principal.user.company_id, metric_id=metric_id
+    )
+    await notify.queue_metric_check(
+        session,
+        company_id=metric.company_id,
+        actor_id=principal.user.id,
+        metric_id=metric.id,
+        metric_name=metric.name,
+        reason="new_sql",
+    )
     await session.commit()
+    await notify.deliver_queued(session)
     return _version_out(version)
 
 

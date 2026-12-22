@@ -25,9 +25,30 @@
     "ready": "System is up",
     "notReady": "System is unavailable"
   },
-  "placeholder": {
-    "comingOnStage": "This screen arrives in stage {{stage}}.",
-    "description": "We build in stages: the foundation first, then screens along the test lifecycle."
+  "history": {
+    "filters": "History filters",
+    "search": "Search",
+    "searchHint": "Name or hypothesis",
+    "metric": "Metric",
+    "team": "Team",
+    "decision": "Decision",
+    "any": "Any",
+    "from": "From",
+    "to": "To",
+    "summary": "Metric summary",
+    "summaryOf": "Metric “{{metric}}”",
+    "summaryLine": "Tests: {{tests}} · shipped: {{shipped}} · typical effect of shipped: {{lift}}",
+    "table": "Finished tests",
+    "empty": "No finished tests found.",
+    "notSignificant": "no significant difference",
+    "columns": {
+      "test": "Test",
+      "team": "Team",
+      "metric": "Primary metric",
+      "effect": "Effect",
+      "decision": "Decision",
+      "date": "Decided on"
+    }
   },
   "notFound": {
     "title": "Page not found",
@@ -328,6 +349,7 @@
   "tests": {
     "title": "Tests",
     "add": "+ New test",
+    "toDesign": "To design",
     "addIdea": "+ Idea to backlog",
     "empty": "No tests yet. Create the first one — the form takes a minute.",
     "waiting_one": "Waiting {{count}} day",
@@ -1078,6 +1100,17 @@
       "returnSend": "Return",
       "returnedBy": "Conclusion returned with a question — {{name}}",
       "returnedNext": "Take the question into account and run the analysis again: the new conclusion goes to review again."
+    },
+    "timeline": {
+      "title": "Full history",
+      "system": "System",
+      "version": "Plan version {{number}} — {{name}}",
+      "analysis": "Analysis by plan — {{name}}",
+      "check": "Check from the report — {{name}}",
+      "queries_one": "{{count}} query",
+      "queries_few": "{{count}} queries",
+      "queries_many": "{{count}} queries",
+      "queries_other": "{{count}} queries"
     },
     "record": {
       "title": "How the test went"

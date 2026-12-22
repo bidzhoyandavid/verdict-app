@@ -1,6 +1,16 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
 
-import { address, lastLetter, PASSWORD, pathFrom, RUN, verdict, WAREHOUSE } from './helpers.ts'
+import {
+  address,
+  closeOpened,
+  lastLetter,
+  openPage,
+  PASSWORD,
+  pathFrom,
+  RUN,
+  verdict,
+  WAREHOUSE,
+} from './helpers.ts'
 
 /**
  * Критерий готовности этапа 6 (ТЗ 17.8): одобренный тест проходит «Разработка →
@@ -13,6 +23,7 @@ import { address, lastLetter, PASSWORD, pathFrom, RUN, verdict, WAREHOUSE } from
  * наступило, и подпись аналитика сразу переводит тест в «Пора анализировать».
  */
 test.describe('@stage6 разработка и тест идёт', () => {
+  test.afterEach(closeOpened)
   test.describe.configure({ mode: 'serial' })
 
   const company = `E2E LAUNCH ${RUN}`
@@ -75,7 +86,7 @@ test.describe('@stage6 разработка и тест идёт', () => {
   }
 
   async function asUser(browser: Browser, email: string): Promise<Page> {
-    const page = await browser.newPage()
+    const page = await openPage(browser)
     await signIn(page, email)
     return page
   }
@@ -200,7 +211,7 @@ test.describe('@stage6 разработка и тест идёт', () => {
   })
 
   test('аналитик подписывает SQL метрики, продакт отправляет два теста', async ({ browser }) => {
-    const analystPage = await browser.newPage()
+    const analystPage = await openPage(browser)
     await acceptInvite(analystPage, analyst, 'Анна Аналитик')
     await analystPage.goto('/settings/metrics')
     await analystPage.getByRole('main').getByRole('button', { name: 'Открыть' }).click()
@@ -210,7 +221,7 @@ test.describe('@stage6 разработка и тест идёт', () => {
     await card.getByRole('button', { name: 'Отметить SQL проверенным' }).click({ timeout: 60_000 })
     await expect(card.getByText('Версия отмечена проверенной.')).toBeVisible()
 
-    const productPage = await browser.newPage()
+    const productPage = await openPage(browser)
     await acceptInvite(productPage, product, 'Пётр Продакт')
     await design(productPage, EXTENDED)
     await design(productPage, STOPPED)

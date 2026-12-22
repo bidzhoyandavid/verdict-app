@@ -59,6 +59,8 @@ class NotificationKind(StrEnum):
     CONCLUSION_APPROVED = "conclusion_approved"
     # Решение команды (S14): автору и проверявшему вывод.
     TEST_DECIDED = "test_decided"
+    # Каталог (этап 9, S15): непроверенный SQL метрики или предложение продакта — аналитикам.
+    METRIC_CHECK_NEEDED = "metric_check_needed"
 
 
 class NotificationStatus(StrEnum):

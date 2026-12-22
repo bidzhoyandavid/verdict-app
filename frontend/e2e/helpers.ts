@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
+import type { Browser, BrowserContext, Page } from '@playwright/test'
+
 const run = promisify(execFile)
 
 const MAILPIT = process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8025'
@@ -104,4 +106,20 @@ export const WAREHOUSE = {
   username: 'verdict_ro',
   // Пароль демо-роли из backend/tests/warehouse_demo/postgres: синтетический.
   secret: 'demo read only 42',
+}
+
+// Страницы, открытые тестом сверх фикстуры `page`: Playwright их сам не закрывает,
+// и за длинный прогон браузеры съедали память машины — у API на argon2 её не
+// оставалось (вход отвечал «неверный пароль», приглашение — 500).
+const opened: BrowserContext[] = []
+
+/** Новая страница в своём контексте — закроется в `closeOpened` после теста. */
+export async function openPage(browser: Browser): Promise<Page> {
+  const context = await browser.newContext()
+  opened.push(context)
+  return context.newPage()
+}
+
+export async function closeOpened(): Promise<void> {
+  await Promise.all(opened.splice(0).map((context) => context.close()))
 }

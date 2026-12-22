@@ -394,6 +394,7 @@ def test_every_template_renders_in_both_languages(kind: NotificationKind, locale
             "details": "Упала оплата",
             "decision": "extend",
             "deviations": 2,
+            "metric_name": "Конверсия в заказ",
         },
         to_email="anna@example.com",
         to_name="Анна",

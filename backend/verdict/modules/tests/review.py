@@ -34,12 +34,14 @@ from verdict.modules.tests import (
     transitions,
 )
 from verdict.modules.tests.models import (
+    TURN_OF,
     Approval,
     ApprovalDecision,
     ApprovalKind,
     Test,
     TestPlanVersion,
     TestStatus,
+    Turn,
 )
 from verdict.modules.tests.overlaps import OverlapLevel
 
@@ -153,32 +155,45 @@ async def standing(session: AsyncSession, *, test: Test, actor_id: uuid.UUID) ->
     )
 
 
-# Где следующий ход за автором: довести дизайн, запустить одобренный тест,
-# начать анализ. Идея в бэклоге и идущий тест никого не ждут.
-_AUTHOR_MOVES = service.DESIGN_STATUSES | {TestStatus.APPROVED, TestStatus.ANALYSIS_DUE}
-# Где ход за аналитиком, закреплённым за тестом, а без него — за всем пулом.
-_ANALYST_MOVES = frozenset({TestStatus.DESIGN_REVIEW, TestStatus.STOPPED_EARLY})
+def turn_of(test: Test, *, changing: bool = False, confirming: bool = False) -> Turn:
+    """Чей ход у теста с учётом того, что ждёт поверх статуса.
+
+    Просьбу изменить план решает любой одобряющий — ждут весь пул, в каком бы
+    статусе ни был тест (15.3). Отклонения анализа подтверждает подписавший
+    план (15.5): пока они ждут, ход только за ним.
+    """
+    if changing:
+        return Turn.POOL
+    status = TestStatus(test.status)
+    if confirming and status is TestStatus.ANALYSIS:
+        return Turn.SIGNERS
+    return TURN_OF[status]
 
 
 async def waiting_on(
-    session: AsyncSession, *, tests: Sequence[Test], changing: Collection[uuid.UUID] = ()
+    session: AsyncSession,
+    *,
+    tests: Sequence[Test],
+    changing: Collection[uuid.UUID] = (),
+    confirming: Collection[uuid.UUID] = (),
 ) -> dict[uuid.UUID, list[uuid.UUID]]:
     """От кого ждут следующего хода (S6: «у кого сейчас» и «Ждут меня»).
 
     Несколько человек — пул проверки: взять может любой. Правило закрепления то
     же, что у «Взять в работу», иначе фильтр показывал бы то, чего не взять.
-
-    `changing` — тесты с просьбой изменить план: её может решить любой
-    одобряющий, поэтому ждут весь пул, в каком бы статусе ни был тест (15.3).
+    `confirming` — тесты, чей анализ ждёт подтверждения (сервис анализа).
     """
     pools: dict[tuple[uuid.UUID, uuid.UUID], list[uuid.UUID]] = {}
     found: dict[uuid.UUID, list[uuid.UUID]] = {}
     for test in tests:
-        status = TestStatus(test.status)
         asked = test.id in changing
-        if status in _AUTHOR_MOVES and not asked:
-            found[test.id] = [test.author_id] if test.author_id else []
-        elif asked or status in _ANALYST_MOVES:
+        turn = turn_of(test, changing=asked, confirming=test.id in confirming)
+        author = [test.author_id] if test.author_id else []
+        if turn is Turn.NOBODY:
+            found[test.id] = []
+        elif turn is Turn.AUTHOR:
+            found[test.id] = author
+        elif turn is Turn.POOL:
             # Одобряющих читаем один раз на команду, а не на каждую карточку.
             team = (test.company_id, test.team_id)
             if team not in pools:
@@ -189,7 +204,8 @@ async def waiting_on(
             held = not asked and test.reviewer_id in eligible
             found[test.id] = [test.reviewer_id] if held and test.reviewer_id else eligible
         else:
-            found[test.id] = []
+            signers = await plan_signers(session, test=test)
+            found[test.id] = signers if turn is Turn.SIGNERS else [*author, *signers]
     return found
 
 

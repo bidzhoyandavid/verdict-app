@@ -396,8 +396,14 @@ describe('[stage5] доска (S6)', () => {
         body: board({
           design: [TEST_CARD],
           design_review: [
-            { ...card, id: 'one', name: 'Взят', waiting_on: [ANALYST_ID] },
-            { ...card, id: 'pool', name: 'В пуле', waiting_on: [ANALYST_ID, 'other'] },
+            { ...card, id: 'one', name: 'Взят', waiting_on: [ANALYST_ID], turn: 'pool' },
+            {
+              ...card,
+              id: 'pool',
+              name: 'В пуле',
+              waiting_on: [ANALYST_ID, 'other'],
+              turn: 'pool',
+            },
           ],
         }),
       },

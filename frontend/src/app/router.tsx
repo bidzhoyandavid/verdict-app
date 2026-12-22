@@ -2,15 +2,15 @@ import { Navigate, type RouteObject } from 'react-router'
 
 import { RequireAuth } from '@/app/auth/RequireAuth'
 import { AppLayout } from '@/app/layout/AppLayout'
-import { ALL_SECTIONS, HOME_PATH, REAL_STAGE_3 } from '@/app/routes'
+import { HOME_PATH } from '@/app/routes'
 import { AcceptInvitePage } from '@/pages/auth/AcceptInvitePage'
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { NotFoundPage } from '@/pages/not-found/NotFoundPage'
-import { PlaceholderPage } from '@/pages/placeholder/PlaceholderPage'
 import { CompanyContextPage } from '@/pages/company/CompanyContextPage'
 import { ConnectionsPage } from '@/pages/connections/ConnectionsPage'
+import { HistoryPage } from '@/pages/history/HistoryPage'
 import { MetricsPage } from '@/pages/metrics/MetricsPage'
 import { QueriesPage } from '@/pages/queries/QueriesPage'
 import { MembersPage } from '@/pages/members/MembersPage'
@@ -50,12 +50,7 @@ export const routes: RouteObject[] = [
           // Дизайн (S8) или проверка (S9): решают статус теста и кто смотрит.
           { path: '/tests/:testId', element: <TestPage /> },
           { path: '/tests/:testId/form', element: <TestFormPage /> },
-          ...ALL_SECTIONS.filter(
-            (section) => section.stage > 2 && !REAL_STAGE_3.has(section.path),
-          ).map((section) => ({
-            path: section.path,
-            element: <PlaceholderPage section={section} />,
-          })),
+          { path: '/history', element: <HistoryPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

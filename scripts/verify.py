@@ -367,6 +367,33 @@ INTEGRITY_CHECKS: tuple[tuple[str, str], ...] = (
         where r.purpose = 'check' and p.purpose <> 'analysis'
         """,
     ),
+    # Этап 9: письма не выходят за компанию и уходят тем, кому по ним действовать.
+    (
+        "письмо человеку из другой компании",
+        """
+        select n.id from notification n
+        join users u on u.id = n.user_id
+        where u.company_id <> n.company_id
+        """,
+    ),
+    (
+        "письмо о тесте другой компании",
+        """
+        select n.id from notification n
+        join test t on t.id = (n.payload->>'test_id')::uuid
+        where n.payload ? 'test_id' and t.company_id <> n.company_id
+        """,
+    ),
+    (
+        "«Метрике нужна проверка» не аналитику или о метрике другой компании",
+        """
+        select n.id from notification n
+        join users u on u.id = n.user_id
+        left join metric m on m.id = (n.payload->>'metric_id')::uuid
+        where n.kind = 'metric_check_needed'
+          and (u.role <> 'analyst' or m.id is null or m.company_id <> n.company_id)
+        """,
+    ),
 )
 
 
