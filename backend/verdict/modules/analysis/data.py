@@ -42,9 +42,12 @@ def from_file(
     разных; значения метрики суммируются — как события одной единицы.
     """
     unit, variant = column_map["unit_id"], column_map["variant"]
+    day = column_map.get("day")
     mapped_segments = column_map.get("segments") or {}
     mapped_metrics = column_map.get("metrics") or {}
     wanted = {unit, variant, *mapped_segments.values()}
+    if day:
+        wanted.add(day)
     for columns in mapped_metrics.values():
         wanted.update(columns.values())
 
@@ -71,10 +74,37 @@ def from_file(
         columns = mapped_metrics.get(metric["metric_id"])
         if columns is None:
             continue
+        roles = query.metric_columns(metric["metric_type"])
+        if day:
+            frames[metric["metric_id"]] = _by_day(
+                raw, base, unit=unit, day=day, columns=columns, roles=roles
+            )
+            continue
         frame = base.copy()
-        for role in query.metric_columns(metric["metric_type"]):
+        for role in roles:
             # min_count=1: единица без значения остаётся пустой, а не нулём —
             # что считать нулём, решает конвейер, как и для хранилища.
             frame[role] = grouped[columns[role]].sum(min_count=1).to_numpy()
         frames[metric["metric_id"]] = frame
     return frames
+
+
+def _by_day(
+    raw: pd.DataFrame,
+    base: pd.DataFrame,
+    *,
+    unit: str,
+    day: str,
+    columns: dict[str, str],
+    roles: tuple[str, ...],
+) -> pd.DataFrame:
+    """Строки файла по дням (ADR-0006): единица × день, как у метрики с `day`.
+
+    Строки одного дня единицы складываются; строка без дня остаётся строкой с
+    пустым днём — в итог она идёт, в динамику нет.
+    """
+    rows = raw[raw[unit].notna()]
+    grouped = rows.groupby([unit, day], sort=True, dropna=False)
+    measures = pd.DataFrame({role: grouped[columns[role]].sum(min_count=1) for role in roles})
+    measures.index.names = [query.UNIT, query.DAY]
+    return base.merge(measures.reset_index(), on=query.UNIT, how="left")

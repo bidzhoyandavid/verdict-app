@@ -314,6 +314,8 @@ class ApprovalOut(BaseModel):
     plan_version_id: uuid.UUID
     comment: str
     field_refs: list[str]
+    # У вывода — прогон, числа которого подписаны.
+    analysis_run_id: uuid.UUID | None = None
     created_at: datetime
 
 

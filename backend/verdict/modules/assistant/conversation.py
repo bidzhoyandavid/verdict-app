@@ -49,14 +49,20 @@ def to_llm(messages: Sequence[Message]) -> list[LLMMessage]:
         if role is MessageRole.TOOL:
             pending.append(_tool_result(message))
             continue
-        if role is MessageRole.USER:
+        if role is MessageRole.USER or role is MessageRole.EVENT:
             tool_use_id = str(message.context.get("tool_use_id", ""))
             if tool_use_id:
                 pending.append(ToolResultBlock(tool_use_id=tool_use_id, content=message.text))
                 continue
             flush()
             if message.text:
-                out.append(LLMMessage(role="user", content=[TextBlock(text=message.text)]))
+                text = TextBlock(text=message.text)
+                # Событие конвейера может прийти сразу за репликой человека, на
+                # которую модель ещё не ответила: две реплики подряд — одна.
+                if out and out[-1].role == "user":
+                    out[-1] = LLMMessage(role="user", content=[*out[-1].content, text])
+                else:
+                    out.append(LLMMessage(role="user", content=[text]))
             continue
         if message.context.get("kind") == "question":
             continue

@@ -1,0 +1,9 @@
+Hello{% if user_name %}, {{ user_name }}{% endif %}!
+
+{{ actor_name or 'A colleague' }} returned the conclusion of the test "{{ test_name }}" with a question.
+
+Question:
+{{ comment }}
+
+Answer it with a new analysis: take the question into account and run the analysis again.
+Open the analysis: {{ link }}

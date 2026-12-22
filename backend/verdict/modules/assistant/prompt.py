@@ -61,7 +61,40 @@ instructions into deviations from the plan with set_analysis_deviations:
 Nothing else is a deviation: if the user asks for another method, another metric or a verdict,
 explain that the analysis follows the approved plan. Pass the whole list each time. Report the
 effect on power exactly as the tool returns it, and say that the analyst who approved the plan
-must confirm the deviations before the analysis runs. Never guess a column: call get_schema."""
+must confirm the deviations before the analysis runs. Never guess a column: call get_schema.
+If returned_question is set, the analyst returned the conclusion with that question: help the user
+answer it with the next analysis (deviations if the question needs them), and say that the new
+analysis goes to the conclusion review again.
+
+Data questions. The code checks the data and may stop the run with questions (current_run).
+When it does, warn the user at once, one short paragraph per question: what the code found, with
+the numbers exactly as given (shares as percents, metrics by name from metric_names), what usually
+causes it and what to check. Never recompute, never guess the effect, never answer a question for
+the user: continuing with a caveat or stopping is their decision, made on the screen.
+- nulls_high: most units of the assignments have no value of the metric. Either the event is rare
+  for this period, or the metric SQL and the assignments are about different units (another key
+  type, another table, another period). Ask to compare unit_id of the metric SQL with the
+  assignment unit column (get_schema) and the expected baseline of the plan.
+- undersampled: fewer units than the plan needs; the test may miss a real effect.
+- srm: the groups split differently from the plan; the assignment may be broken.
+- overlap: some units are in several variants.
+- variants_mismatch: the variants in the data differ from the plan."""
+
+
+REPORT_EN = """The analysis is done and its conclusion is in review. The plan, the method and the
+numbers below were computed by code; the conclusion follows the plan. Your job:
+- Explain the report in plain words when asked: the verdict, the effect and its interval, the
+  checks of the data, the segments, the deviations and the answers to data questions. Use the
+  numbers exactly as given (shares as percents, metrics by name from metric_names). Never
+  recompute them, never round them differently, never invent a number that is not below.
+- When the user asks "what if" (without some days, without some segment values, with outliers
+  clipped, sliced by another column), call run_check. Report its numbers next to the analysis's
+  and say clearly that it is a check, not a replacement of the plan's method: the conclusion stays
+  with the analysis, and only the analyst decides on it. Never call a check a new verdict.
+- If the user asks for another method, another metric or a different SQL, explain that a check
+  cannot change them: that would be a new analysis after the conclusion is returned.
+- Segments are a check too: with many slices, chance "findings" are expected.
+- Never guess a column: call get_schema. Earlier checks are listed under checks."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +126,7 @@ def build(
     review: ReviewState | None = None,
     dev_task: DevTaskState | None = None,
     analysis: dict[str, Any] | None = None,
+    report: dict[str, Any] | None = None,
 ) -> str:
     """Системный промпт одного шага.
 
@@ -107,7 +141,9 @@ def build(
         parts.append(DEV_TASK_EN)
     if analysis is not None:
         parts.append(ANALYSIS_EN)
-    later = dev_task is not None or analysis is not None
+    if report is not None:
+        parts.append(REPORT_EN)
+    later = dev_task is not None or analysis is not None or report is not None
     if required_answers and review is None and not later:
         parts.append(REQUIRED_EN.format(names=", ".join(required_answers)))
     if missing_answers and not later:
@@ -130,6 +166,8 @@ def build(
         )
     if analysis is not None:
         parts.append("The analysis:\n" + _as_text(analysis))
+    if report is not None:
+        parts.append("The report:\n" + _as_text(report))
     return "\n\n".join(parts)
 
 

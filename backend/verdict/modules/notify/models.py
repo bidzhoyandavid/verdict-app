@@ -54,6 +54,11 @@ class NotificationKind(StrEnum):
     # Анализ (этап 7): отклонения ждут подписавшего (15.5), вывод — одобряющих (S11).
     ANALYSIS_CONFIRMATION_NEEDED = "analysis_confirmation_needed"
     CONCLUSION_REVIEW_NEEDED = "conclusion_review_needed"
+    # Вывод (этап 8): решение аналитика — автору.
+    CONCLUSION_RETURNED = "conclusion_returned"
+    CONCLUSION_APPROVED = "conclusion_approved"
+    # Решение команды (S14): автору и проверявшему вывод.
+    TEST_DECIDED = "test_decided"
 
 
 class NotificationStatus(StrEnum):

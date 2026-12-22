@@ -1,0 +1,14 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'A colleague' }} made a decision on the test "{{ test_name }}": <strong>{% if decision == 'ship' %}ship to 100%{% elif decision == 'no_ship' %}do not ship{% else %}extend the test{% endif %}</strong>.</p>
+  <p>Reasoning:</p>
+  <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ reason }}</p>
+  {% if decision == 'extend' %}
+  <p>An extension is a new plan version: the test goes on once it is approved.</p>
+  {% endif %}
+  {% with label = 'Open the test' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You get this email because you are the author of the test or reviewed its conclusion.
+{% endblock %}

@@ -5,6 +5,10 @@ SQL метрики возвращает по строке на единицу н
 (отношение). Анализ соединяет эти строки с таблицей назначений по `unit_id`, и
 так же выглядит файл, загруженный вместо хранилища: один код считает оба.
 
+Необязательная колонка `day` (ADR-0006) — день события: тогда строк по
+нескольку на единицу, значения за дни складываются (у доли — максимум). По дням
+отчёт рисует динамику; всё остальное считается по единице, как без дней.
+
 Проверке метрики и базовому значению строки не нужны — нужны агрегаты. Их
 считает обёртка (`wrap`) прямо в хранилище: строки при проверке его не
 покидают, а разброс (`std`) берётся из данных, а не из рук. Обёртка — текст
@@ -35,10 +39,13 @@ register_messages(
 )
 
 UNIT_ID = "unit_id"
+DAY = "day"
 # Подставное имя таблицы назначений: разбирать запрос нужно раньше, чем её выбрали.
 EXPOSURE_PLACEHOLDER = "verdict_exposure_placeholder"
 # Имя подзапроса в обёртке: колонки метрики читаются через него во всех диалектах.
 ALIAS = "verdict_metric"
+# Имя подзапроса дней внутри обёртки: своё, чтобы не спорить с внешним.
+DAY_ALIAS = "verdict_metric_days"
 
 # Агрегатные функции по диалектам. В ClickHouse есть и имена в стиле SQL, но
 # родные надёжнее: они не зависят от настройки регистра на сервере клиента.
@@ -84,6 +91,16 @@ def require_columns(
         )
 
 
+def has_day(sql: str, *, driver: Driver, default_schema: str = "") -> bool:
+    """Строки метрики по дням. `*` разбор не раскроет — тогда считаем, что дня
+    нет: расчёт верен и так, теряется только динамика."""
+    try:
+        found = output_columns(sql, driver=driver, default_schema=default_schema)
+    except (sqlguard.SqlGuardError, template.TemplateError):
+        return False
+    return found is not None and DAY in found
+
+
 def is_unit_rows(sql: str, *, driver: Driver, default_schema: str = "") -> bool:
     """Запрос по договору метрики: есть `unit_id`. Так `run_query` ассистента
     узнаёт, что строки нужно свернуть в агрегаты, а не читать первую."""
@@ -94,15 +111,37 @@ def is_unit_rows(sql: str, *, driver: Driver, default_schema: str = "") -> bool:
     return found is not None and UNIT_ID in found
 
 
-def wrap(sql: str, *, metric_type: MetricType | str, driver: Driver) -> str:
+def by_unit(sql: str, *, metric_type: MetricType | str) -> str:
+    """Строки «единица × день» → строка на единицу: дни складываются, у доли —
+    максимум. `sum` пустых — пусто: единица без значений остаётся пустой."""
+    inner = sql.strip().rstrip(";").strip()
+    if MetricType(metric_type) is MetricType.RATIO:
+        measures = [
+            f"sum({DAY_ALIAS}.numerator) AS numerator",
+            f"sum({DAY_ALIAS}.denominator) AS denominator",
+        ]
+    elif MetricType(metric_type) is MetricType.PROPORTION:
+        measures = [f"max({DAY_ALIAS}.value) AS value"]
+    else:
+        measures = [f"sum({DAY_ALIAS}.value) AS value"]
+    return (
+        f"SELECT {DAY_ALIAS}.{UNIT_ID} AS {UNIT_ID}, {', '.join(measures)}\n"
+        f"FROM (\n{inner}\n) AS {DAY_ALIAS}\nGROUP BY {DAY_ALIAS}.{UNIT_ID}"
+    )
+
+
+def wrap(sql: str, *, metric_type: MetricType | str, driver: Driver, day: bool = False) -> str:
     """Агрегаты метрики одним запросом: одна строка, сколько бы ни было единиц.
+
+    `day` — строки по дням: сначала они сворачиваются по единице, иначе
+    «единицей» посчитался бы каждый день.
 
     `filled` — сколько единиц со значением: пустые значения — это чаще всего
     неверный join, и их доля видна при проверке. Отношению нужны дисперсии и
     ковариация: без них не посчитать разброс отношения на единицу (дельта-метод).
     """
     names = _FUNCTIONS[driver]
-    inner = sql.strip().rstrip(";").strip()
+    inner = by_unit(sql, metric_type=metric_type) if day else sql.strip().rstrip(";").strip()
     # Колонки — через имя подзапроса: в ClickHouse псевдоним `avg(value) AS value`
     # виден во всём запросе и иначе подменил бы колонку внутри `stddevSamp(value)`.
     value, numerator, denominator = (
@@ -138,7 +177,12 @@ def wrapper(metric_type: MetricType | str) -> Callable[[Driver], Callable[[str],
     def for_driver(driver: Driver) -> Callable[[str], str]:
         def apply(sql: str) -> str:
             require_columns(sql, metric_type=metric_type, driver=driver)
-            return wrap(sql, metric_type=metric_type, driver=driver)
+            return wrap(
+                sql,
+                metric_type=metric_type,
+                driver=driver,
+                day=has_day(sql, driver=driver),
+            )
 
         return apply
 

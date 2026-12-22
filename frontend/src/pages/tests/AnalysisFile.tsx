@@ -11,9 +11,13 @@ import { Button } from '@/components/ui/button'
 type Draft = {
   unit_id: string
   variant: string
+  // День необязателен: с ним строки файла — единица × день, и отчёт рисует динамику.
+  day: string
   segments: Record<string, string>
   metrics: Record<string, { value?: string; numerator?: string; denominator?: string }>
 }
+
+const EMPTY: Draft = { unit_id: '', variant: '', day: '', segments: {}, metrics: {} }
 
 /**
  * Источник «файл» (S11a): загрузить CSV или Parquet со строкой на единицу и
@@ -33,7 +37,7 @@ export function FileSource({
   const upload = useUploadDataset(test.id)
   const map = useMapDataset(test.id)
   const [dataset, setDataset] = useState<Dataset | null>(null)
-  const [draft, setDraft] = useState<Draft>({ unit_id: '', variant: '', segments: {}, metrics: {} })
+  const [draft, setDraft] = useState<Draft>({ ...EMPTY })
   const metrics = useMetrics(true)
   const failure = [upload.error, map.error].find((error) => error instanceof ApiError)
 
@@ -50,7 +54,7 @@ export function FileSource({
     upload.mutate(file, {
       onSuccess: (found) => {
         setDataset(found as Dataset)
-        setDraft({ unit_id: '', variant: '', segments: {}, metrics: {} })
+        setDraft({ ...EMPTY })
       },
     })
   }
@@ -111,6 +115,9 @@ export function FileSource({
           {select(t('tests.analysis.file.variant'), draft.variant, (value) =>
             setDraft({ ...draft, variant: value }),
           )}
+          {select(t('tests.analysis.file.day'), draft.day, (value) =>
+            setDraft({ ...draft, day: value }),
+          )}
           {compared.flatMap((metric) =>
             metricParts(metric.metric_type).map((part) => (
               <div key={`${metric.metric_id}-${part}`}>
@@ -149,6 +156,7 @@ export function FileSource({
                     datasetId: dataset.id,
                     map: {
                       ...draft,
+                      day: draft.day || null,
                       // Пустой выбор среза — «в файле его нет»: сервер это и проверит.
                       segments: Object.fromEntries(
                         Object.entries(draft.segments).filter(([, column]) => column),

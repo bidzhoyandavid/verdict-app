@@ -1970,6 +1970,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report
+         * @description Отчёт по последнему готовому прогону или по названному (`run_id`).
+         */
+        get: operations["get_report_api_v1_tests__test_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/conclusion/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Conclusion
+         * @description «Одобрить вывод» (S12): тест — в «Вывод готов», автору — письмо «пора решать».
+         */
+        post: operations["approve_conclusion_api_v1_tests__test_id__conclusion_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/conclusion/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return Conclusion
+         * @description «Вернуть с вопросом» (S12): автор отвечает повторным анализом (S11a).
+         */
+        post: operations["return_conclusion_api_v1_tests__test_id__conclusion_return_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Decision
+         * @description S14: можно ли этому человеку решать и прошлые решения.
+         */
+        get: operations["get_decision_api_v1_tests__test_id__decision_get"];
+        put?: never;
+        /**
+         * Make Decision
+         * @description «Зафиксировать решение» (S14). Кто вправе — автор, аналитик, владелец — решает
+         *     сервис: право «смотреть» здесь только пропуск к тесту.
+         */
+        post: operations["make_decision_api_v1_tests__test_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2153,6 +2238,8 @@ export interface components {
             comment: string;
             /** Field Refs */
             field_refs: string[];
+            /** Analysis Run Id */
+            analysis_run_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2724,6 +2811,8 @@ export interface components {
             unit_id: string;
             /** Variant */
             variant: string;
+            /** Day */
+            day?: string | null;
             /** Segments */
             segments?: {
                 [key: string]: string;
@@ -2770,6 +2859,66 @@ export interface components {
             metric_type: string;
             /** Method */
             method: string;
+        };
+        /**
+         * ConclusionDecisionOut
+         * @description Решение по выводу: возврат с вопросом или одобрение — с тем, кто решил.
+         */
+        ConclusionDecisionOut: {
+            /** Decision */
+            decision: string;
+            /** Comment */
+            comment: string;
+            reviewer: components["schemas"]["PersonOut"] | null;
+            /** Run Id */
+            run_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ConclusionIn */
+        ConclusionIn: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /**
+             * Confirm Early Ship
+             * @default false
+             */
+            confirm_early_ship: boolean;
+        };
+        /** ConclusionReturnIn */
+        ConclusionReturnIn: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Comment */
+            comment: string;
+        };
+        /**
+         * ConclusionReviewOut
+         * @description Проверка вывода (S12): кто проверяет, может ли смотрящий решить, история.
+         */
+        ConclusionReviewOut: {
+            /** Reviewers */
+            reviewers: components["schemas"]["PersonOut"][];
+            /** Can Decide */
+            can_decide: boolean;
+            /** Needs Early Confirmation */
+            needs_early_confirmation: boolean;
+            /** History */
+            history: components["schemas"]["ConclusionDecisionOut"][];
         };
         /**
          * ConnectionIn
@@ -2868,6 +3017,23 @@ export interface components {
             /** Connections */
             connections: components["schemas"]["ConnectionOut"][];
         };
+        /**
+         * DataDeviationOut
+         * @description Расхождение данных с планом и ответ человека на вопрос о нём (S11).
+         */
+        DataDeviationOut: {
+            /** Code */
+            code: string;
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Answer */
+            answer: string | null;
+            answered_by: components["schemas"]["PersonOut"] | null;
+            /** Answered At */
+            answered_at: string | null;
+        };
         /** DatasetOut */
         DatasetOut: {
             /**
@@ -2896,6 +3062,68 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * DecisionIn
+         * @description Решение команды (S14): по выводу на экране, с обоснованием.
+         */
+        DecisionIn: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            kind: components["schemas"]["DecisionKind"];
+            /** Reason */
+            reason: string;
+            /** Duration Days */
+            duration_days?: number | null;
+        };
+        /**
+         * DecisionKind
+         * @description Решение команды (S14, V8).
+         * @enum {string}
+         */
+        DecisionKind: "ship" | "no_ship" | "extend";
+        /** DecisionOut */
+        DecisionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["DecisionKind"];
+            /** Reason */
+            reason: string;
+            decided_by: components["schemas"]["PersonOut"] | null;
+            /**
+             * Analysis Run Id
+             * Format: uuid
+             */
+            analysis_run_id: string;
+            /** Plan Change Id */
+            plan_change_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * DecisionStateOut
+         * @description S14 для конкретного человека: можно ли решать, что закрыто, история.
+         */
+        DecisionStateOut: {
+            /** Can Decide */
+            can_decide: boolean;
+            /** Ship Needs Analyst */
+            ship_needs_analyst: boolean;
+            /** Duration Days */
+            duration_days: number | null;
+            /** Extension Pending */
+            extension_pending: boolean;
+            /** History */
+            history: components["schemas"]["DecisionOut"][];
         };
         /** DeclineIn */
         DeclineIn: {
@@ -3142,6 +3370,49 @@ export interface components {
             /** Examples */
             examples?: components["schemas"]["ExampleOut"][];
         };
+        /**
+         * ExtraCheckOut
+         * @description Проверка по просьбе в чате (S12): не замена метода плана, вывод не меняет.
+         */
+        ExtraCheckOut: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Status */
+            status: string;
+            /** Request */
+            request: string;
+            requested_by: components["schemas"]["PersonOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Variations */
+            variations: {
+                [key: string]: unknown;
+            }[];
+            /** Questions */
+            questions: string[];
+            /** Verdict */
+            verdict: {
+                [key: string]: unknown;
+            };
+            /** Groups */
+            groups: {
+                [key: string]: number;
+            };
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            }[];
+            /** Error Code */
+            error_code: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3350,10 +3621,12 @@ export interface components {
         };
         /**
          * MessageRole
-         * @description Кто сказал (T10). `tool` — результат инструмента в ходе шага агента.
+         * @description Кто сказал (T10). `tool` — результат инструмента в ходе шага агента,
+         *     `event` — что нашёл код (например, конвейер анализа): повод для агента
+         *     заговорить; автора у события нет, на экране его нет.
          * @enum {string}
          */
-        MessageRole: "user" | "assistant" | "tool";
+        MessageRole: "user" | "assistant" | "tool" | "event";
         /**
          * MetricCardOut
          * @description Карточка метрики: то же плюс версии, от новой к старой (S4b).
@@ -3515,6 +3788,16 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** PersonOut */
+        PersonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * PlanChangeStatus
          * @description Просьба изменить одобренный план (правило 15.3).
@@ -3663,6 +3946,145 @@ export interface components {
         RenameIn: {
             /** Title */
             title: string;
+        };
+        /** ReportMetricOut */
+        ReportMetricOut: {
+            /** Metric Id */
+            metric_id: string;
+            /** Name */
+            name: string | null;
+            /** Role */
+            role: string;
+            /** Metric Type */
+            metric_type: string;
+            /** Direction */
+            direction: string;
+            /** Method */
+            method: {
+                [key: string]: unknown;
+            };
+            /** Comparisons */
+            comparisons: {
+                [key: string]: unknown;
+            }[];
+            /** Outliers */
+            outliers: {
+                [key: string]: unknown;
+            } | null;
+            /** Dynamics */
+            dynamics: {
+                [key: string]: unknown;
+            };
+        };
+        /** ReportOut */
+        ReportOut: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Test Id
+             * Format: uuid
+             */
+            test_id: string;
+            /**
+             * Plan Version Id
+             * Format: uuid
+             */
+            plan_version_id: string;
+            /** Source */
+            source: string;
+            /** Dataset */
+            dataset: {
+                [key: string]: unknown;
+            } | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Alpha */
+            alpha: number;
+            /** Control */
+            control: string;
+            /** Variants */
+            variants: string[];
+            /** Groups */
+            groups: {
+                [key: string]: number;
+            };
+            /** Verdict */
+            verdict: {
+                [key: string]: unknown;
+            };
+            /** Metrics */
+            metrics: components["schemas"]["ReportMetricOut"][];
+            /** Checks */
+            checks: {
+                [key: string]: unknown;
+            }[];
+            /** Segments */
+            segments: {
+                [key: string]: unknown;
+            }[];
+            /** Instructions */
+            instructions: {
+                [key: string]: unknown;
+            }[];
+            instructions_confirmed_by: components["schemas"]["PersonOut"] | null;
+            /** Instructions Confirmed At */
+            instructions_confirmed_at: string | null;
+            /** Data Deviations */
+            data_deviations: components["schemas"]["DataDeviationOut"][];
+            /** Queries */
+            queries: components["schemas"]["ReportQueryOut"][];
+            /** Extra Checks */
+            extra_checks: components["schemas"]["ExtraCheckOut"][];
+            review: components["schemas"]["ConclusionReviewOut"];
+            /** Charts */
+            charts: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /**
+         * ReportQueryOut
+         * @description Запрос анализа одной метрики — вкладка «Запросы» (S12b).
+         */
+        ReportQueryOut: {
+            /** Metric Id */
+            metric_id: string;
+            /** Metric Name */
+            metric_name: string | null;
+            /** Status */
+            status: string;
+            /** Sql */
+            sql: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Result Rows */
+            result_rows: number | null;
+            /** Estimate Bytes */
+            estimate_bytes: number | null;
+            /** Estimate Cost */
+            estimate_cost: number | null;
+            run_by: components["schemas"]["PersonOut"] | null;
+            cost_confirmed_by: components["schemas"]["PersonOut"] | null;
+            /** Cost Confirmed At */
+            cost_confirmed_at: string | null;
+            /** Columns */
+            columns: {
+                [key: string]: unknown;
+            }[];
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Finished At */
+            finished_at: string | null;
         };
         /** ReturnIn */
         ReturnIn: {
@@ -7953,6 +8375,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_api_v1_tests__test_id__report_get: {
+        parameters: {
+            query?: {
+                run_id?: string | null;
+            };
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_conclusion_api_v1_tests__test_id__conclusion_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConclusionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    return_conclusion_api_v1_tests__test_id__conclusion_return_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConclusionReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_decision_api_v1_tests__test_id__decision_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionStateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_decision_api_v1_tests__test_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionOut"];
                 };
             };
             /** @description Validation Error */

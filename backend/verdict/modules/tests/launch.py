@@ -46,6 +46,10 @@ register_messages(
             "ru": "Это можно сделать, только пока тест одобрен и ещё не запущен.",
             "en": "This is possible only while the test is approved and not launched yet.",
         },
+        "extend_not_longer": {
+            "ru": "Продление — срок длиннее нынешнего.",
+            "en": "An extension needs a longer duration than now.",
+        },
         "test_not_running": {
             "ru": "Тест сейчас не идёт.",
             "en": "The test is not running.",
@@ -199,6 +203,60 @@ async def request_change(
     test = await lock_managed(session, company_id=company_id, actor_id=actor_id, test_id=test_id)
     if TestStatus(test.status) not in CHANGEABLE:
         raise ConflictError("test_not_running")
+    return await _propose(
+        session,
+        test=test,
+        actor_id=actor_id,
+        version_id=version_id,
+        fields=fields,
+        answers=answers,
+        reason=reason,
+        now=now,
+    )
+
+
+async def request_extension(
+    session: AsyncSession,
+    *,
+    test: Test,
+    actor_id: uuid.UUID,
+    duration_days: int,
+    reason: str,
+    now: datetime,
+) -> PlanChange:
+    """«Продлить» в решении (S14, 15.3): новая версия с длинным сроком на одобрение.
+
+    Тест ждёт в «Вывод готов»; одобрят — снова идёт до новой даты. Право решать и
+    статус проверяет вызывающий (`analysis/decision.py`).
+    """
+    base = await _plan_in_force(session, test=test)
+    current = duration_of(base)
+    if current is not None and duration_days <= current:
+        raise ConflictError("extend_not_longer", {"days": current})
+    return await _propose(
+        session,
+        test=test,
+        actor_id=actor_id,
+        version_id=base.id,
+        fields={"duration_days": duration_days},
+        answers=None,
+        reason=reason,
+        now=now,
+    )
+
+
+async def _propose(
+    session: AsyncSession,
+    *,
+    test: Test,
+    actor_id: uuid.UUID,
+    version_id: uuid.UUID,
+    fields: dict[str, Any],
+    answers: dict[str, Any] | None,
+    reason: str,
+    now: datetime,
+) -> PlanChange:
+    company_id = test.company_id
     text = _require_reason(reason)
     await _require_no_pending(session, test=test)
     base = await _plan_in_force(session, test=test)
@@ -531,6 +589,8 @@ async def _approve(
     test.planned_stop = _stop_under(test, base=base, version=version)
     test.approved_version_id = version.id
     _close(change, PlanChangeStatus.APPROVED, now=now)
+    if TestStatus(test.status) is TestStatus.CONCLUDED:
+        await _resume(session, test=test, actor_id=actor_id, version=version)
     await letters.change_decided(
         session,
         test=test,
@@ -540,6 +600,30 @@ async def _approve(
     )
     # Пока просьба ждала, и новая дата могла пройти: тогда тест сразу в анализ.
     await _finish_if_due(session, test=test, now=now)
+
+
+async def _resume(
+    session: AsyncSession, *, test: Test, actor_id: uuid.UUID, version: TestPlanVersion
+) -> None:
+    """Продление одобрено: тест снова идёт до новой даты.
+
+    Прежняя остановка — досрочная или по сроку — больше не конец теста: её
+    сведения уходят в журнал перехода, а следующий анализ возьмёт данные до
+    новой даты и без пометки «остановлен досрочно».
+    """
+    details: dict[str, object] = {
+        "plan_version": version.number,
+        "planned_stop": test.planned_stop.isoformat() if test.planned_stop else None,
+        "previous_stop": test.stopped_at.isoformat() if test.stopped_at else None,
+        "previous_stop_reason": test.stop_reason,
+        "previous_stop_details": test.stop_details,
+    }
+    test.stopped_at = None
+    test.stop_reason = None
+    test.stop_details = ""
+    await transitions.move(
+        session, test=test, target=TestStatus.RUNNING, actor_id=actor_id, details=details
+    )
 
 
 async def _check_change(
@@ -661,6 +745,11 @@ async def _open_change(
     if change is None or change.id != change_id:
         raise ConflictError("plan_change_not_pending")
     return test, change
+
+
+async def pending_change(session: AsyncSession, *, test: Test) -> PlanChange | None:
+    """Открытая просьба изменить план, если есть: одна на тест."""
+    return await repo.pending_change(session, company_id=test.company_id, test_id=test.id)
 
 
 async def _require_no_pending(session: AsyncSession, *, test: Test) -> None:

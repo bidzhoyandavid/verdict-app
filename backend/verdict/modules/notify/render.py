@@ -104,6 +104,18 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "ru": "Нужна проверка вывода: {test_name}",
         "en": "Conclusion needs review: {test_name}",
     },
+    NotificationKind.CONCLUSION_RETURNED: {
+        "ru": "Вывод возвращён с вопросом: {test_name}",
+        "en": "Conclusion returned with a question: {test_name}",
+    },
+    NotificationKind.CONCLUSION_APPROVED: {
+        "ru": "Вывод одобрен, пора решать: {test_name}",
+        "en": "Conclusion approved, time to decide: {test_name}",
+    },
+    NotificationKind.TEST_DECIDED: {
+        "ru": "Решение по тесту принято: {test_name}",
+        "en": "Decision made on the test: {test_name}",
+    },
 }
 
 STOP_REASONS: dict[str, dict[str, str]] = {

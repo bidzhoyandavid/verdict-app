@@ -8,6 +8,8 @@ import structlog
 
 from verdict.config import get_settings
 from verdict.modules.analysis import worker
+from verdict.modules.assistant import service as assistant
+from verdict.modules.assistant import tasks as assistant_tasks
 from verdict.modules.notify import service as notify
 from verdict.worker import app, worker_sessions
 
@@ -24,6 +26,16 @@ async def run_analysis(analysis_run_id: str) -> str:
         await session.commit()
         # Письмо «нужна проверка вывода» записано в той же транзакции — теперь отправить.
         await notify.deliver_queued(session)
+        # Конвейер задал вопросы по данным: агент предупреждает человека в чате.
+        step = await assistant.analysis_findings(session, run=run)
+        await session.commit()
+    if step is not None:
+        await assistant_tasks.step_later(
+            company_id=step.company_id,
+            test_id=step.test_id,
+            actor_id=step.actor_id,
+            locale=step.locale,
+        )
     log.info("analysis_run_finished", analysis_run_id=analysis_run_id, status=run.status)
     return str(run.status)
 

@@ -538,6 +538,8 @@ async def plan_signers(session: AsyncSession, *, test: Test) -> list[uuid.UUID]:
     for approval in await repo.list_approvals(session, company_id=test.company_id, test_id=test.id):
         if (
             approval.plan_version_id == test.approved_version_id
+            # Подпись под выводом стоит на той же версии, но план подписывает не она.
+            and approval.kind != ApprovalKind.CONCLUSION
             and approval.decision == ApprovalDecision.APPROVED
             and approval.reviewer_id in eligible
         ):
@@ -657,8 +659,10 @@ async def record_decision(
     comment: str,
     field_refs: list[str] | None = None,
     kind: ApprovalKind = ApprovalKind.DESIGN,
+    analysis_run_id: uuid.UUID | None = None,
 ) -> Approval:
-    """Подпись под версией плана. Право подписывать проверил вызывающий."""
+    """Подпись под версией плана (у вывода — и под прогоном). Право подписывать
+    проверил вызывающий."""
     approval = Approval(
         test_id=test.id,
         company_id=test.company_id,
@@ -668,6 +672,7 @@ async def record_decision(
         decision=decision,
         comment=comment,
         field_refs=field_refs or [],
+        analysis_run_id=analysis_run_id,
     )
     session.add(approval)
     await session.flush()

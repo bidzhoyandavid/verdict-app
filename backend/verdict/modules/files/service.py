@@ -192,6 +192,9 @@ def mapping_problems(
 
     need("unit_id", column_map.get("unit_id"))
     need("variant", column_map.get("variant"))
+    # День необязателен (ADR-0006): без него нет только динамики в отчёте.
+    if column_map.get("day"):
+        need("day", column_map["day"])
     for name, column in (column_map.get("segments") or {}).items():
         if name not in segments:
             problems.append(f"segment {name}: not in plan")

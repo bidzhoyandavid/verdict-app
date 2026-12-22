@@ -262,11 +262,16 @@ INTEGRITY_CHECKS: tuple[tuple[str, str], ...] = (
     ),
     (
         # Анализ идёт строго по одобренному плану: другой версии у прогона нет.
+        # Исключение — прогоны до «Продлить» (ADR-0008): тест тот же, план новый.
         "прогон анализа не по действующей версии плана или из другой компании",
         """
         select r.id from analysis_run r
         join test t on t.id = r.test_id
-        where r.company_id <> t.company_id or r.plan_version_id <> t.approved_version_id
+        where r.company_id <> t.company_id
+           or (r.plan_version_id <> t.approved_version_id
+               and not exists (select 1 from test_decision d
+                               where d.test_id = t.id and d.kind = 'extend'
+                                 and d.created_at > r.created_at))
         """,
     ),
     (
@@ -276,14 +281,19 @@ INTEGRITY_CHECKS: tuple[tuple[str, str], ...] = (
         join test t on t.id = r.test_id
         where t.status in ('backlog', 'design', 'design_returned', 'design_review',
                            'approved', 'running')
+          and not exists (select 1 from test_decision d
+                          where d.test_id = t.id and d.kind = 'extend'
+                            and d.created_at > r.created_at)
         """,
     ),
     (
-        # Правило 15.5: отклонение выполняется только после подтверждения.
+        # Правило 15.5: отклонение выполняется только после подтверждения. Проверка
+        # из чата (этап 8) вывода не даёт и подтверждения не ждёт — её не считаем.
         "отклонения ушли в расчёт без подтверждения",
         """
         select id from analysis_run
-        where jsonb_array_length(deviations) > 0 and confirmed_by is null
+        where purpose = 'analysis'
+          and jsonb_array_length(deviations) > 0 and confirmed_by is null
           and status in ('queued', 'running', 'waiting_answer', 'done', 'failed')
         """,
     ),
@@ -300,6 +310,61 @@ INTEGRITY_CHECKS: tuple[tuple[str, str], ...] = (
         """
         select id from analysis_run
         where (status in ('done', 'failed', 'cancelled')) = (finished_at is null)
+        """,
+    ),
+    # --- этап 8: вывод и решение ---
+    (
+        # Подписывают числа анализа, а не проверку по просьбе и не незаконченный прогон.
+        "вывод одобрен под проверкой или незаконченным прогоном",
+        """
+        select a.id from approval a
+        join analysis_run r on r.id = a.analysis_run_id
+        where a.kind = 'conclusion' and (r.purpose <> 'analysis' or r.status <> 'done')
+        """,
+    ),
+    (
+        "тест «Вывод готов» или «Решение» без одобренного вывода",
+        """
+        select t.id from test t
+        where t.status in ('concluded', 'decided')
+          and not exists (select 1 from approval a
+                          where a.test_id = t.id and a.kind = 'conclusion'
+                            and a.decision = 'approved')
+        """,
+    ),
+    (
+        # Решение недоступно до одобрения вывода (ТЗ 17.10) — и по тому же прогону.
+        "решение по прогону, вывод которого не одобрен",
+        """
+        select d.id from test_decision d
+        where not exists (select 1 from approval a
+                          where a.analysis_run_id = d.analysis_run_id
+                            and a.kind = 'conclusion' and a.decision = 'approved')
+        """,
+    ),
+    (
+        "«Решение» без окончательного решения или окончательное решение у другого статуса",
+        """
+        select t.id from test t
+        where (t.status = 'decided') <> exists (
+            select 1 from test_decision d
+            where d.test_id = t.id and d.kind in ('ship', 'no_ship'))
+        """,
+    ),
+    (
+        "«Продлить» с просьбой об изменении другого теста",
+        """
+        select d.id from test_decision d
+        join plan_change c on c.id = d.plan_change_id
+        where c.test_id <> d.test_id or c.company_id <> d.company_id
+        """,
+    ),
+    (
+        "проверка по просьбе не от анализа",
+        """
+        select r.id from analysis_run r
+        join analysis_run p on p.id = r.parent_run_id
+        where r.purpose = 'check' and p.purpose <> 'analysis'
         """,
     ),
 )

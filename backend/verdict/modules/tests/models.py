@@ -115,11 +115,14 @@ class RandomizationUnit(StrEnum):
 
 
 class MessageRole(StrEnum):
-    """Кто сказал (T10). `tool` — результат инструмента в ходе шага агента."""
+    """Кто сказал (T10). `tool` — результат инструмента в ходе шага агента,
+    `event` — что нашёл код (например, конвейер анализа): повод для агента
+    заговорить; автора у события нет, на экране его нет."""
 
     USER = "user"
     ASSISTANT = "assistant"
     TOOL = "tool"
+    EVENT = "event"
 
 
 class ApprovalKind(StrEnum):
@@ -145,6 +148,15 @@ class PlanChangeStatus(StrEnum):
     WITHDRAWN = "withdrawn"
     # Тест остановили досрочно: решать больше не о чем.
     CANCELLED = "cancelled"
+
+
+class DecisionKind(StrEnum):
+    """Решение команды (S14, V8)."""
+
+    SHIP = "ship"
+    NO_SHIP = "no_ship"
+    # Новая версия плана с повторным одобрением (15.3); тест идёт дальше.
+    EXTEND = "extend"
 
 
 class StopReason(StrEnum):
@@ -370,12 +382,22 @@ class Approval(IdMixin, Base):
     comment: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Имена полей плана, к которым относится возврат (S9b-2): их подсветит S8.
     field_refs: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    # Вывод одобряют по конкретному прогону: числа, которые аналитик видел (этап 8).
+    analysis_run_id: Mapped[uuid.UUID | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     __table_args__ = (
         CheckConstraint(_check_in("kind", ApprovalKind), name="kind"),
+        CheckConstraint(
+            "(kind = 'conclusion') = (analysis_run_id IS NOT NULL)", name="conclusion_has_run"
+        ),
+        ForeignKeyConstraint(
+            ["analysis_run_id", "test_id", "company_id"],
+            ["analysis_run.id", "analysis_run.test_id", "analysis_run.company_id"],
+            name="fk_approval_analysis_run",
+        ),
         CheckConstraint(_check_in("decision", ApprovalDecision), name="decision"),
         CheckConstraint("decision = 'approved' OR comment <> ''", name="return_has_comment"),
         ForeignKeyConstraint(
@@ -523,4 +545,51 @@ class Message(IdMixin, Base):
             ondelete="SET NULL",
         ),
         Index("ix_message_test_created", "test_id", "created_at"),
+    )
+
+
+class TestDecision(IdMixin, Base):
+    """Решение по тесту (S14): что решили, почему и по какому анализу. Только добавляется.
+
+    «Выкатить» и «не выкатывать» закрывают тест. «Продлить» — просьба изменить
+    план (`plan_change`): пока её не одобрят, тест ждёт в «Вывод готов»; отказ —
+    и решают заново, поэтому решений у теста может быть несколько.
+    """
+
+    __tablename__ = "test_decision"
+
+    test_id: Mapped[uuid.UUID] = mapped_column()
+    company_id: Mapped[uuid.UUID] = mapped_column()
+    kind: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str] = mapped_column(Text)
+    decided_by: Mapped[uuid.UUID] = mapped_column()
+    analysis_run_id: Mapped[uuid.UUID] = mapped_column()
+    plan_change_id: Mapped[uuid.UUID | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(_check_in("kind", DecisionKind), name="kind"),
+        CheckConstraint("reason <> ''", name="has_reason"),
+        CheckConstraint(
+            "(kind = 'extend') = (plan_change_id IS NOT NULL)", name="extend_has_change"
+        ),
+        ForeignKeyConstraint(
+            ["test_id", "company_id"], ["test.id", "test.company_id"], name="fk_test_decision_test"
+        ),
+        ForeignKeyConstraint(
+            ["decided_by", "company_id"],
+            ["users.id", "users.company_id"],
+            name="fk_test_decision_decided_by",
+        ),
+        ForeignKeyConstraint(
+            ["analysis_run_id", "test_id", "company_id"],
+            ["analysis_run.id", "analysis_run.test_id", "analysis_run.company_id"],
+            name="fk_test_decision_analysis_run",
+        ),
+        ForeignKeyConstraint(
+            ["plan_change_id"], ["plan_change.id"], name="fk_test_decision_plan_change"
+        ),
+        Index("ix_test_decision_test_created", "test_id", "created_at"),
     )

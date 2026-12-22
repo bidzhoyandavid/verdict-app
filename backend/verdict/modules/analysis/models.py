@@ -23,6 +23,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -35,6 +36,15 @@ from verdict.core.db import Base, IdMixin
 class AnalysisSource(StrEnum):
     WAREHOUSE = "warehouse"
     FILE = "file"
+
+
+class AnalysisPurpose(StrEnum):
+    # Анализ по плану: по нему делают вывод, его одобряют или возвращают.
+    ANALYSIS = "analysis"
+    # Проверка по просьбе в чате отчёта (S12): тот же расчёт с вариацией из
+    # закрытого списка. Вывод и статус теста не меняет — это проверка, не
+    # замена метода плана.
+    CHECK = "check"
 
 
 class AnalysisStatus(StrEnum):
@@ -73,6 +83,13 @@ class AnalysisRun(IdMixin, Base):
 
     company_id: Mapped[uuid.UUID] = mapped_column()
     test_id: Mapped[uuid.UUID] = mapped_column()
+    purpose: Mapped[str] = mapped_column(
+        String(20), default=AnalysisPurpose.ANALYSIS, server_default=AnalysisPurpose.ANALYSIS
+    )
+    # Проверка — от какого анализа: его отклонения она берёт и с ним её сравнивают.
+    parent_run_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Что спросил человек — словами из чата; у анализа пусто.
+    request: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Версия плана, по которой считают: действующая на момент запуска.
     plan_version_id: Mapped[uuid.UUID] = mapped_column()
     source: Mapped[str] = mapped_column(String(20))
@@ -105,6 +122,16 @@ class AnalysisRun(IdMixin, Base):
 
     __table_args__ = (
         CheckConstraint(_check_in("source", AnalysisSource), name="source"),
+        CheckConstraint(_check_in("purpose", AnalysisPurpose), name="purpose"),
+        CheckConstraint(
+            "(purpose = 'check') = (parent_run_id IS NOT NULL)", name="check_has_parent"
+        ),
+        UniqueConstraint("id", "test_id", "company_id", name="uq_analysis_run_id_test_company"),
+        ForeignKeyConstraint(
+            ["parent_run_id", "test_id", "company_id"],
+            ["analysis_run.id", "analysis_run.test_id", "analysis_run.company_id"],
+            name="fk_analysis_run_parent",
+        ),
         CheckConstraint(_check_in("status", AnalysisStatus), name="status"),
         CheckConstraint("(source = 'file') = (dataset_id IS NOT NULL)", name="file_has_dataset"),
         CheckConstraint("(confirmed_by IS NULL) = (confirmed_at IS NULL)", name="confirmed_pair"),

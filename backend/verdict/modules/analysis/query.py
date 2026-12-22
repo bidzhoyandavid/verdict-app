@@ -10,6 +10,8 @@
 - Метрика присоединяется LEFT JOIN: единица без событий метрики остаётся в
   выборке с пустым значением, и конвейер считает её нулём (решение этапа 7).
 - Период — `{start}`/`{end}` шаблона: и для метрики, и для времени назначения.
+- Метрика с днём (ADR-0006) отдаёт строку на единицу × день: колонка `day`
+  идёт в ответ, сворачивает строки по единице конвейер.
 
 Имена колонок — простые идентификаторы (`PlanDoc`), значения — параметры.
 Внутренние имена с префиксом `v_`: в ClickHouse псевдоним виден во всём
@@ -25,6 +27,7 @@ from verdict.modules.catalog.models import MetricType
 UNIT = "unit_id"
 VARIANT = "variant"
 SEEN = "variants_seen"
+DAY = "day"
 
 
 def segment_column(index: int) -> str:
@@ -43,6 +46,7 @@ def build(
     metric_sql: str,
     metric_type: MetricType | str,
     extra_segments: list[str] | None = None,
+    day: bool = False,
 ) -> str:
     """Текст шаблона: `{start}`, `{end}` и, если назначения делят тесты, `{experiment}`.
 
@@ -68,6 +72,8 @@ def build(
 
     outer = [f"a.v_unit AS {UNIT}", f"a.v_variant AS {VARIANT}", f"a.v_seen AS {SEEN}"]
     outer += [f"a.v_segment_{index} AS {segment_column(index)}" for index in range(len(segments))]
+    if day:
+        outer.append(f"m.{DAY} AS {DAY}")
     outer += [f"m.{column} AS {column}" for column in metric_columns(metric_type)]
 
     metric = metric_sql.strip().rstrip(";").strip()

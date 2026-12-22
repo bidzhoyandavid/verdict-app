@@ -192,8 +192,11 @@ def stored(items: list[dict[str, Any]]) -> list[Deviation]:
 
 
 def _bare(item: dict[str, Any]) -> dict[str, Any]:
-    # В базе рядом с параметрами лежат служебные поля: влияние, прежний SQL.
-    return {key: value for key, value in item.items() if key not in {"impact", "sql_before"}}
+    # В базе рядом с параметрами лежат служебные поля: влияние, прежний SQL,
+    # пометка вариации проверки (этап 8).
+    return {
+        key: value for key, value in item.items() if key not in {"impact", "sql_before", "check"}
+    }
 
 
 def narrowed(

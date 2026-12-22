@@ -13,21 +13,35 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from verdict.config import Settings, get_settings
 from verdict.core.errors import ConflictError, register_messages
-from verdict.modules.assistant import analysis, conversation, design, devtask, loop, prompt
+from verdict.modules.analysis.models import AnalysisStatus
+from verdict.modules.assistant import (
+    analysis,
+    conversation,
+    design,
+    devtask,
+    loop,
+    prompt,
+    report,
+)
 from verdict.modules.assistant.tools import Tool, ToolBox, ToolCallContext
 from verdict.modules.llm.provider import get_provider
 from verdict.modules.llm.service import LLMClient
 from verdict.modules.org import service as org
 from verdict.modules.tests import launch, review
 from verdict.modules.tests import service as tests
-from verdict.modules.tests.models import MessageRole, Test, TestStatus
+from verdict.modules.tests.models import Message, MessageRole, Test, TestStatus
+
+if TYPE_CHECKING:
+    from verdict.modules.analysis.models import AnalysisRun
 
 log = structlog.get_logger(__name__)
 
@@ -43,6 +57,8 @@ register_messages(
 
 # Где ассистент принимает инструкции анализа (S11a).
 ANALYSIS_STATUSES = frozenset({TestStatus.ANALYSIS, TestStatus.CONCLUSION_RETURNED})
+# Отчёт на проверке вывода (S12): объяснения и проверки по просьбе.
+REPORT_STATUSES = frozenset({TestStatus.CONCLUSION_REVIEW})
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +129,8 @@ async def advance(
     system = await build_prompt(session, test=test, locale=request.locale)
     result = await loop.run(
         session,
-        client=client or LLMClient(get_provider(config, scenario=_scenario(test)), sessions),
+        client=client
+        or LLMClient(get_provider(config, scenario=_scenario(test, history)), sessions),
         toolbox=toolbox if toolbox is not None else build_toolbox(test, settings=config),
         context=ToolCallContext(
             company_id=request.company_id,
@@ -142,6 +159,20 @@ def build_toolbox(test: Test, *, settings: Settings) -> ToolBox:
     `update_plan_field`, на проверке он только предлагается
     (`propose_plan_change`), а применяет правку аналитик.
     """
+    if TestStatus(test.status) in REPORT_STATUSES:
+        # По отчёту — проверки из закрытого списка и схема витрины (для среза).
+        return ToolBox(
+            [
+                Tool(
+                    spec=design.GET_SCHEMA,
+                    handler=lambda s, c, a: design.get_schema(s, c, a, settings=settings),
+                ),
+                Tool(
+                    spec=report.RUN_CHECK,
+                    handler=lambda s, c, a: report.run_check(s, c, a, settings=settings),
+                ),
+            ]
+        )
     if TestStatus(test.status) in ANALYSIS_STATUSES:
         # На анализе — только перевод инструкций в отклонения и схема витрины.
         return ToolBox(
@@ -194,6 +225,11 @@ async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str
             if TestStatus(test.status) in ANALYSIS_STATUSES
             else None
         ),
+        report=(
+            await report.prompt_state(session, test=test)
+            if TestStatus(test.status) in REPORT_STATUSES
+            else None
+        ),
     )
 
 
@@ -209,6 +245,9 @@ async def _require_speaker(
         await review.require_reviewer(session, test=test, actor_id=actor_id)
     elif status is TestStatus.APPROVED and actor_id is not None:
         await launch.require_manager(session, test=test, actor_id=actor_id)
+    elif status in REPORT_STATUSES and actor_id is not None:
+        # Спросить про отчёт может каждый, кто видит тест: проверка вывода не меняет.
+        return
     elif status in ANALYSIS_STATUSES and actor_id is not None:
         # Инструкции даёт любой, кто запускает анализ (все роли, раздел 16);
         # выполнятся они только после подтверждения подписавшего (15.5).
@@ -217,6 +256,44 @@ async def _require_speaker(
         raise ConflictError("assistant_not_in_design")
 
 
-def _scenario(test: Test) -> str:
+def _scenario(test: Test, history: Sequence[Message]) -> str:
     """Стадия разговора для записанной модели (`LLM_RECORDING` — каталог)."""
+    if history and MessageRole(history[-1].role) is MessageRole.EVENT:
+        return "findings"
+    if TestStatus(test.status) in REPORT_STATUSES:
+        return "report"
     return "analysis" if TestStatus(test.status) in ANALYSIS_STATUSES else "design"
+
+
+async def analysis_findings(session: AsyncSession, *, run: AnalysisRun) -> StepRequest | None:
+    """Конвейер нашёл расхождения данных с планом — агент должен предупредить.
+
+    Предупреждает модель, а находит код: в переписку кладётся событие с
+    фактами (агрегаты, без строк), и шаг агента ставит задача после commit.
+    Говорит агент на языке автора теста: вопрос в первую очередь к нему.
+    """
+    if run.status != AnalysisStatus.WAITING_ANSWER or not run.questions:
+        return None
+    test = await tests.get_test(session, company_id=run.company_id, test_id=run.test_id)
+    if TestStatus(test.status) not in ANALYSIS_STATUSES:
+        return None
+    await tests.add_message(
+        session,
+        company_id=run.company_id,
+        test_id=run.test_id,
+        role=MessageRole.EVENT,
+        text=analysis.findings_text(run),
+        context={"event": "analysis_questions", "run_id": str(run.id)},
+        author_id=None,
+    )
+    author = (
+        await org.get_user(session, company_id=run.company_id, user_id=test.author_id)
+        if test.author_id
+        else None
+    )
+    return StepRequest(
+        company_id=run.company_id,
+        test_id=run.test_id,
+        actor_id=None,
+        locale=author.locale if author else "ru",
+    )

@@ -31,11 +31,13 @@ from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, re
 from verdict.modules.analysis import deviations, query
 from verdict.modules.analysis.models import (
     ACTIVE,
+    AnalysisPurpose,
     AnalysisRun,
     AnalysisSource,
     AnalysisStatus,
 )
 from verdict.modules.audit import service as audit
+from verdict.modules.catalog import contract
 from verdict.modules.catalog import service as catalog
 from verdict.modules.files import service as files
 from verdict.modules.org import service as org
@@ -141,12 +143,24 @@ async def get_run_any_company(session: AsyncSession, *, run_id: uuid.UUID) -> An
 
 
 async def list_runs(
-    session: AsyncSession, *, company_id: uuid.UUID, test_id: uuid.UUID
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    test_id: uuid.UUID,
+    purpose: AnalysisPurpose = AnalysisPurpose.ANALYSIS,
 ) -> list[AnalysisRun]:
+    """Прогоны теста, сверху последний. По умолчанию — анализ: проверки из чата
+    отчёта вывода не дают и в ходе анализа (S11) не видны."""
     stmt = (
         select(AnalysisRun)
-        .where(AnalysisRun.company_id == company_id, AnalysisRun.test_id == test_id)
-        .order_by(AnalysisRun.created_at.desc())
+        .where(
+            AnalysisRun.company_id == company_id,
+            AnalysisRun.test_id == test_id,
+            AnalysisRun.purpose == purpose,
+        )
+        # `now()` — время начала транзакции: два прогона одной транзакции равны по
+        # времени, порядок держит id (UUIDv7 растёт со временем).
+        .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id.desc())
     )
     return list((await session.scalars(stmt)).all())
 
@@ -316,11 +330,20 @@ async def _plan_query(
 ) -> uuid.UUID:
     # Окно отклонения сужает и время назначения, и период метрики: это один период.
     start_at, end_at = deviations.narrowed(await period(session, test=test), applied)
+    connection_id = connection_id or await baseline.connection_for(session, test=test)
+    connection = await warehouse.get_connection(
+        session, company_id=test.company_id, connection_id=connection_id
+    )
     text = query.build(
         plan,
         metric_sql=sql,
         metric_type=metric_type,
         extra_segments=deviations.added_segments(applied),
+        day=contract.has_day(
+            sql,
+            driver=Driver(connection.driver),
+            default_schema=warehouse.default_schema_of(connection),
+        ),
     )
     values: dict[str, Any] = {"start": start_at, "end": end_at}
     if plan.get("experiment_key"):
@@ -332,7 +355,7 @@ async def _plan_query(
         session,
         company_id=test.company_id,
         actor_id=run.created_by,
-        connection_id=connection_id or await baseline.connection_for(session, test=test),
+        connection_id=connection_id,
         sql=text,
         source=QuerySource.ANALYSIS,
         settings=settings,
@@ -544,6 +567,9 @@ async def finish(session: AsyncSession, *, run: AnalysisRun, actor_id: uuid.UUID
     Повторный анализ после возврата вывода идёт из «вывод возвращён» — оттуда
     тот же путь на проверку.
     """
+    if run.purpose == AnalysisPurpose.CHECK:
+        # Проверка вывода не даёт: тест остаётся там, где был.
+        return
     test = await tests.lock_test(session, company_id=run.company_id, test_id=run.test_id)
     if TestStatus(test.status) not in {TestStatus.ANALYSIS, TestStatus.CONCLUSION_RETURNED}:
         return
