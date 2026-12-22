@@ -15,7 +15,7 @@ import pandas as pd
 
 from verdict.modules.analysis import query
 from verdict.modules.analysis.comparisons import Correction, Role
-from verdict.modules.analysis.domain import checks, effects
+from verdict.modules.analysis.domain import checks, dynamics, effects
 from verdict.modules.analysis.domain.verdict import decide, outcome
 from verdict.modules.analysis.power import DEFAULT_ALPHA
 
@@ -53,9 +53,16 @@ def run(frames: dict[str, pd.DataFrame], plan: Plan, step: Step) -> Outcome:
         raise checks.DataProblem("analysis_no_primary_data")
 
     findings = checks.Findings()
-    prepared = {
-        metric_id: _instructions(checks.normalise(frame), plan.instructions, plan.segments)
+    types = {metric["metric_id"]: metric["metric_type"] for metric in metrics}
+    # Строки по дням (ADR-0006) — в строку на единицу: всё ниже считается по единице.
+    splits = {
+        metric_id: dynamics.split(frame, metric_type=types[metric_id])
         for metric_id, frame in frames.items()
+        if metric_id in types
+    }
+    prepared = {
+        metric_id: _instructions(checks.normalise(split.units), plan.instructions, plan.segments)
+        for metric_id, split in splits.items()
     }
 
     # Деление групп — по назначениям, они у всех метрик общие: проверяем по главной.
@@ -87,7 +94,7 @@ def run(frames: dict[str, pd.DataFrame], plan: Plan, step: Step) -> Outcome:
     by_role: dict[str, list[dict[str, Any]]] = {}
     for metric in metrics:
         frame = filled[metric["metric_id"]]
-        frame = _outlier_rule(frame, metric, plan.instructions)
+        frame, upper = _outlier_rule(frame, metric, plan.instructions)
         correction = corrections.get(metric["role"], Correction.NONE.value)
         level = effects.ci_alpha(alpha, correction, per_metric)
         rows = [
@@ -112,6 +119,16 @@ def run(frames: dict[str, pd.DataFrame], plan: Plan, step: Step) -> Outcome:
                 "correction": correction,
                 "outliers": effects.outliers(frame, metric_type=metric["metric_type"]),
                 "comparisons": rows,
+                "dynamics": dynamics.compute(
+                    splits[metric["metric_id"]].days,
+                    frame,
+                    metric_type=metric["metric_type"],
+                    method=metric["method"],
+                    control=plan.control,
+                    treatments=treatments,
+                    alpha=level,
+                    upper=upper,
+                ),
             }
         )
     for role, rows in by_role.items():
@@ -181,11 +198,11 @@ def _instructions(
 
 def _outlier_rule(
     frame: pd.DataFrame, metric: dict[str, Any], instructions: list[dict[str, Any]]
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, float | None]:
     """Подтверждённое правило выбросов: обрезать сверху по квантилю обеих групп сразу.
 
     Порог — по объединённым группам: свой порог у каждой группы обрезал бы
-    сам эффект.
+    сам эффект. Порог возвращается: им же обрезается накопленная динамика.
     """
     rule = next(
         (
@@ -197,7 +214,7 @@ def _outlier_rule(
         None,
     )
     if rule is None or metric["metric_type"] == "proportion":
-        return frame
+        return frame, None
     column = "numerator" if metric["metric_type"] == "ratio" else "value"
     upper = float(frame[column].quantile(float(rule.get("upper_q", 0.99))))
-    return frame.assign(**{column: frame[column].clip(upper=upper)})
+    return frame.assign(**{column: frame[column].clip(upper=upper)}), upper

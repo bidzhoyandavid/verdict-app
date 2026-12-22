@@ -36,6 +36,7 @@ from verdict.modules.analysis.models import (
     AnalysisStatus,
 )
 from verdict.modules.audit import service as audit
+from verdict.modules.catalog import contract
 from verdict.modules.catalog import service as catalog
 from verdict.modules.files import service as files
 from verdict.modules.org import service as org
@@ -316,11 +317,20 @@ async def _plan_query(
 ) -> uuid.UUID:
     # Окно отклонения сужает и время назначения, и период метрики: это один период.
     start_at, end_at = deviations.narrowed(await period(session, test=test), applied)
+    connection_id = connection_id or await baseline.connection_for(session, test=test)
+    connection = await warehouse.get_connection(
+        session, company_id=test.company_id, connection_id=connection_id
+    )
     text = query.build(
         plan,
         metric_sql=sql,
         metric_type=metric_type,
         extra_segments=deviations.added_segments(applied),
+        day=contract.has_day(
+            sql,
+            driver=Driver(connection.driver),
+            default_schema=warehouse.default_schema_of(connection),
+        ),
     )
     values: dict[str, Any] = {"start": start_at, "end": end_at}
     if plan.get("experiment_key"):
@@ -332,7 +342,7 @@ async def _plan_query(
         session,
         company_id=test.company_id,
         actor_id=run.created_by,
-        connection_id=connection_id or await baseline.connection_for(session, test=test),
+        connection_id=connection_id,
         sql=text,
         source=QuerySource.ANALYSIS,
         settings=settings,

@@ -105,11 +105,13 @@ class ColumnMapIn(BaseModel):
 
     unit_id: str = Field(min_length=1, max_length=255)
     variant: str = Field(min_length=1, max_length=255)
+    # День события: строки файла — единица × день, отчёт рисует динамику (ADR-0006).
+    day: str | None = Field(default=None, min_length=1, max_length=255)
     segments: dict[str, str] = Field(default_factory=dict, max_length=20)
     metrics: dict[uuid.UUID, MetricColumnsIn] = Field(default_factory=dict, max_length=50)
 
     def as_map(self) -> dict[str, Any]:
-        return {
+        mapped: dict[str, Any] = {
             "unit_id": self.unit_id,
             "variant": self.variant,
             "segments": dict(self.segments),
@@ -118,3 +120,6 @@ class ColumnMapIn(BaseModel):
                 for metric_id, columns in self.metrics.items()
             },
         }
+        if self.day:
+            mapped["day"] = self.day
+        return mapped

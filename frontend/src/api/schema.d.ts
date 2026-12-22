@@ -2724,6 +2724,8 @@ export interface components {
             unit_id: string;
             /** Variant */
             variant: string;
+            /** Day */
+            day?: string | null;
             /** Segments */
             segments?: {
                 [key: string]: string;

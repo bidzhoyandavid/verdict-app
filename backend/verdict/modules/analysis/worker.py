@@ -29,8 +29,8 @@ from verdict.modules.warehouse import runner
 register_messages(
     {
         "analysis_rows_limit": {
-            "ru": "Единиц больше, чем лимит строк анализа компании: данные неполные.",
-            "en": "There are more units than the company's analysis row limit: data is incomplete.",
+            "ru": "Строк больше, чем лимит строк анализа компании: данные неполные.",
+            "en": "There are more rows than the company's analysis row limit: data is incomplete.",
         },
         "analysis_query_failed": {
             "ru": "Запрос анализа не выполнился.",
@@ -141,6 +141,9 @@ async def _from_file(
 def describe(frame: pd.DataFrame) -> dict[str, Any]:
     """Числа о таблице метрики для хода анализа: без единиц и значений."""
     measures = [column for column in ("value", "numerator", "denominator") if column in frame]
+    if query.DAY in frame and measures:
+        # Строки по дням: по строке на единицу, со значением, если оно было хоть в один день.
+        frame = frame.sort_values(measures[0], na_position="last").drop_duplicates(query.UNIT)
     filled = int(frame[measures[0]].notna().sum()) if measures and len(frame) else 0
     return {
         "units": len(frame),
