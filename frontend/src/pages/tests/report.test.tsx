@@ -350,3 +350,88 @@ describe('[stage8] отчёт (S12, S12b)', () => {
     expect(await screen.findByText('Отчёт появится, когда анализ будет готов.')).toBeInTheDocument()
   })
 })
+
+describe('[stage8] решение команды (S14)', () => {
+  function concluded(decision: object, more: Record<string, Handler> = {}) {
+    const base = routes([], { status: 200, body: REPORT })
+    return {
+      ...base,
+      [`GET ${API}`]: {
+        status: 200,
+        body: { ...TEST_IN_DESIGN, status: 'concluded', can_edit: false },
+      },
+      [`GET ${API}/decision`]: { status: 200, body: decision },
+      [`GET ${API}/run`]: { status: 404, body: { code: 'not_found', message: '' } },
+      ...more,
+    }
+  }
+  const OPEN = {
+    can_decide: true,
+    ship_needs_analyst: false,
+    duration_days: 14,
+    extension_pending: false,
+    history: [],
+  }
+
+  it('продление: новый срок длиннее нынешнего и обоснование', async () => {
+    stubEventSource()
+    const calls = stubApi(concluded(OPEN, { [`POST ${API}/decision`]: { status: 201, body: {} } }))
+    renderApp({ path: PATH })
+
+    await userEvent.click(await screen.findByRole('radio', { name: 'Продлить тест' }))
+    const submit = screen.getByRole('button', { name: 'Зафиксировать решение' })
+    expect(submit).toBeDisabled()
+    const days = screen.getByLabelText('Новый срок теста, дней (сейчас 14)')
+    await userEvent.clear(days)
+    await userEvent.type(days, '28')
+    await userEvent.type(screen.getByLabelText('Обоснование'), 'Мало данных')
+    await userEvent.click(submit)
+    await waitFor(() =>
+      expect(
+        calls.find((call) => call.path.endsWith('/decision') && call.method === 'POST')?.body,
+      ).toEqual({
+        run_id: RUN_ID,
+        kind: 'extend',
+        reason: 'Мало данных',
+        duration_days: 28,
+      }),
+    )
+  })
+
+  it('после досрочной остановки «выкатить» закрыто для продакта', async () => {
+    stubEventSource()
+    stubApi(concluded({ ...OPEN, ship_needs_analyst: true }))
+    renderApp({ path: PATH })
+
+    expect(await screen.findByRole('radio', { name: 'Выкатить на 100 %' })).toBeDisabled()
+    expect(
+      screen.getByText('Тест остановлен досрочно: «выкатить» решает аналитик.'),
+    ).toBeInTheDocument()
+  })
+
+  it('принятое решение — в истории с обоснованием, формы нет', async () => {
+    stubEventSource()
+    stubApi(
+      concluded({
+        ...OPEN,
+        can_decide: false,
+        history: [
+          {
+            id: 'dddddddd-4444-7ddd-8ddd-dddddddddddd',
+            kind: 'no_ship',
+            reason: 'Эффекта нет',
+            decided_by: { id: ME.id, name: ME.name },
+            analysis_run_id: RUN_ID,
+            plan_change_id: null,
+            created_at: '2026-12-22T12:00:00Z',
+          },
+        ],
+      }),
+    )
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText(`Не выкатывать — ${ME.name}`)).toBeInTheDocument()
+    expect(screen.getByText('Эффекта нет')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Зафиксировать решение' })).not.toBeInTheDocument()
+  })
+})

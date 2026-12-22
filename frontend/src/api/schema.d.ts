@@ -2030,6 +2030,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Decision
+         * @description S14: можно ли этому человеку решать и прошлые решения.
+         */
+        get: operations["get_decision_api_v1_tests__test_id__decision_get"];
+        put?: never;
+        /**
+         * Make Decision
+         * @description «Зафиксировать решение» (S14). Кто вправе — автор, аналитик, владелец — решает
+         *     сервис: право «смотреть» здесь только пропуск к тесту.
+         */
+        post: operations["make_decision_api_v1_tests__test_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3037,6 +3062,68 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * DecisionIn
+         * @description Решение команды (S14): по выводу на экране, с обоснованием.
+         */
+        DecisionIn: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            kind: components["schemas"]["DecisionKind"];
+            /** Reason */
+            reason: string;
+            /** Duration Days */
+            duration_days?: number | null;
+        };
+        /**
+         * DecisionKind
+         * @description Решение команды (S14, V8).
+         * @enum {string}
+         */
+        DecisionKind: "ship" | "no_ship" | "extend";
+        /** DecisionOut */
+        DecisionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["DecisionKind"];
+            /** Reason */
+            reason: string;
+            decided_by: components["schemas"]["PersonOut"] | null;
+            /**
+             * Analysis Run Id
+             * Format: uuid
+             */
+            analysis_run_id: string;
+            /** Plan Change Id */
+            plan_change_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * DecisionStateOut
+         * @description S14 для конкретного человека: можно ли решать, что закрыто, история.
+         */
+        DecisionStateOut: {
+            /** Can Decide */
+            can_decide: boolean;
+            /** Ship Needs Analyst */
+            ship_needs_analyst: boolean;
+            /** Duration Days */
+            duration_days: number | null;
+            /** Extension Pending */
+            extension_pending: boolean;
+            /** History */
+            history: components["schemas"]["DecisionOut"][];
         };
         /** DeclineIn */
         DeclineIn: {
@@ -8391,6 +8478,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_decision_api_v1_tests__test_id__decision_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionStateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_decision_api_v1_tests__test_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionOut"];
                 };
             };
             /** @description Validation Error */

@@ -1068,6 +1068,27 @@
       "returnSend": "Return",
       "returnedBy": "Conclusion returned with a question — {{name}}",
       "returnedNext": "Take the question into account and run the analysis again: the new conclusion goes to review again."
+    },
+    "decision": {
+      "title": "Team decision",
+      "history": "Decisions",
+      "choose": "What we do with the change",
+      "kinds": {
+        "ship": "Ship to 100%",
+        "no_ship": "Do not ship",
+        "extend": "Extend the test"
+      },
+      "made": {
+        "ship": "Ship to 100% — {{name}}",
+        "no_ship": "Do not ship — {{name}}",
+        "extend": "Extend the test — {{name}}"
+      },
+      "shipClosed": "The test was stopped early: shipping is the analyst's decision.",
+      "days": "New duration of the test, days (now {{days}})",
+      "extendHint": "An extension is a new plan version: an analyst approves it, then the test runs again.",
+      "reason": "Reasoning",
+      "submit": "Record the decision",
+      "extensionPending": "The extension awaits approval of the new plan version. If refused, decide again."
     }
   }
 }

@@ -12,6 +12,8 @@ export type DataDeviation = Report['data_deviations'][number]
 export type ConclusionReview = Report['review']
 export type ConclusionIn = Payload<'/api/v1/tests/{test_id}/conclusion/approve', 'post'>
 export type ConclusionReturnIn = Payload<'/api/v1/tests/{test_id}/conclusion/return', 'post'>
+export type DecisionState = components['schemas']['DecisionStateOut']
+export type DecisionIn = Payload<'/api/v1/tests/{test_id}/decision', 'post'>
 
 /** Plotly-фигура с бэкенда: экран её только рисует. */
 export interface Figure {
@@ -98,4 +100,18 @@ export function useApproveConclusion(testId: string) {
 
 export function useReturnConclusion(testId: string) {
   return useConclusionAction<ConclusionReturnIn>(`/tests/${testId}/conclusion/return`)
+}
+
+/** S14: можно ли решать этому человеку и прошлые решения. */
+export function useDecision(testId: string) {
+  const { i18n } = useTranslation()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'decision'],
+    queryFn: ({ signal }) =>
+      request<DecisionState>(`/tests/${testId}/decision`, { locale: i18n.language, signal }),
+  })
+}
+
+export function useDecide(testId: string) {
+  return useConclusionAction<DecisionIn>(`/tests/${testId}/decision`)
 }

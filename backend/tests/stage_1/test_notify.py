@@ -392,6 +392,7 @@ def test_every_template_renders_in_both_languages(kind: NotificationKind, locale
             "planned_stop": "01.02.2026",
             "stop_reason": "сбой или вред",
             "details": "Упала оплата",
+            "decision": "extend",
             "deviations": 2,
         },
         to_email="anna@example.com",

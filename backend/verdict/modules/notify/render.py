@@ -112,6 +112,10 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "ru": "Вывод одобрен, пора решать: {test_name}",
         "en": "Conclusion approved, time to decide: {test_name}",
     },
+    NotificationKind.TEST_DECIDED: {
+        "ru": "Решение по тесту принято: {test_name}",
+        "en": "Decision made on the test: {test_name}",
+    },
 }
 
 STOP_REASONS: dict[str, dict[str, str]] = {

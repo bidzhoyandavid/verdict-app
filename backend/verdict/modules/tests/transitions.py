@@ -52,8 +52,9 @@ ALLOWED: dict[TestStatus, frozenset[TestStatus]] = {
     S.ANALYSIS: frozenset({S.CONCLUSION_REVIEW}),
     S.CONCLUSION_REVIEW: frozenset({S.CONCLUDED, S.CONCLUSION_RETURNED}),
     S.CONCLUSION_RETURNED: frozenset({S.CONCLUSION_REVIEW}),
-    S.CONCLUDED: frozenset({S.DECIDED}),
-    # Продление — новая версия плана и новый тест, а не возврат этого (раздел 5).
+    # «Продлить» (S14): новая версия плана одобрена — тот же тест идёт дальше
+    # (решение основателя, ADR-0008).
+    S.CONCLUDED: frozenset({S.DECIDED, S.RUNNING}),
     S.DECIDED: frozenset(),
 }
 

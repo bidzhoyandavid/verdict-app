@@ -21,7 +21,13 @@ from verdict.modules.notify import service as notify
 from verdict.modules.notify.models import NotificationKind
 from verdict.modules.org import service as org
 from verdict.modules.tests import plan_diff, repo
-from verdict.modules.tests.models import Approval, ApprovalDecision, PlanChange, Test
+from verdict.modules.tests.models import (
+    Approval,
+    ApprovalDecision,
+    PlanChange,
+    Test,
+    TestDecision,
+)
 
 # Правило 15.4.
 REMIND_AFTER_WORKING_DAYS = 2
@@ -199,6 +205,24 @@ async def conclusion_decided(session: AsyncSession, *, test: Test, approval: App
         else NotificationKind.CONCLUSION_APPROVED,
         actor_id=approval.reviewer_id,
         payload={"comment": approval.comment},
+    )
+
+
+async def test_decided(
+    session: AsyncSession, *, test: Test, decision: TestDecision, reviewer_id: uuid.UUID | None
+) -> None:
+    """Решение принято (S14) — автору и проверявшему вывод; сам себе решивший не пишет."""
+    await _send(
+        session,
+        test=test,
+        to=[
+            user_id
+            for user_id in (test.author_id, reviewer_id)
+            if user_id is not None and user_id != decision.decided_by
+        ],
+        kind=NotificationKind.TEST_DECIDED,
+        actor_id=decision.decided_by,
+        payload={"decision": decision.kind, "reason": decision.reason},
     )
 
 

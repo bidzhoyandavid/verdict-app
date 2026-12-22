@@ -12,6 +12,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from verdict.modules.tests.models import DecisionKind
+
 
 class PersonOut(BaseModel):
     id: uuid.UUID
@@ -137,3 +139,33 @@ class ReportOut(BaseModel):
     # Plotly JSON: `effect:<metric>`, `cumulative:<metric>`, `daily:<metric>`,
     # `distribution:<metric>`, `segments:<n>`.
     charts: dict[str, dict[str, Any]]
+
+
+class DecisionIn(BaseModel):
+    """Решение команды (S14): по выводу на экране, с обоснованием."""
+
+    run_id: uuid.UUID
+    kind: DecisionKind
+    reason: str = Field(min_length=1, max_length=4000)
+    # Только для «продлить»: новый срок теста целиком, в днях.
+    duration_days: int | None = Field(default=None, ge=1, le=365)
+
+
+class DecisionOut(BaseModel):
+    id: uuid.UUID
+    kind: DecisionKind
+    reason: str
+    decided_by: PersonOut | None
+    analysis_run_id: uuid.UUID
+    plan_change_id: uuid.UUID | None
+    created_at: datetime
+
+
+class DecisionStateOut(BaseModel):
+    """S14 для конкретного человека: можно ли решать, что закрыто, история."""
+
+    can_decide: bool
+    ship_needs_analyst: bool
+    duration_days: int | None
+    extension_pending: bool
+    history: list[DecisionOut]

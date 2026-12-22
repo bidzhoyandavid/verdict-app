@@ -57,6 +57,8 @@ class NotificationKind(StrEnum):
     # Вывод (этап 8): решение аналитика — автору.
     CONCLUSION_RETURNED = "conclusion_returned"
     CONCLUSION_APPROVED = "conclusion_approved"
+    # Решение команды (S14): автору и проверявшему вывод.
+    TEST_DECIDED = "test_decided"
 
 
 class NotificationStatus(StrEnum):

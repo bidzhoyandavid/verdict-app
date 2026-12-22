@@ -25,6 +25,7 @@ import { describe, fact, format, impactText, type T } from './AnalysisPage'
 import { ApprovedPlan } from './ApprovedPlan'
 import { ChatPanel } from './ChatPanel'
 import { ConclusionPanel } from './ConclusionPanel'
+import { DecisionPanel } from './DecisionPanel'
 
 type Mode = 'team' | 'detailed'
 
@@ -77,6 +78,9 @@ export function ReportPage({ test }: { test: TestCard }) {
         <>
           <VerdictCard report={report.data} />
           <ConclusionPanel testId={test.id} report={report.data} />
+          {test.status === 'concluded' || test.status === 'decided' ? (
+            <DecisionPanel test={test} report={report.data} />
+          ) : null}
           {mode === 'team' ? (
             <TeamView report={report.data} />
           ) : (
