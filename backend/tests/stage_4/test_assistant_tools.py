@@ -118,7 +118,10 @@ async def test_search_metrics_finds_by_alias_and_brings_the_sql(
         actor_id=actor_id,
         metric_id=metric.id,
         draft=SqlDraft(
-            sql="SELECT count(*) AS units FROM shop.orders WHERE created_at >= {start}",
+            sql=(
+                "SELECT user_id AS unit_id, 1 AS value FROM shop.orders "
+                "WHERE created_at >= {start} GROUP BY user_id"
+            ),
             connection_id=connection.id,
         ),
     )

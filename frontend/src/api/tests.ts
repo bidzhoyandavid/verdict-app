@@ -329,6 +329,38 @@ export function useSaveBaseline(testId: string) {
   )
 }
 
+// --- проверка назначений (этап 7) ------------------------------------------------------
+
+export type AssignmentCheck = Json<'/api/v1/tests/{test_id}/assignment-checks/{run_id}', 'get'>
+
+const CHECKING = new Set<AssignmentCheck['status']>(['estimated', 'confirmed', 'running'])
+
+/** Проверки назначений, сверху последняя; опрос — пока её выполняет воркер. */
+export function useAssignmentChecks(testId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TESTS_KEY, testId, 'assignment-checks'],
+    queryFn: ({ signal }) =>
+      api<AssignmentCheck[]>(`/tests/${testId}/assignment-checks`, { signal }),
+    refetchInterval: (query) => {
+      const last = query.state.data?.[0]
+      return last && CHECKING.has(last.status) ? 1000 : false
+    },
+  })
+}
+
+export function useStartAssignmentCheck(testId: string) {
+  return useReviewAction<void, AssignmentCheck>((api) =>
+    api(`/tests/${testId}/assignment-checks`, { method: 'POST' }),
+  )
+}
+
+export function useAssignmentCheckDecision(testId: string, decision: 'confirm' | 'refuse') {
+  return useReviewAction<string, AssignmentCheck>((api, runId) =>
+    api(`/tests/${testId}/assignment-checks/${runId}/${decision}`, { method: 'POST' }),
+  )
+}
+
 // --- задача на разработку и запуск (S16, S10) -------------------------------------------
 
 export type DevTask = Json<'/api/v1/tests/{test_id}/dev-task', 'get'>

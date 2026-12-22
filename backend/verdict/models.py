@@ -4,6 +4,7 @@
 """
 
 from verdict.core.db import Base
+from verdict.modules.analysis.models import AnalysisRun
 from verdict.modules.audit.models import AuditLog
 from verdict.modules.auth.models import AuthSession, Credential, EmailToken, LoginAttempt
 from verdict.modules.catalog.models import (
@@ -12,6 +13,7 @@ from verdict.modules.catalog.models import (
     QueryExample,
     QueryExampleVersion,
 )
+from verdict.modules.files.models import Dataset
 from verdict.modules.llm.models import LLMCall
 from verdict.modules.notify.models import Notification
 from verdict.modules.org.models import Company, Team, TeamApprover, TeamMember, User
@@ -25,6 +27,7 @@ from verdict.modules.warehouse.models import (
 )
 
 __all__ = [
+    "AnalysisRun",
     "Approval",
     "AuditLog",
     "AuthSession",
@@ -33,6 +36,7 @@ __all__ = [
     "Connection",
     "ConnectionCheckRun",
     "Credential",
+    "Dataset",
     "EmailToken",
     "LLMCall",
     "LoginAttempt",

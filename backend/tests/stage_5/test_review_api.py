@@ -51,6 +51,12 @@ ENDPOINTS: list[tuple[str, str, Any, frozenset[Role]]] = [
     ("POST", "/baseline/{run_id}/refuse", None, REVIEWERS),
     ("POST", "/baseline/{run_id}/apply", {"version_id": NOBODY}, REVIEWERS),
     ("POST", "/baseline/{run_id}/save", {"title": "x"}, REVIEWERS),
+    # Проверку назначений запускает автор на дизайне или взявший проверку (этап 7).
+    ("POST", "/assignment-checks", None, EVERYONE),
+    ("GET", "/assignment-checks", None, EVERYONE),
+    ("GET", "/assignment-checks/{run_id}", None, EVERYONE),
+    ("POST", "/assignment-checks/{run_id}/confirm", None, REVIEWERS),
+    ("POST", "/assignment-checks/{run_id}/refuse", None, REVIEWERS),
 ]
 IDS = [f"{method} {path}" for method, path, _, _ in ENDPOINTS]
 CASES = [(method, path, body) for method, path, body, _ in ENDPOINTS]
@@ -257,7 +263,7 @@ async def test_the_author_keeps_the_test_after_leaving_the_team(
 
 
 async def test_from_submit_to_approval(api: AsyncClient, db: AsyncSession, crew: Crew) -> None:
-    await add_sql(db, crew.scene, "select 1", verified=True)
+    await add_sql(db, crew.scene, "select 1 as unit_id, 1 as value", verified=True)
     await sign_in(api, crew.product)
     before = await ok(api, crew, "GET", "/review")
     load = {item["user_id"]: item["open_reviews"] for item in before["reviewers"]}

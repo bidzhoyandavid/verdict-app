@@ -25,12 +25,13 @@ test.describe('@stage6 разработка и тест идёт', () => {
   const EAST = 'Pacific/Kiritimati'
 
   const METRIC_SQL = [
-    'SELECT count(DISTINCT u.id) AS units,',
-    '       count(DISTINCT o.user_id)::float8 / nullif(count(DISTINCT u.id), 0) AS value',
+    'SELECT u.id AS unit_id,',
+    '       (count(o.id) > 0)::int AS value',
     'FROM shop.users AS u',
     'LEFT JOIN shop.orders AS o',
     '  ON o.user_id = u.id AND o.created_at >= {start} AND o.created_at < {end}',
     'WHERE u.created_at >= {start} AND u.created_at < {end}',
+    'GROUP BY u.id',
   ].join('\n')
 
   /** День в поясе — так его видит сервер; браузер и Node живут в своём. */

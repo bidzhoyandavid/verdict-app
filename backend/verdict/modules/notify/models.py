@@ -51,6 +51,9 @@ class NotificationKind(StrEnum):
     ANALYSIS_DUE = "analysis_due"
     STOPPED_EARLY = "stopped_early"
     DEV_TASK_EDITED = "dev_task_edited"
+    # Анализ (этап 7): отклонения ждут подписавшего (15.5), вывод — одобряющих (S11).
+    ANALYSIS_CONFIRMATION_NEEDED = "analysis_confirmation_needed"
+    CONCLUSION_REVIEW_NEEDED = "conclusion_review_needed"
 
 
 class NotificationStatus(StrEnum):

@@ -29,6 +29,7 @@ from verdict.modules.tests.deps import (
 )
 from verdict.modules.tests.models import BoardColumn, Test, TestPlanVersion, TestStatus
 from verdict.modules.tests.schemas import (
+    AnalysisPlanOut,
     BacklogIn,
     BoardOut,
     CardOut,
@@ -75,6 +76,7 @@ def plan_out(version: TestPlanVersion) -> PlanVersionOut:
         plan=dict(version.plan or {}),
         estimate=dict(version.estimate or {}),
         answers=dict(version.answers or {}),
+        analysis=AnalysisPlanOut.model_validate(version.analysis) if version.analysis else None,
         metric_version_id=version.metric_version_id,
         example_version_id=version.example_version_id,
         baseline_run_id=version.baseline_run_id,

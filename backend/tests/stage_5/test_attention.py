@@ -23,6 +23,8 @@ GOOD = Facts(
     estimate={"sample_per_group": 20_000, "days": 14},
     metric_unit="user",
     metric_sql_verified=True,
+    # Назначения указаны и проверены, замечаний нет (этап 7).
+    assignment_findings=(),
 )
 
 

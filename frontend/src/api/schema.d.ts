@@ -1447,6 +1447,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/assignment-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Assignment Checks */
+        get: operations["list_assignment_checks_api_v1_tests__test_id__assignment_checks_get"];
+        put?: never;
+        /**
+         * Start Assignment Check
+         * @description «Проверить назначения»: запрос по полям последней версии плана. Выполняет воркер.
+         */
+        post: operations["start_assignment_check_api_v1_tests__test_id__assignment_checks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/assignment-checks/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Assignment Check */
+        get: operations["get_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/assignment-checks/{run_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Assignment Check
+         * @description «Подтверждаю» для проверки выше лимита (15.1).
+         */
+        post: operations["confirm_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/assignment-checks/{run_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse Assignment Check */
+        post: operations["refuse_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__refuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tests/{test_id}/run": {
         parameters: {
             query?: never;
@@ -1695,10 +1770,364 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tests/{test_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Analysis */
+        get: operations["list_analysis_api_v1_tests__test_id__analysis_get"];
+        put?: never;
+        /**
+         * Start Analysis
+         * @description «Начать анализ» (S11a): черновик прогона и запросы по плану с оценкой.
+         */
+        post: operations["start_analysis_api_v1_tests__test_id__analysis_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/analysis/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Analysis
+         * @description Ход анализа (S11): шаги и числа; экран опрашивает, пока прогон идёт.
+         */
+        get: operations["get_analysis_api_v1_tests__test_id__analysis__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/analysis/{run_id}/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Launch Analysis
+         * @description «Запустить строго по плану»; с отклонениями — на подтверждение аналитику.
+         */
+        post: operations["launch_analysis_api_v1_tests__test_id__analysis__run_id__launch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/analysis/{run_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Analysis
+         * @description «Подтвердить SQL и запустить» (15.5): только аналитик, одобривший план.
+         */
+        post: operations["confirm_analysis_api_v1_tests__test_id__analysis__run_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/analysis/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Analysis */
+        post: operations["cancel_analysis_api_v1_tests__test_id__analysis__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/analysis/{run_id}/deviations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Deviations
+         * @description Отклонения черновика (S11a) — список целиком. Задать их может каждый, кто
+         *     запускает анализ; выполнятся они только после подтверждения подписавшего.
+         */
+        put: operations["set_deviations_api_v1_tests__test_id__analysis__run_id__deviations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/analysis/{run_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Analysis
+         * @description Ответ на вопрос конвейера (S11): данные разошлись с планом — продолжить или нет.
+         */
+        post: operations["answer_analysis_api_v1_tests__test_id__analysis__run_id__answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/analysis/{run_id}/queries/{query_run_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Analysis Query
+         * @description «Подтверждаю» для запроса анализа выше лимита (15.1).
+         */
+        post: operations["confirm_analysis_query_api_v1_tests__test_id__analysis__run_id__queries__query_run_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Datasets */
+        get: operations["list_datasets_api_v1_tests__test_id__datasets_get"];
+        put?: never;
+        /**
+         * Upload Dataset
+         * @description Источник «файл» (S11a): CSV или Parquet, строка на единицу.
+         */
+        post: operations["upload_dataset_api_v1_tests__test_id__datasets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/datasets/{dataset_id}/mapping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Map Dataset
+         * @description Проверка колонок по плану: какая колонка — единица, вариант, метрики, сегменты.
+         */
+        put: operations["map_dataset_api_v1_tests__test_id__datasets__dataset_id__mapping_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnalysisIn */
+        AnalysisIn: {
+            source: components["schemas"]["AnalysisSource"];
+            /** Dataset Id */
+            dataset_id?: string | null;
+        };
+        /** AnalysisMetricOut */
+        AnalysisMetricOut: {
+            /**
+             * Metric Id
+             * Format: uuid
+             */
+            metric_id: string;
+            /** Role */
+            role: string;
+            /** Metric Type */
+            metric_type: string;
+            /** Metric Version Id */
+            metric_version_id?: string | null;
+            /** Skipped */
+            skipped?: string | null;
+            /**
+             * Sql Edited
+             * @default false
+             */
+            sql_edited: boolean;
+            query?: components["schemas"]["AnalysisQueryOut"] | null;
+        };
+        /**
+         * AnalysisPlanOut
+         * @description Как тест посчитают (этап 7): метод по метрике и поправки по роли — выбор кода.
+         */
+        AnalysisPlanOut: {
+            /** Alpha */
+            alpha: number;
+            /** Variants */
+            variants: number;
+            /** Comparisons Per Metric */
+            comparisons_per_metric: number;
+            /** Corrections */
+            corrections: {
+                [key: string]: string;
+            };
+            /** Metrics */
+            metrics: components["schemas"]["ComparedMetricOut"][];
+        };
+        /**
+         * AnalysisQueryOut
+         * @description Запрос анализа одной метрики: S11a показывает SQL, объём и стоимость.
+         */
+        AnalysisQueryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["QueryStatus"];
+            /** Sql */
+            sql: string;
+            /** Estimate Rows */
+            estimate_rows: number | null;
+            /** Estimate Bytes */
+            estimate_bytes: number | null;
+            /** Estimate Cost */
+            estimate_cost: number | null;
+            /** Over Limit */
+            over_limit: boolean;
+            /** Error Code */
+            error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
+        };
+        /** AnalysisRunOut */
+        AnalysisRunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["AnalysisStatus"];
+            source: components["schemas"]["AnalysisSource"];
+            /** Dataset Id */
+            dataset_id: string | null;
+            /**
+             * Plan Version Id
+             * Format: uuid
+             */
+            plan_version_id: string;
+            /** Metrics */
+            metrics: components["schemas"]["AnalysisMetricOut"][];
+            /** Deviations */
+            deviations: {
+                [key: string]: unknown;
+            }[];
+            /** Confirmed By */
+            confirmed_by: string | null;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Steps */
+            steps: {
+                [key: string]: unknown;
+            }[];
+            /** Questions */
+            questions: {
+                [key: string]: unknown;
+            }[];
+            /** Results */
+            results: {
+                [key: string]: unknown;
+            };
+            /** Error Code */
+            error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Can Confirm */
+            can_confirm: boolean;
+        };
+        /**
+         * AnalysisSource
+         * @enum {string}
+         */
+        AnalysisSource: "warehouse" | "file";
+        /**
+         * AnalysisStatus
+         * @enum {string}
+         */
+        AnalysisStatus: "draft" | "awaiting_confirmation" | "queued" | "running" | "waiting_answer" | "done" | "failed" | "cancelled";
+        /**
+         * AnswersIn
+         * @description Ответы на вопросы конвейера: id вопроса → continue или stop.
+         */
+        AnswersIn: {
+            /** Answers */
+            answers: {
+                [key: string]: string;
+            };
+        };
         /** ApprovalOut */
         ApprovalOut: {
             /**
@@ -1742,6 +2171,56 @@ export interface components {
              * @default
              */
             comment: string;
+        };
+        /**
+         * AssignmentCheckOut
+         * @description «Проверить назначения»: запрос собирает код, наружу — числа и выводы кода.
+         */
+        AssignmentCheckOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["QueryStatus"];
+            /** Sql */
+            sql: string;
+            /** Estimate Rows */
+            estimate_rows: number | null;
+            /** Estimate Bytes */
+            estimate_bytes: number | null;
+            /** Over Limit */
+            over_limit: boolean;
+            /** Variants */
+            variants: components["schemas"]["VariantCountOut"][];
+            /** Units */
+            units: number | null;
+            /** Crossed */
+            crossed: number | null;
+            /** Segments */
+            segments: {
+                [key: string]: number;
+            };
+            /** First At */
+            first_at: string | null;
+            /** Last At */
+            last_at: string | null;
+            /** Findings */
+            findings: string[];
+            /** Error Code */
+            error_code: string;
+            /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
         };
         /**
          * AttentionOut
@@ -1844,6 +2323,11 @@ export interface components {
             /** Error Code */
             error_code: string;
             /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
+            /**
              * Created At
              * Format: date-time
              */
@@ -1876,6 +2360,14 @@ export interface components {
             today: string;
             /** Columns */
             columns: components["schemas"]["verdict__modules__tests__schemas__ColumnOut"][];
+        };
+        /** Body_upload_dataset_api_v1_tests__test_id__datasets_post */
+        Body_upload_dataset_api_v1_tests__test_id__datasets_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
         };
         /**
          * CardOut
@@ -2205,6 +2697,11 @@ export interface components {
              */
             error_code: string;
             /**
+             * Error Message
+             * @default
+             */
+            error_message: string;
+            /**
              * Created At
              * Format: date-time
              */
@@ -2218,6 +2715,24 @@ export interface components {
          * @enum {string}
          */
         CheckStatus: "pending" | "done" | "failed";
+        /**
+         * ColumnMapIn
+         * @description Какая колонка файла что значит. Ключи метрик — их id из плана сравнений.
+         */
+        ColumnMapIn: {
+            /** Unit Id */
+            unit_id: string;
+            /** Variant */
+            variant: string;
+            /** Segments */
+            segments?: {
+                [key: string]: string;
+            };
+            /** Metrics */
+            metrics?: {
+                [key: string]: components["schemas"]["MetricColumnsIn"];
+            };
+        };
         /**
          * CompanyContext
          * @description Чем занимается компания и особенности данных — контекст ассистента (A6).
@@ -2241,6 +2756,20 @@ export interface components {
         CompanyTimezoneIn: {
             /** Timezone */
             timezone: string;
+        };
+        /** ComparedMetricOut */
+        ComparedMetricOut: {
+            /**
+             * Metric Id
+             * Format: uuid
+             */
+            metric_id: string;
+            /** Role */
+            role: string;
+            /** Metric Type */
+            metric_type: string;
+            /** Method */
+            method: string;
         };
         /**
          * ConnectionIn
@@ -2339,6 +2868,35 @@ export interface components {
             /** Connections */
             connections: components["schemas"]["ConnectionOut"][];
         };
+        /** DatasetOut */
+        DatasetOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** File Format */
+            file_format: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Rows */
+            rows: number;
+            /** Columns */
+            columns: {
+                [key: string]: string;
+            }[];
+            /** Column Map */
+            column_map: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** DeclineIn */
         DeclineIn: {
             /**
@@ -2407,6 +2965,17 @@ export interface components {
             planned_start: string | null;
             /** Plan Version */
             plan_version: number;
+        };
+        /**
+         * DeviationsIn
+         * @description Отклонения прогона целиком. Форму каждого проверяет `deviations.parse`:
+         *     один закрытый список и для экрана, и для ассистента.
+         */
+        DeviationsIn: {
+            /** Deviations */
+            deviations: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * DiffOut
@@ -2663,6 +3232,8 @@ export interface components {
             max_scanned_bytes: number;
             /** Max Check Bytes */
             max_check_bytes: number;
+            /** Max Analysis Rows */
+            max_analysis_rows?: number | null;
         };
         /** LimitsOut */
         LimitsOut: {
@@ -2676,6 +3247,8 @@ export interface components {
             max_scanned_bytes: number;
             /** Max Check Bytes */
             max_check_bytes: number;
+            /** Max Analysis Rows */
+            max_analysis_rows: number;
         };
         /**
          * Locale
@@ -2821,6 +3394,15 @@ export interface components {
             archived_at?: string | null;
             /** Versions */
             versions?: components["schemas"]["VersionOut"][];
+        };
+        /** MetricColumnsIn */
+        MetricColumnsIn: {
+            /** Value */
+            value?: string | null;
+            /** Numerator */
+            numerator?: string | null;
+            /** Denominator */
+            denominator?: string | null;
         };
         /**
          * MetricDirection
@@ -2988,6 +3570,7 @@ export interface components {
             answers: {
                 [key: string]: unknown;
             };
+            analysis?: components["schemas"]["AnalysisPlanOut"] | null;
             /** Metric Version Id */
             metric_version_id: string | null;
             /** Example Version Id */
@@ -3461,6 +4044,15 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VariantCountOut */
+        VariantCountOut: {
+            /** Variant */
+            variant: string;
+            /** Units */
+            units: number;
+            /** Crossed */
+            crossed: number;
         };
         /** VersionOut */
         VersionOut: {
@@ -6340,6 +6932,164 @@ export interface operations {
             };
         };
     };
+    list_assignment_checks_api_v1_tests__test_id__assignment_checks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_assignment_check_api_v1_tests__test_id__assignment_checks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refuse_assignment_check_api_v1_tests__test_id__assignment_checks__run_id__refuse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_run_api_v1_tests__test_id__run_get: {
         parameters: {
             query?: never;
@@ -6802,6 +7552,407 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_analysis_api_v1_tests__test_id__analysis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_analysis_api_v1_tests__test_id__analysis_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalysisIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analysis_api_v1_tests__test_id__analysis__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launch_analysis_api_v1_tests__test_id__analysis__run_id__launch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_analysis_api_v1_tests__test_id__analysis__run_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_analysis_api_v1_tests__test_id__analysis__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_deviations_api_v1_tests__test_id__analysis__run_id__deviations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviationsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_analysis_api_v1_tests__test_id__analysis__run_id__answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswersIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_analysis_query_api_v1_tests__test_id__analysis__run_id__queries__query_run_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+                run_id: string;
+                query_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_datasets_api_v1_tests__test_id__datasets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_dataset_api_v1_tests__test_id__datasets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_dataset_api_v1_tests__test_id__datasets_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    map_dataset_api_v1_tests__test_id__datasets__dataset_id__mapping_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ColumnMapIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetOut"];
                 };
             };
             /** @description Validation Error */

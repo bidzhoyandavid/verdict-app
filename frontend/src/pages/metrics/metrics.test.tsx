@@ -121,12 +121,12 @@ describe('[stage3] метрика: форма и проверка на данн�
     const dialog = await openCard(user)
     await user.type(
       within(dialog).getByLabelText('Эталонный SQL'),
-      'SELECT count(*) AS units FROM shop.orders',
+      'SELECT id AS unit_id, 1 AS value FROM shop.orders',
     )
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить версию SQL' }))
 
     const saved = calls.find((call) => call.path.endsWith('/versions'))
-    expect(saved?.body).toMatchObject({ sql: 'SELECT count(*) AS units FROM shop.orders' })
+    expect(saved?.body).toMatchObject({ sql: 'SELECT id AS unit_id, 1 AS value FROM shop.orders' })
   })
 
   it('кнопка ассистента отключена до следующего этапа', async () => {

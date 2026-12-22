@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -29,6 +29,18 @@ from verdict.modules.warehouse.models import QueryStatus
 
 Name = Field(max_length=200)
 Text = Field(default="", max_length=4000)
+# Имена из хранилища клиента: из них код собирает запрос анализа, и всё, кроме
+# простого идентификатора, — отказ здесь, а не кавычки и надежда потом.
+IDENTIFIER = r"^([A-Za-z_][A-Za-z0-9_]*)?$"
+Column = Field(default="", max_length=128, pattern=IDENTIFIER)
+ColumnName = Annotated[str, Field(min_length=1, max_length=128, pattern=IDENTIFIER)]
+Table = Field(
+    default="",
+    max_length=400,
+    pattern=r"^([A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*){0,2})?$",
+)
+# Значения в таблице назначений: идут в запрос параметром, не текстом SQL.
+Key = Field(default="", max_length=200)
 
 
 class PlanDoc(BaseModel):
@@ -50,7 +62,20 @@ class PlanDoc(BaseModel):
     exclusions: str = Text
     decision_rule: str = Text
     method: str = Text
+    # CUPED — MLP (решение основателя 2026-12-21): поле есть, анализ его не применяет.
     variance_reduction: str = Text
+    # Назначения (этап 7): откуда анализ берёт, кто в какой группе. Указывает
+    # автор на дизайне, проверяет аналитик при одобрении.
+    assignment_table: str = Table
+    assignment_unit_column: str = Column
+    assignment_variant_column: str = Column
+    # Колонка и ключ теста — если в таблице назначения многих тестов.
+    assignment_experiment_column: str = Column
+    experiment_key: str = Key
+    # Время назначения: анализ берёт единицы, назначенные в период теста.
+    assignment_time_column: str = Column
+    control_variant: str = Key
+    segment_columns: list[ColumnName] = Field(default_factory=list, max_length=10)
     # Базовые значения: из запроса к витрине или введённые руками (S8).
     baseline_value: float | None = None
     baseline_std: float | None = None
@@ -150,12 +175,30 @@ class EstimateOut(BaseModel):
     shares: list[float]
 
 
+class ComparedMetricOut(BaseModel):
+    metric_id: uuid.UUID
+    role: str
+    metric_type: str
+    method: str
+
+
+class AnalysisPlanOut(BaseModel):
+    """Как тест посчитают (этап 7): метод по метрике и поправки по роли — выбор кода."""
+
+    alpha: float
+    variants: int
+    comparisons_per_metric: int
+    corrections: dict[str, str]
+    metrics: list[ComparedMetricOut]
+
+
 class PlanVersionOut(BaseModel):
     id: uuid.UUID
     number: int
     plan: dict[str, Any]
     estimate: dict[str, Any]
     answers: dict[str, Any]
+    analysis: AnalysisPlanOut | None = None
     metric_version_id: uuid.UUID | None
     example_version_id: uuid.UUID | None
     baseline_run_id: uuid.UUID | None
@@ -321,6 +364,40 @@ class BaselineRunOut(BaseModel):
     plan_fields: dict[str, Any] | None
     elapsed_ms: int | None
     error_code: str
+    # Текст причины на языке пользователя: код — для ветвления, текст — для экрана.
+    error_message: str = ""
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class VariantCountOut(BaseModel):
+    variant: str
+    units: int
+    crossed: int
+
+
+class AssignmentCheckOut(BaseModel):
+    """«Проверить назначения»: запрос собирает код, наружу — числа и выводы кода."""
+
+    id: uuid.UUID
+    status: QueryStatus
+    sql: str
+    estimate_rows: int | None
+    estimate_bytes: int | None
+    over_limit: bool
+    variants: list[VariantCountOut]
+    units: int | None
+    crossed: int | None
+    # Сколько значений у каждой колонки сегмента.
+    segments: dict[str, int]
+    first_at: str | None
+    last_at: str | None
+    # no_assignments, control_missing, variants_mismatch, too_many_variants,
+    # units_in_several_variants — текст по коду строит экран.
+    findings: list[str]
+    error_code: str
+    # Текст причины на языке пользователя: код — для ветвления, текст — для экрана.
+    error_message: str = ""
     created_at: datetime
     finished_at: datetime | None
 

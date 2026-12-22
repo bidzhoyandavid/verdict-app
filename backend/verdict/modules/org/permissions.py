@@ -41,6 +41,11 @@ class Permission(StrEnum):
     # «Отмечать запуск», «Изменить даты, остановить досрочно» — в чужом тесте.
     # В своём это может и продакт: «автор» проверяет `tests/launch.py`
     RUN_ANY_TEST = "tests.run_any"
+    # «Запускать анализ строго по плану» — все три роли (этап 7).
+    RUN_ANALYSIS = "analysis.run"
+    # «Подтверждать SQL с отклонениями от плана» — проверяющий; у владельца в
+    # разделе 16 прочерк. «Тот, кто проверял дизайн» проверяет `analysis/service.py`.
+    CONFIRM_DEVIATIONS = "analysis.confirm_deviations"
 
 
 _ALL = frozenset(Role)
@@ -65,6 +70,8 @@ MATRIX: dict[Permission, frozenset[Role]] = {
     Permission.VIEW_TESTS: _ALL,
     Permission.REVIEW_TESTS: frozenset({Role.OWNER, Role.ANALYST}),
     Permission.RUN_ANY_TEST: frozenset({Role.OWNER, Role.ANALYST}),
+    Permission.RUN_ANALYSIS: _ALL,
+    Permission.CONFIRM_DEVIATIONS: frozenset({Role.ANALYST}),
 }
 
 # Кого можно назначить одобряющим команды: «Брать в работу, одобрять» — аналитик,

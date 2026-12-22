@@ -79,6 +79,8 @@ class Settings(BaseSettings):
 
     files_backend: Literal["local", "s3"] = "local"
     files_dir: str = "./data/files"
+    # Потолок файла-источника анализа: строки на единицу, а не сырые события.
+    files_max_mb: int = Field(default=500, ge=1, le=10_000)
 
     license_key: SecretStr = SecretStr("")
     sentry_dsn: SecretStr = SecretStr("")

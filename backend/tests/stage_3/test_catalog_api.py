@@ -22,7 +22,8 @@ from verdict.modules.warehouse.models import Connection
 pytestmark = pytest.mark.stage_3
 
 UNITS_SQL = (
-    "SELECT count(*) AS units FROM shop.orders WHERE created_at >= {start} AND created_at < {end}"
+    "SELECT id AS unit_id, 1 AS value FROM shop.orders "
+    "WHERE created_at >= {start} AND created_at < {end}"
 )
 
 
@@ -158,7 +159,13 @@ async def test_check_returns_the_estimate_then_aggregates(
     finished = await run_pending_check(api, sessions, body["id"])
     assert finished["status"] == "done"
     assert finished["result_aggregates"]["units"] == 5000
-    assert [column["name"] for column in finished["result_shape"]["columns"]] == ["units"]
+    # Колонки — обёртки агрегатов: строки на единицу хранилище не покидают.
+    assert [column["name"] for column in finished["result_shape"]["columns"]] == [
+        "units",
+        "filled",
+        "value",
+        "std",
+    ]
     # Строк данных в ответе нет — только их число (ТЗ 9).
     assert "rows" not in finished or finished.get("result_rows") == 1
 
@@ -211,7 +218,7 @@ async def test_check_asks_for_the_experiment_id(api: AsyncClient, people: Fixtur
         api,
         metric["id"],
         people.connection,
-        sql="SELECT count(*) AS units FROM shop.experiment_assignment "
+        sql="SELECT user_id AS unit_id, 1 AS value FROM shop.experiment_assignment "
         "WHERE experiment = {experiment}",
     )
 
@@ -229,7 +236,8 @@ async def test_unknown_param_is_refused_on_save(api: AsyncClient, people: Fixtur
     response = await api.post(
         f"{API}/catalog/metrics/{metric['id']}/versions",
         json={
-            "sql": "SELECT count(*) AS units FROM shop.orders WHERE user_id = {customer_id}",
+            "sql": "SELECT id AS unit_id, 1 AS value FROM shop.orders "
+            "WHERE user_id = {customer_id}",
             "connection_id": str(people.connection.id),
         },
         headers=csrf(api),

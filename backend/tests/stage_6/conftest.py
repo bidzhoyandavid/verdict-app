@@ -24,7 +24,7 @@ async def approved(db: AsyncSession, crew: Crew) -> Crew:
         fields={"baseline_value": 0.1, "units_per_day": 8300},
     )
     await tests.recompute(db, version=version)
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     await submit(db, scene)
     await take(db, scene, scene.first_id)
     await approve(db, scene, scene.first_id)

@@ -123,7 +123,7 @@ async def test_an_empty_edit_is_refused(db: AsyncSession, scene: Scene) -> None:
 async def test_reviewer_cannot_sign_a_plan_they_left_without_numbers(
     db: AsyncSession, scene: Scene
 ) -> None:
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     await submit(db, scene)
     await take(db, scene, scene.first_id)
     await edit(db, scene, scene.first_id, fields={"baseline_value": None})
@@ -134,7 +134,7 @@ async def test_reviewer_cannot_sign_a_plan_they_left_without_numbers(
 
 
 async def test_approval_signs_the_edited_version(db: AsyncSession, scene: Scene) -> None:
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     await submit(db, scene)
     await take(db, scene, scene.first_id)
     version, _ = await edit(db, scene, scene.first_id, fields={"method": "z-тест долей"})
@@ -233,7 +233,7 @@ async def test_attention_reads_the_plan_and_the_catalog(db: AsyncSession, scene:
     assert set(found) >= {"metric_sql_unverified", "overlap"}
     assert found["overlap"].details["tests"][0]["name"] == other.name
 
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     other.status = Status.DECIDED
     await db.commit()
     codes = {
@@ -247,9 +247,9 @@ async def test_attention_reads_the_plan_and_the_catalog(db: AsyncSession, scene:
 
 
 async def test_attention_notices_sql_changed_after_submit(db: AsyncSession, scene: Scene) -> None:
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     await submit(db, scene)
-    await add_sql(db, scene, "select 2", verified=True)
+    await add_sql(db, scene, "select 2 as unit_id, 1 as value", verified=True)
 
     found = await review.find_attention(db, company_id=scene.company_id, test_id=scene.test_id)
     assert "metric_sql_changed" in {item.code.value for item in found}

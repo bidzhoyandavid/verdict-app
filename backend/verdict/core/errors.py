@@ -6,10 +6,10 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
 import structlog
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -107,6 +107,11 @@ def request_locale(request: Request) -> str:
     return default
 
 
+# Язык для текстов внутри ответа (например, причина отказа запроса). Параметр
+# ставится последним: язык вошедшего появляется в `request.state` после входа.
+RequestLocale = Annotated[str, Depends(request_locale)]
+
+
 def register_messages(messages: dict[str, dict[str, str]]) -> None:
     """Тексты ошибок модуля. Модуль регистрирует свои коды при импорте.
 
@@ -118,6 +123,16 @@ def register_messages(messages: dict[str, dict[str, str]]) -> None:
         if not texts.get("ru") or not texts.get("en"):
             raise ValueError(f"error code needs ru and en texts: {code}")
         MESSAGES[code] = texts
+
+
+def error_text(code: str, locale: str) -> str:
+    """Текст причины отказа для поля ответа; нет кода — нет текста.
+
+    Кода без текста показываем сам код: общее «ошибка запроса» спрятало бы причину.
+    """
+    if code not in MESSAGES:
+        return code
+    return translate(code, locale)
 
 
 def translate(code: str, locale: str) -> str:

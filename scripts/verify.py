@@ -260,6 +260,48 @@ INTEGRITY_CHECKS: tuple[tuple[str, str], ...] = (
         where c.company_id <> t.company_id
         """,
     ),
+    (
+        # Анализ идёт строго по одобренному плану: другой версии у прогона нет.
+        "прогон анализа не по действующей версии плана или из другой компании",
+        """
+        select r.id from analysis_run r
+        join test t on t.id = r.test_id
+        where r.company_id <> t.company_id or r.plan_version_id <> t.approved_version_id
+        """,
+    ),
+    (
+        "прогон анализа у теста, который ещё не остановлен",
+        """
+        select r.id from analysis_run r
+        join test t on t.id = r.test_id
+        where t.status in ('backlog', 'design', 'design_returned', 'design_review',
+                           'approved', 'running')
+        """,
+    ),
+    (
+        # Правило 15.5: отклонение выполняется только после подтверждения.
+        "отклонения ушли в расчёт без подтверждения",
+        """
+        select id from analysis_run
+        where jsonb_array_length(deviations) > 0 and confirmed_by is null
+          and status in ('queued', 'running', 'waiting_answer', 'done', 'failed')
+        """,
+    ),
+    (
+        "отклонения подтвердил автор теста",
+        """
+        select r.id from analysis_run r
+        join test t on t.id = r.test_id
+        where r.confirmed_by = t.author_id
+        """,
+    ),
+    (
+        "прогон анализа: закончен без времени или со временем, но не закончен",
+        """
+        select id from analysis_run
+        where (status in ('done', 'failed', 'cancelled')) = (finished_at is null)
+        """,
+    ),
 )
 
 

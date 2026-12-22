@@ -51,7 +51,7 @@ async def build_approved(db: AsyncSession, units_per_day: float | None = UNITS_P
         fields={"baseline_value": 0.1, "units_per_day": units_per_day},
     )
     await tests.recompute(db, version=version)
-    await add_sql(db, built, "select 1", verified=True)
+    await add_sql(db, built, "select 1 as unit_id, 1 as value", verified=True)
     await submit(db, built)
     await take(db, built, built.first_id)
     await approve(db, built, built.first_id)
@@ -454,7 +454,7 @@ async def test_the_catalog_does_not_leak_into_a_changed_plan(
 ) -> None:
     """Правило 15.2: новый SQL метрики не меняет одобренный тест — и через правку тоже."""
     pinned = (await in_force(db, scene)).metric_version_id
-    await add_sql(db, scene, "select 2", verified=True)
+    await add_sql(db, scene, "select 2 as unit_id, 1 as value", verified=True)
     await decide(db, scene, await request(db, scene), ok=True)
     assert (await in_force(db, scene)).metric_version_id == pinned
 

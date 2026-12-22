@@ -117,6 +117,8 @@ class CheckRunOut(BaseModel):
     result_aggregates: dict[str, Any] = Field(default_factory=dict)
     elapsed_ms: int | None = None
     error_code: str = ""
+    # Текст причины на языке пользователя: код — для ветвления, текст — для экрана.
+    error_message: str = ""
     created_at: datetime
     finished_at: datetime | None = None
 

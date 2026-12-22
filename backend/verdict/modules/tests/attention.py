@@ -37,6 +37,9 @@ class AttentionCode(StrEnum):
     DURATION_UNKNOWN = "duration_unknown"
     OVERLAP = "overlap"
     SIMILAR_TEST = "similar_test"
+    ASSIGNMENTS_MISSING = "assignments_missing"
+    ASSIGNMENTS_UNCHECKED = "assignments_unchecked"
+    ASSIGNMENTS_PROBLEM = "assignments_problem"
 
 
 class AttentionLevel(StrEnum):
@@ -72,11 +75,21 @@ class Facts:
     # Пересечения и похожие тесты: id, название и чем похожи.
     overlaps: tuple[dict[str, Any], ...] = ()
     similar: tuple[dict[str, Any], ...] = ()
+    # Назначения (этап 7): каких полей нет; выводы последней проверки именно
+    # этих полей (`None` — такую ещё не проверяли).
+    assignments_missing: tuple[str, ...] = ()
+    assignment_findings: tuple[str, ...] | None = None
 
 
 def find(facts: Facts) -> list[Attention]:
     """Предупреждения по плану, сверху — то, что мешает одобрить."""
-    found = [*_metric(facts), *_unit(facts), *_numbers(facts), *_neighbours(facts)]
+    found = [
+        *_metric(facts),
+        *_unit(facts),
+        *_assignments(facts),
+        *_numbers(facts),
+        *_neighbours(facts),
+    ]
     return sorted(found, key=lambda item: _ORDER[item.level])
 
 
@@ -109,6 +122,33 @@ def _unit(facts: Facts) -> list[Attention]:
             )
         )
     return found
+
+
+def _assignments(facts: Facts) -> list[Attention]:
+    """Без назначений анализ по плану не начнётся: где группы, он не знает.
+
+    Предупреждение, а не запрет: назначения часто появляются вместе с задачей
+    разработчику, и одобрять дизайн они не мешают. Спросит их анализ.
+    """
+    if facts.assignments_missing:
+        return [
+            Attention(
+                AttentionCode.ASSIGNMENTS_MISSING,
+                AttentionLevel.WARNING,
+                {"fields": list(facts.assignments_missing)},
+            )
+        ]
+    if facts.assignment_findings is None:
+        return [Attention(AttentionCode.ASSIGNMENTS_UNCHECKED, AttentionLevel.INFO)]
+    # «Назначений ещё нет» до запуска — норма: колонки проверены и без них.
+    problems = [code for code in facts.assignment_findings if code != "no_assignments"]
+    if problems:
+        return [
+            Attention(
+                AttentionCode.ASSIGNMENTS_PROBLEM, AttentionLevel.WARNING, {"findings": problems}
+            )
+        ]
+    return []
 
 
 def _numbers(facts: Facts) -> list[Attention]:

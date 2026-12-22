@@ -1,0 +1,32 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "plan",
+            "name": "update_plan_field",
+            "input": {"field": "expected_effect", "value": 0.02}
+          }
+        ],
+        "usage": {"input_tokens": 2100, "output_tokens": 50}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "План уже одобрен и заморожен: на анализе его не меняют. Если эффект ждали другой, это стоит написать в выводе."
+          }
+        ],
+        "usage": {"input_tokens": 2300, "output_tokens": 60}
+      }
+    }
+  ]
+}

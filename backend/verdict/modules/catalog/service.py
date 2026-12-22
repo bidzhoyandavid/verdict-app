@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import ConflictError, NotFoundError, register_messages
 from verdict.modules.audit import service as audit
-from verdict.modules.catalog import repo
+from verdict.modules.catalog import contract, repo
 from verdict.modules.catalog.models import (
     CatalogStatus,
     Metric,
@@ -132,6 +132,12 @@ async def _dialect_of(
         session, company_id=company_id, connection_id=draft.connection_id
     )
     return connection.driver, connection.id
+
+
+def check_metric_sql(sql: str, *, metric_type: MetricType | str, driver: Driver) -> None:
+    """Договор SQL метрики (строка на единицу) — для чужих модулей: правка SQL
+    при анализе обязана держать тот же договор, что и версия в каталоге."""
+    contract.require_columns(sql, metric_type=metric_type, driver=driver)
 
 
 def _require_live(item: Metric | QueryExample) -> None:
@@ -252,6 +258,10 @@ async def add_metric_version(
 
     params = template.find_params(sql)
     dialect, connection_id = await _dialect_of(session, company_id=company_id, draft=draft)
+    # Договор строки на единицу — при сохранении: иначе автор узнает о нём только
+    # при проверке на данных, а без подключения — и вовсе при анализе.
+    if dialect in Driver.__members__.values():
+        contract.require_columns(sql, metric_type=metric.metric_type, driver=Driver(dialect))
     version = MetricVersion(
         metric_id=metric.id,
         company_id=company_id,
@@ -285,9 +295,7 @@ async def get_metric_version(
     return version
 
 
-# Подставное имя для `{exposure}` при разборе: таблицу назначений выбирают
-# только при проверке, а разобрать запрос нужно уже при сохранении.
-EXPOSURE_PLACEHOLDER = "verdict_exposure_placeholder"
+EXPOSURE_PLACEHOLDER = contract.EXPOSURE_PLACEHOLDER
 
 
 def detected_tables(sql: str, *, driver: Driver, default_schema: str = "") -> list[str]:
@@ -297,13 +305,9 @@ def detected_tables(sql: str, *, driver: Driver, default_schema: str = "") -> li
     один диалект. Видимость таблиц здесь не проверяется — `{exposure}` ещё не
     выбран, а перед выполнением её всё равно проверит `sqlguard.check`.
     """
-    values: dict[str, Any] = {
-        "start": datetime.now(UTC),
-        "end": datetime.now(UTC),
-        "experiment": "sample",
-        "exposure": EXPOSURE_PLACEHOLDER,
-    }
-    rendered = template.render(sql, driver=driver, values=values, default_schema=default_schema)
+    rendered = template.render(
+        sql, driver=driver, values=contract.sample_values(), default_schema=default_schema
+    )
     checked = sqlguard.read_only(
         rendered.sql_for_guard, driver=driver, default_schema=default_schema
     )
@@ -695,3 +699,11 @@ async def latest_example_version(
         session, company_id=company_id, example_id=example_id
     )
     return versions[0] if versions else None
+
+
+async def latest_verified_metric_version(
+    session: AsyncSession, *, company_id: uuid.UUID, metric_id: uuid.UUID
+) -> MetricVersion | None:
+    """Последняя подписанная аналитиком версия: анализ по плану считает только по ней (15.5)."""
+    versions = await repo.list_metric_versions(session, company_id=company_id, metric_id=metric_id)
+    return next((version for version in versions if version.verified_at is not None), None)

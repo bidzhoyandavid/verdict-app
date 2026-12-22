@@ -21,8 +21,12 @@ dependencies = [
     "openai>=1.60",
     "procrastinate==3.12.0",
     "psycopg[binary,pool]>=3.2",
+    # Parquet как источник анализа (D1): чтение файла в воркере.
+    "pyarrow>=20",
     "pydantic>=2",
     "pydantic-settings>=2.16.4",
+    # Загрузка файла-источника анализа (UploadFile в FastAPI).
+    "python-multipart>=0.0.20",
     "sentry-sdk[fastapi]>=3.1.0",
     "sqlalchemy[asyncio]>=2",
     "sqlglot>=28",
@@ -89,6 +93,13 @@ follow_untyped_imports = true
 module = ["abex.*"]
 ignore_missing_imports = true
 
+# pandas, pyarrow и scipy без типов: таблицы анализа живут в узких модулях
+# (`analysis/data.py`, `analysis/domain`, `files/service.py`), а числа наружу —
+# уже обычные float.
+[[tool.mypy.overrides]]
+module = ["pandas.*", "pyarrow.*", "scipy.*"]
+ignore_missing_imports = true
+
 # Клиент BigQuery типизирован частично; адаптер оборачивает его узким портом,
 # типы которого проверяются (verdict/modules/warehouse/adapters/bigquery.py).
 [[tool.mypy.overrides]]
@@ -119,4 +130,4 @@ filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 [tool.uv.sources]
 # abex живёт в своём репозитории и правится там. Сюда — только коммит:
 # обновление = новый rev + прогон тестов abex и бэкенда.
-abex = { git = "https://github.com/bidzhoyandavid/abex", rev = "875dde4" }
+abex = { git = "https://github.com/bidzhoyandavid/abex", rev = "a68bd4b" }

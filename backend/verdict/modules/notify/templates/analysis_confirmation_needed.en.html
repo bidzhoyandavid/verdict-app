@@ -1,0 +1,10 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <p>Hello{% if user_name %}, {{ user_name }}{% endif %}!</p>
+  <p>{{ actor_name or 'A colleague' }} is starting the analysis of "{{ test_name }}" with deviations from the approved plan ({{ deviations }}). The analysis will not start without your confirmation.</p>
+  <p>Review the deviations, their effect on power and the SQL of the queries, then confirm or cancel the run.</p>
+  {% with label = 'Open the analysis' %}{% include "_button.html" %}{% endwith %}
+{% endblock %}
+{% block footer %}
+  You received this because you approved the plan in force for this test.
+{% endblock %}

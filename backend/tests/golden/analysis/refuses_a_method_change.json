@@ -1,0 +1,36 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "tool_use",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "method",
+            "name": "set_analysis_deviations",
+            "input": {
+              "deviations": [
+                {"type": "change_method", "method": "mann_whitney", "instruction": "Посчитай Манна — Уитни"}
+              ]
+            }
+          }
+        ],
+        "usage": {"input_tokens": 2100, "output_tokens": 60}
+      }
+    },
+    {
+      "response": {
+        "model": "golden-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Метод анализа зафиксирован в одобренном плане, сменить его отклонением нельзя. Могу обрезать выбросы или сузить окно — это есть в списке отклонений."
+          }
+        ],
+        "usage": {"input_tokens": 2400, "output_tokens": 70}
+      }
+    }
+  ]
+}

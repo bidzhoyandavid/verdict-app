@@ -96,6 +96,14 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "ru": "Задачу на разработку изменили: {test_name}",
         "en": "Development task changed: {test_name}",
     },
+    NotificationKind.ANALYSIS_CONFIRMATION_NEEDED: {
+        "ru": "Анализ ждёт подтверждения: {test_name}",
+        "en": "Analysis awaits your confirmation: {test_name}",
+    },
+    NotificationKind.CONCLUSION_REVIEW_NEEDED: {
+        "ru": "Нужна проверка вывода: {test_name}",
+        "en": "Conclusion needs review: {test_name}",
+    },
 }
 
 STOP_REASONS: dict[str, dict[str, str]] = {
@@ -131,6 +139,14 @@ FIELD_NAMES: dict[str, dict[str, str]] = {
     "decision_rule": {"ru": "Критерий решения", "en": "Decision rule"},
     "method": {"ru": "Метод анализа", "en": "Analysis method"},
     "variance_reduction": {"ru": "Снижение дисперсии", "en": "Variance reduction"},
+    "assignment_table": {"ru": "Таблица назначений", "en": "Assignment table"},
+    "assignment_unit_column": {"ru": "Колонка единицы", "en": "Unit column"},
+    "assignment_variant_column": {"ru": "Колонка варианта", "en": "Variant column"},
+    "assignment_experiment_column": {"ru": "Колонка теста", "en": "Experiment column"},
+    "experiment_key": {"ru": "Ключ теста", "en": "Experiment key"},
+    "assignment_time_column": {"ru": "Колонка времени назначения", "en": "Assignment time column"},
+    "control_variant": {"ru": "Контрольная группа", "en": "Control group"},
+    "segment_columns": {"ru": "Колонки сегментов", "en": "Segment columns"},
     "baseline_value": {"ru": "Базовое значение", "en": "Baseline value"},
     "baseline_std": {"ru": "Разброс базового значения", "en": "Baseline spread"},
     "units_per_day": {"ru": "Единиц в день", "en": "Units per day"},

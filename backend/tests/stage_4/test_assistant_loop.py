@@ -466,7 +466,7 @@ async def test_the_worker_task_runs_the_step(
 
     provider = FakeProvider([answer("Готов помочь с планом.")], model="fake-model")
     # Провайдера служба берёт из настроек; в тесте подменяется он, а не ключ.
-    monkeypatch.setattr(assistant, "get_provider", lambda settings: provider)
+    monkeypatch.setattr(assistant, "get_provider", lambda settings, **_: provider)
     use_sessions(sessions)
     try:
         outcome = await tasks.step(

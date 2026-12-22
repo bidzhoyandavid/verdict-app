@@ -56,6 +56,8 @@ class QuerySource(StrEnum):
     ANALYSIS = "analysis"
     # Базовые значения теста: правка SQL аналитиком на проверке (R4).
     BASELINE = "baseline"
+    # Проверка назначений теста: запрос собирает код по полям плана (этап 7).
+    ASSIGNMENT_CHECK = "assignment_check"
 
 
 class CheckStatus(StrEnum):
@@ -180,6 +182,11 @@ class QueryLimit(TimestampMixin, Base):
     timeout_seconds: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
     # Сколько строк забираем из хранилища: результат всё равно сворачивается в агрегаты.
     max_result_rows: Mapped[int] = mapped_column(Integer, default=10_000, server_default="10000")
+    # Анализ забирает строку на единицу (этап 7): строк больше, чем у любого
+    # другого запроса, и держит их воркер только в памяти — отсюда свой потолок.
+    max_analysis_rows: Mapped[int] = mapped_column(
+        Integer, default=2_000_000, server_default="2000000"
+    )
     # BigQuery: maximumBytesBilled на запрос и потолок на проверку метрики.
     max_scanned_bytes: Mapped[int] = mapped_column(
         BigInteger, default=20 * 1024**3, server_default=str(20 * 1024**3)
@@ -197,6 +204,7 @@ class QueryLimit(TimestampMixin, Base):
         CheckConstraint("timeout_seconds BETWEEN 1 AND 3600", name="timeout_range"),
         CheckConstraint("max_scanned_rows > 0", name="scanned_rows_positive"),
         CheckConstraint("max_result_rows BETWEEN 1 AND 1000000", name="rows_range"),
+        CheckConstraint("max_analysis_rows BETWEEN 1 AND 20000000", name="analysis_rows_range"),
         CheckConstraint("max_scanned_bytes > 0", name="scanned_bytes_positive"),
         CheckConstraint("max_check_bytes > 0", name="check_bytes_positive"),
     )

@@ -23,12 +23,13 @@ test.describe('@stage5 проверка дизайна', () => {
 
   const conversionSql = (condition: string) =>
     [
-      'SELECT count(DISTINCT u.id) AS units,',
-      '       count(DISTINCT o.user_id)::float8 / nullif(count(DISTINCT u.id), 0) AS value',
+      'SELECT u.id AS unit_id,',
+      '       (count(o.id) > 0)::int AS value',
       'FROM shop.users AS u',
       'LEFT JOIN shop.orders AS o',
       `  ON o.user_id = u.id${condition} AND o.created_at >= {start} AND o.created_at < {end}`,
       'WHERE u.created_at >= {start} AND u.created_at < {end}',
+      'GROUP BY u.id',
     ].join('\n')
   const METRIC_SQL = conversionSql('')
   // Аналитик сужает метрику до крупных заказов: базовое значение станет другим.

@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 
+import { AssignmentCheckPanel } from './AssignmentCheck'
 import { BaselineQuery } from './BaselineQuery'
 import { percent } from './ChangeTable'
 
@@ -28,9 +29,30 @@ const NUMBER_FIELDS = [
   'units_per_day',
 ] as const
 const TEXT_FIELDS = ['guardrails', 'exclusions', 'audience', 'decision_rule', 'method'] as const
+/**
+ * Назначения (этап 7): где анализ узнаёт, кто в какой группе. Имена колонок и
+ * таблицы — из хранилища клиента, поэтому шрифт моноширинный, а проверяет их сервер.
+ */
+const ASSIGNMENT_FIELDS = [
+  'assignment_table',
+  'assignment_unit_column',
+  'assignment_variant_column',
+  'control_variant',
+  'assignment_experiment_column',
+  'experiment_key',
+  'assignment_time_column',
+  'segment_columns',
+] as const
+/** Список в плане, строка через запятую на экране. */
+const LIST_FIELDS = new Set<string>(['segment_columns'])
 
 /** Все поля плана на экране: к ним аналитик привязывает комментарий (S9b-2). */
-export const PLAN_FIELDS = ['randomization_unit', ...NUMBER_FIELDS, ...TEXT_FIELDS]
+export const PLAN_FIELDS = [
+  'randomization_unit',
+  ...NUMBER_FIELDS,
+  ...TEXT_FIELDS,
+  ...ASSIGNMENT_FIELDS,
+]
 
 type Draft = Record<string, string>
 
@@ -48,11 +70,14 @@ function draftOf(test: TestCard): Draft {
   const answers = (test.plan?.answers ?? {}) as Record<string, unknown>
   const value = (name: string) => {
     const found = plan[name] ?? answers[name]
+    if (Array.isArray(found)) return found.join(', ')
     return found === null || found === undefined ? '' : String(found)
   }
   return {
     randomization_unit: value('randomization_unit'),
-    ...Object.fromEntries([...NUMBER_FIELDS, ...TEXT_FIELDS].map((name) => [name, value(name)])),
+    ...Object.fromEntries(
+      [...NUMBER_FIELDS, ...TEXT_FIELDS, ...ASSIGNMENT_FIELDS].map((name) => [name, value(name)]),
+    ),
   }
 }
 
@@ -63,8 +88,20 @@ function payloadOf(draft: Draft, initial: Draft) {
   for (const [name, text] of Object.entries(draft)) {
     if (text === initial[name]) continue
     const numeric = (NUMBER_FIELDS as readonly string[]).includes(name)
-    const value = text === '' ? null : numeric ? Number(text) : text
-    if ((REQUIRED_ANSWERS as readonly string[]).includes(name)) answers[name] = value
+    const answer = (REQUIRED_ANSWERS as readonly string[]).includes(name)
+    let value: unknown
+    if (LIST_FIELDS.has(name)) {
+      value = text
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    } else if (text === '') {
+      // Строковое поле плана пустым не бывает null: схема плана ждёт строку.
+      value = numeric || answer ? null : ''
+    } else {
+      value = numeric ? Number(text) : text.trim()
+    }
+    if (answer) answers[name] = value
     else fields[name] = value
   }
   // Пересчёт просим всегда: правка поля делает прежние числа неверными.
@@ -230,6 +267,35 @@ export function PlanPanel({
             </div>
           ))}
 
+          {/* legend скрыт для глаз: у fieldset с рамкой он разрывает линию. */}
+          <fieldset className="space-y-3 border-t pt-3">
+            <legend className="sr-only">{t('tests.assignments.title')}</legend>
+            <h3 aria-hidden className="font-medium">
+              {t('tests.assignments.title')}
+            </h3>
+            <p className="text-xs text-muted-foreground">{t('tests.assignments.hint')}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {ASSIGNMENT_FIELDS.map((name) => (
+                <div
+                  key={name}
+                  className={`space-y-2 ${name === 'assignment_table' || name === 'segment_columns' ? 'sm:col-span-2' : ''}`}
+                >
+                  <Label htmlFor={name}>{t(`tests.plan.fields.${name}`)}</Label>
+                  {mark(name)}
+                  <Input
+                    id={name}
+                    {...flag(name)}
+                    className={`font-mono ${flagged.includes(name) ? 'border-destructive' : ''}`}
+                    disabled={!canEdit}
+                    placeholder={t(`tests.assignments.placeholders.${name}`)}
+                    value={draft[name]}
+                    onChange={(event) => set(name, event.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
+          </fieldset>
+
           {canEdit ? (
             <Button type="submit" disabled={!dirty || save.isPending}>
               {t('tests.plan.save')}
@@ -237,6 +303,7 @@ export function PlanPanel({
           ) : null}
         </form>
 
+        <AssignmentCheckPanel test={test} canRun={canEdit} dirty={dirty} />
         <Estimate test={test} />
         {test.plan?.baseline_run_id ? (
           <BaselineQuery testId={test.id} runId={test.plan.baseline_run_id} />

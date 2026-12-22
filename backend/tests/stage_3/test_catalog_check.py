@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import datetime, timedelta
 
@@ -48,9 +49,10 @@ pytestmark = pytest.mark.stage_3
 PASSED = ConnectionCheck(ok=True, read_only=True, server_version="16", schemas=1, tables=3)
 
 UNITS_SQL = (
-    "SELECT count(*) AS units FROM shop.orders WHERE created_at >= {start} AND created_at < {end}"
+    "SELECT id AS unit_id, 1 AS value FROM shop.orders "
+    "WHERE created_at >= {start} AND created_at < {end}"
 )
-VALUE_SQL = "SELECT count(*) AS units, avg(amount) AS value FROM shop.orders"
+VALUE_SQL = "SELECT id AS unit_id, amount AS value FROM shop.orders"
 
 
 async def demo_connection(
@@ -173,7 +175,16 @@ async def test_check_writes_aggregates_and_shape_but_no_rows(
     assert run.result_aggregates["units"] == 5000
     assert run.result_aggregates["value"] > 0
     assert run.result_aggregates["null_share"] == 0.0
-    assert [column["name"] for column in run.result_shape["columns"]] == ["units", "value"]
+    assert [column["name"] for column in run.result_shape["columns"]] == [
+        "units",
+        "filled",
+        "value",
+        "std",
+    ]
+    assert run.result_aggregates["std"] > 0
+    # В журнале — написанный человеком SQL, выполнялась обёртка вокруг него.
+    assert run.sql_template == VALUE_SQL
+    assert "verdict_metric" in run.sql
     # Строк данных в журнале нет — только их число (ТЗ 9).
     assert run.result_rows == 1
     assert "rows" not in run.result_shape or run.result_shape["rows"] == 1
@@ -192,7 +203,7 @@ async def test_metric_without_connection_cannot_be_checked(
         company_id=created.company.id,
         actor_id=None,
         metric_id=metric.id,
-        draft=SqlDraft(sql="SELECT count(*) AS units FROM shop.orders", dialect="postgres"),
+        draft=SqlDraft(sql="SELECT id AS unit_id, 1 AS value FROM shop.orders", dialect="postgres"),
     )
     await db.commit()
 
@@ -216,7 +227,7 @@ async def test_check_asks_for_the_experiment_id_when_the_sql_expects_it(
         db,
         settings,
         created,
-        sql="SELECT count(*) AS units FROM shop.experiment_assignment "
+        sql="SELECT user_id AS unit_id, 1 AS value FROM shop.experiment_assignment "
         "WHERE experiment = {experiment}",
     )
 
@@ -450,27 +461,51 @@ def test_aggregates_are_taken_from_named_columns() -> None:
     assert found["null_share"] == 0.0
 
 
-def test_ratio_metric_gets_its_value_from_two_columns() -> None:
-    """Значение отношения считает код, а не модель и не глазомер."""
+def test_ratio_metric_gets_its_value_and_spread_from_the_wrapper() -> None:
+    """Значение отношения и его разброс считает код, а не модель и не глазомер."""
 
     class _Metric:
         metric_type = MetricType.RATIO
 
-    result = QueryResult(columns=("numerator", "denominator"), rows=((30, 120),))
+    # 4 единицы: числитель 1, 2, 3, 4 и знаменатель 2, 2, 4, 4 — суммы 10 и 12.
+    columns = (
+        "units",
+        "filled",
+        "numerator",
+        "denominator",
+        "numerator_var",
+        "denominator_var",
+        "covariance",
+    )
+    result = QueryResult(columns=columns, rows=((4, 4, 10, 12, 5 / 3, 4 / 3, 4 / 3),))
 
     found = check.aggregates(_Metric(), result)  # type: ignore[arg-type]
 
-    assert found["value"] == 0.25
+    ratio = 10 / 12
+    linear = [n - ratio * d for n, d in ((1, 2), (2, 2), (3, 4), (4, 4))]
+    mean = sum(linear) / 4
+    expected = math.sqrt(sum((x - mean) ** 2 for x in linear) / 3) / 3
+    assert found["value"] == pytest.approx(ratio, abs=1e-6)
+    assert found["std"] == pytest.approx(expected, abs=1e-6)
 
 
 def test_null_share_shows_a_broken_join() -> None:
-    """Пустая колонка в проверке — чаще всего неверный join, и её видно сразу."""
-    result = QueryResult(columns=("units", "value"), rows=((1, None), (2, None)))
+    """Единицы без значения в проверке — чаще всего неверный join, и их видно сразу."""
+    result = QueryResult(columns=("units", "filled", "value", "std"), rows=((4, 2, 0.5, 0.1),))
 
     found = check.aggregates(None, result)
 
     assert found["null_share"] == 0.5
-    assert found["value"] is None
+    assert found["units"] == 4
+
+
+def test_units_without_any_value_give_no_value() -> None:
+    result = QueryResult(columns=("units", "filled", "value", "std"), rows=((4, 0, None, None),))
+
+    found = check.aggregates(None, result)
+
+    assert found["null_share"] == 1.0
+    assert "value" not in found
 
 
 def test_unknown_columns_do_not_become_a_metric_value() -> None:

@@ -352,8 +352,17 @@ async def find_attention(
     pinned = version.metric_version_id if version is not None else None
     overlapping = await service.find_overlaps(session, company_id=company_id, test_id=test_id)
     similar = await service.similar_tests(session, company_id=company_id, test_id=test_id)
+    # Здесь, а не наверху модуля: проверка назначений сама спрашивает `review`,
+    # кто проверяющий, и модульный импорт замкнулся бы в круг.
+    from verdict.modules.tests import assignments
+
+    plan = dict(version.plan or {}) if version else {}
     return attention.find(
         attention.Facts(
+            assignments_missing=tuple(assignments.missing(plan)),
+            assignment_findings=await assignments.current_findings(
+                session, company_id=company_id, test_id=test_id, plan=plan
+            ),
             randomization_unit=(
                 plan_diff.merged_fields(version).get("randomization_unit") if version else None
             ),
@@ -516,6 +525,24 @@ async def _fixed_reviewer(
     if previous is not None and previous.reviewer_id in eligible:
         return previous.reviewer_id
     return None
+
+
+async def plan_signers(session: AsyncSession, *, test: Test) -> list[uuid.UUID]:
+    """Кто подтверждает отклонения от плана при анализе (правило 15.5).
+
+    «Проверяющий» — подписавший действующую версию плана: дизайн или его
+    изменение. Ушёл из пула одобряющих — подтверждает любой действующий
+    одобряющий команды, кроме автора: иначе анализ застрял бы навсегда.
+    """
+    eligible = await eligible_reviewers(session, test=test)
+    for approval in await repo.list_approvals(session, company_id=test.company_id, test_id=test.id):
+        if (
+            approval.plan_version_id == test.approved_version_id
+            and approval.decision == ApprovalDecision.APPROVED
+            and approval.reviewer_id in eligible
+        ):
+            return [approval.reviewer_id]
+    return eligible
 
 
 def _held_by_other(test: Test, actor_id: uuid.UUID, eligible: Sequence[uuid.UUID]) -> bool:

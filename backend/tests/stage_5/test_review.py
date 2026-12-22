@@ -158,7 +158,7 @@ async def add_sql(db: AsyncSession, scene: Scene, sql: str, *, verified: bool) -
         company_id=scene.company_id,
         actor_id=scene.first_id,
         metric_id=scene.metric_id,
-        draft=SqlDraft(sql=sql, dialect="postgresql"),
+        draft=SqlDraft(sql=sql, dialect="postgres"),
     )
     if verified:
         version.verified_by = scene.first_id
@@ -236,7 +236,7 @@ async def send_back(
 
 
 async def test_submit_freezes_the_plan_and_goes_to_the_pool(db: AsyncSession, scene: Scene) -> None:
-    sql_id = await add_sql(db, scene, "select 1", verified=False)
+    sql_id = await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=False)
 
     test = await submit(db, scene)
 
@@ -482,7 +482,7 @@ async def test_outsider_cannot_take(db: AsyncSession, scene: Scene) -> None:
 
 
 async def test_approval_signs_the_frozen_version(db: AsyncSession, scene: Scene) -> None:
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     await submit(db, scene)
     await take(db, scene, scene.first_id)
 
@@ -504,7 +504,7 @@ async def test_approval_needs_verified_metric_sql(
     db: AsyncSession, scene: Scene, has_sql: bool
 ) -> None:
     if has_sql:
-        await add_sql(db, scene, "select 1", verified=False)
+        await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=False)
     await submit(db, scene)
     await take(db, scene, scene.first_id)
 
@@ -520,7 +520,7 @@ async def test_sql_signed_during_review_lands_in_a_new_version(
     await submit(db, scene)
     await take(db, scene, scene.first_id)
     submitted = await latest(db, scene)
-    sql_id = await add_sql(db, scene, "select 2", verified=True)
+    sql_id = await add_sql(db, scene, "select 2 as unit_id, 1 as value", verified=True)
 
     approval = await approve(db, scene, scene.first_id)
 
@@ -565,7 +565,7 @@ async def test_return_needs_a_comment_and_known_fields(
 
 async def test_returned_test_goes_back_to_the_same_analyst(db: AsyncSession, scene: Scene) -> None:
     """Основной круг этапа: возврат, правка, тот же аналитик, одобрение."""
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     await submit(db, scene)
     await take(db, scene, scene.first_id)
     returned = await send_back(db, scene, scene.first_id)

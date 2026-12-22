@@ -57,6 +57,7 @@ async def replay(
     locale: str = "ru",
     forbidden: list[Any] | None = None,
     settings: Any = None,
+    golden: Path = GOLDEN,
 ) -> list[loop.RunResult]:
     """Проиграть сценарий: человек пишет реплики по очереди, цикл отвечает.
 
@@ -64,7 +65,7 @@ async def replay(
     кончается разговор, — лишний вызов модели будет ошибкой, а не заглушкой.
     """
     provider = FakeProvider.from_file(
-        GOLDEN / f"{scenario}.json", model="golden-model", forbidden=forbidden or []
+        golden / f"{scenario}.json", model="golden-model", forbidden=forbidden or []
     )
     client = LLMClient(provider, sessions)
     results: list[loop.RunResult] = []

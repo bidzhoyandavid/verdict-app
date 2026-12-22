@@ -115,7 +115,7 @@ async def test_request_to_a_chosen_analyst_goes_only_to_them(
 
 
 async def test_the_author_hears_about_every_step(db: AsyncSession, scene: Scene) -> None:
-    await add_sql(db, scene, "select 1", verified=True)
+    await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     await submit(db, scene)
     await take(db, scene, scene.first_id)
     # Повторное нажатие не событие: второго письма нет (`sent_to` это проверяет).

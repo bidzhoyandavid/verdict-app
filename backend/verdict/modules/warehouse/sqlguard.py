@@ -207,6 +207,22 @@ def read_only(sql: str, *, driver: Driver, default_schema: str = "") -> CheckedQ
     return _scan(sql, driver=driver, default_schema=default_schema)[1]
 
 
+def output_columns(sql: str, *, driver: Driver) -> list[str] | None:
+    """Имена колонок ответа в нижнем регистре; `None` — если их не узнать без базы.
+
+    Нужно договорам «запрос обязан вернуть такие колонки» (SQL метрики): `*`
+    разбор не раскроет, и тогда решает хранилище. Безымянное выражение имени не
+    даёт и в договор попасть не может — его просто нет в списке.
+    """
+    tree = _parse(sql, driver=driver)
+    if not isinstance(tree, exp.Query):
+        return None
+    names = [name.lower() for name in tree.named_selects]
+    if "*" in names:
+        return None
+    return [name for name in names if name]
+
+
 def _scan(sql: str, *, driver: Driver, default_schema: str) -> tuple[exp.Expression, CheckedQuery]:
     tree = _parse(sql, driver=driver)
     _reject_writes(tree)

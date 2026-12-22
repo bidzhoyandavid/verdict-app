@@ -206,6 +206,8 @@ SECTION_16 = {
     # «одобряющий команды, не автор» держит сервис.
     Permission.REVIEW_TESTS: {Role.OWNER, Role.ANALYST},
     Permission.RUN_ANY_TEST: {Role.OWNER, Role.ANALYST},
+    Permission.RUN_ANALYSIS: {Role.OWNER, Role.ANALYST, Role.PRODUCT},
+    Permission.CONFIRM_DEVIATIONS: {Role.ANALYST},
 }
 
 
@@ -221,11 +223,14 @@ def test_permissions_for_role() -> None:
         Permission.PROPOSE_CATALOG,
         Permission.MANAGE_TESTS,
         Permission.VIEW_TESTS,
+        Permission.RUN_ANALYSIS,
     ]
-    # У владельца не все права: «проверено» подписывает аналитик (раздел 16).
+    # У владельца не все права: «проверено» подписывает аналитик, отклонения
+    # от плана подтверждает проверяющий (раздел 16).
     assert set(permissions_for(Role.OWNER)) == set(Permission) - {
         Permission.PROPOSE_CATALOG,
         Permission.VERIFY_CATALOG_SQL,
+        Permission.CONFIRM_DEVIATIONS,
     }
 
 

@@ -20,7 +20,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import ConflictError, ForbiddenError, NotFoundError, register_messages
-from verdict.modules.analysis import power
+from verdict.modules.analysis import comparisons, power
 from verdict.modules.audit import service as audit
 from verdict.modules.catalog import service as catalog
 from verdict.modules.tests import overlaps, plan_diff, repo, schemas, transitions
@@ -334,6 +334,7 @@ async def append_version(
         example_version_id=draft.example_version_id,
         baseline_run_id=draft.baseline_run_id,
         created_by=actor_id,
+        analysis=await analysis_plan(session, test=test, plan=draft.plan, answers=draft.answers),
     )
     session.add(version)
     await session.flush()
@@ -500,6 +501,7 @@ async def preview_edit(
         answers=draft.answers,
         metric_version_id=draft.metric_version_id,
         baseline_run_id=draft.baseline_run_id,
+        analysis=await analysis_plan(session, test=test, plan=draft.plan, answers=draft.answers),
     )
     await recompute(session, version=shown)
     return latest, plan_diff.compare(latest, shown)
@@ -781,6 +783,43 @@ async def similar_tests(
             )
         )
     return similar
+
+
+async def analysis_plan(
+    session: AsyncSession, *, test: Test, plan: dict[str, Any], answers: dict[str, Any]
+) -> dict[str, Any]:
+    """Метод и поправки для этой версии (`analysis/comparisons.py`).
+
+    Тип метрики берётся из каталога сейчас и застывает в версии: поменяют тип
+    после одобрения — тест всё равно посчитают так, как его одобрили.
+    """
+    if test.primary_metric_id is None:
+        return {}
+    roles = [(test.primary_metric_id, comparisons.Role.PRIMARY)]
+    for name, role in (
+        ("secondary_metric_ids", comparisons.Role.SECONDARY),
+        ("guardrail_metric_ids", comparisons.Role.GUARDRAIL),
+    ):
+        roles += [(uuid.UUID(str(metric_id)), role) for metric_id in plan.get(name) or ()]
+    metrics: list[comparisons.MetricRef] = []
+    for metric_id, role in roles:
+        try:
+            metric = await catalog.get_metric(
+                session, company_id=test.company_id, metric_id=metric_id
+            )
+        except NotFoundError:
+            continue
+        metrics.append(comparisons.MetricRef(str(metric.id), str(metric.metric_type), role))
+    variants = plan.get("variants", answers.get("variants"))
+    return comparisons.build(metrics, variants=_variants(variants))
+
+
+def _variants(value: Any) -> int | None:
+    """Число вариантов: в плане — число, в ответе ассистенту — бывает и текстом."""
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 async def _check_metric(
