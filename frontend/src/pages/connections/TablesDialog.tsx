@@ -27,7 +27,9 @@ export function TablesDialog({
   return (
     <Dialog open={connection !== null} onOpenChange={onOpenChange}>
       {connection ? (
-        <DialogContent closeLabel={t('common.close')}>
+        // Прижато к верху: по центру окно сдвигалось бы при каждой отметке, и
+        // следующая галочка уезжала бы из-под курсора.
+        <DialogContent closeLabel={t('common.close')} className="top-4 translate-y-0">
           <TablesForm
             key={connection.id}
             connection={connection}

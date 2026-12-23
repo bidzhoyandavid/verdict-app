@@ -1,7 +1,7 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { ANALYST_ID, board, IDEA_CARD, ME, stubApi, TEST_CARD, TESTS_ROUTES } from '@/test/api'
+import { ANALYST_ID, board, ME, stubApi, TEST_CARD, TESTS_ROUTES } from '@/test/api'
 import { renderApp } from '@/test/render'
 
 describe('[stage9] канбан (S6)', () => {
@@ -59,60 +59,5 @@ describe('[stage9] канбан (S6)', () => {
     })
     renderApp({ path: '/tests' })
     expect(await screen.findByText('Ждёт 3 дня')).toHaveClass('text-destructive')
-  })
-
-  it('свою идею тащат из «Бэклога» в «Дизайн»; без полной формы — в форму', async () => {
-    const calls = stubApi({
-      ...TESTS_ROUTES,
-      'GET /api/v1/tests': { status: 200, body: board({ backlog: [IDEA_CARD] }) },
-      [`POST /api/v1/tests/${IDEA_CARD.id}/design`]: {
-        status: 409,
-        body: { code: 'test_form_incomplete', message: 'Заполните форму' },
-      },
-    })
-    const { router } = renderApp({ path: '/tests' })
-
-    const card = (await screen.findByRole('link', { name: IDEA_CARD.name })).closest(
-      '[draggable="true"]',
-    )
-    expect(card).not.toBeNull()
-    const design = screen.getByRole('region', { name: 'Дизайн' })
-    fireEvent.dragStart(card!)
-    fireEvent.dragOver(design)
-    fireEvent.drop(design)
-
-    await waitFor(() =>
-      expect(calls.some((call) => call.method === 'POST' && call.path.endsWith('/design'))).toBe(
-        true,
-      ),
-    )
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/tests/${IDEA_CARD.id}/form`))
-  })
-
-  it('чужую идею и тест не по статусу не тащат', async () => {
-    stubApi({
-      ...TESTS_ROUTES,
-      'GET /api/v1/tests': {
-        status: 200,
-        body: board({ backlog: [{ ...IDEA_CARD, author_id: ANALYST_ID }], design: [TEST_CARD] }),
-      },
-    })
-    renderApp({ path: '/tests' })
-    const backlog = await screen.findByRole('region', { name: 'Бэклог' })
-    await within(backlog).findByRole('link', { name: IDEA_CARD.name })
-    expect(document.querySelector('[draggable="true"]')).toBeNull()
-  })
-
-  it('с клавиатуры — кнопка «В дизайн»: форма полная — открывается дизайн', async () => {
-    const calls = stubApi({
-      ...TESTS_ROUTES,
-      'GET /api/v1/tests': { status: 200, body: board({ backlog: [IDEA_CARD] }) },
-      [`POST /api/v1/tests/${IDEA_CARD.id}/design`]: { status: 200, body: {} },
-    })
-    const { router } = renderApp({ path: '/tests' })
-
-    fireEvent.click(await screen.findByRole('button', { name: 'В дизайн' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/tests/${IDEA_CARD.id}`))
-    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
   })
 })

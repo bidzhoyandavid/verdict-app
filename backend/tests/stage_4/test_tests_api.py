@@ -70,7 +70,7 @@ async def test_the_backlog_needs_only_a_name(api: AsyncClient, people: Fixture) 
     assert response.json()["missing_answers"]
 
 
-async def test_design_refuses_an_incomplete_form(api: AsyncClient, people: Fixture) -> None:
+async def test_design_lists_what_the_form_lacks(api: AsyncClient, people: Fixture) -> None:
     await sign_in(api, people.product)
     created = await api.post(
         f"{API}/tests/backlog",
@@ -80,8 +80,8 @@ async def test_design_refuses_an_incomplete_form(api: AsyncClient, people: Fixtu
 
     response = await api.post(f"{API}/tests/{created.json()['id']}/design", headers=csrf(api))
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "test_form_incomplete"
+    assert response.status_code == 200, response.text
+    assert response.json()["missing_form"] == ["change", "hypothesis", "primary_metric_id"]
 
 
 async def test_only_the_author_edits_the_form(api: AsyncClient, people: Fixture) -> None:
@@ -204,7 +204,7 @@ async def test_overlaps_and_similar_tests_are_served(
     similar = await api.get(f"{API}/tests/{test['id']}/similar")
 
     assert overlaps.status_code == 200, overlaps.text
-    assert [item["name"] for item in overlaps.json()] == ["Идущий тест по той же метрике"]
+    assert [item["name"] for item in overlaps.json()] == ["RS-002 Идущий тест по той же метрике"]
     assert overlaps.json()[0]["level"] == "high"
     # Похожих нет: идущий тест ничему не научил, в подсказку идут завершённые.
     assert similar.json() == []

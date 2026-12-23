@@ -202,7 +202,8 @@ async def test_ask_user_stops_the_loop_and_the_answer_resumes_it(
 
     assert asked.outcome is loop.Outcome.QUESTION
     assert asked.question_field == "randomization_unit"
-    assert asked.text.startswith("По кому считаем")
+    # Сказанное перед вопросом человек видит вместе с ним, одним сообщением.
+    assert asked.text == "Уточню одно\n\nПо кому считаем — по пользователям?"
 
     # Ответ человека ссылается на тот самый вызов ask_user.
     await assistant.send_message(
@@ -359,14 +360,19 @@ async def test_a_model_refusal_is_written_into_the_chat(
     assert messages[-1].text
 
 
-async def test_the_assistant_works_only_while_the_test_is_in_design(
+async def test_the_assistant_is_silent_while_the_test_runs(
     db: AsyncSession, sessions: async_sessionmaker[AsyncSession], make_company: MakeCompany
 ) -> None:
     created = await make_company()
     draft = await full_draft(db, created.company.id, created.owner.id)
     test = await tests.create_test(
-        db, company_id=created.company.id, actor_id=created.owner.id, draft=draft
+        db,
+        company_id=created.company.id,
+        actor_id=created.owner.id,
+        draft=draft,
+        status=Status.DESIGN,
     )
+    test.status = Status.RUNNING
     await db.commit()
 
     with pytest.raises(ConflictError) as failure:

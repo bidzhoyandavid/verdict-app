@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.core.errors import AppError, ConflictError, NotFoundError, register_messages
 from verdict.modules.audit import service as audit
-from verdict.modules.org import repo
+from verdict.modules.org import repo, team_key
 from verdict.modules.org.models import (
     Company,
     CompanyStatus,
@@ -60,6 +60,14 @@ register_messages(
         },
         "team_not_found": {"ru": "Команда не найдена.", "en": "Team not found."},
         "team_name_required": {"ru": "Укажите название команды.", "en": "Enter a team name."},
+        "team_key_invalid": {
+            "ru": "Сокращение — от 2 до 5 латинских букв или цифр, первая — буква. Например, GR.",
+            "en": "The key is 2 to 5 Latin letters or digits, starting with a letter. E.g. GR.",
+        },
+        "team_key_taken": {
+            "ru": "Такое сокращение уже у другой команды. Выберите другое.",
+            "en": "Another team already uses this key. Choose a different one.",
+        },
         "team_name_taken": {
             "ru": "Команда с таким названием уже есть.",
             "en": "A team with this name already exists.",
@@ -520,6 +528,27 @@ async def _check_approvers(
     return wanted
 
 
+async def lock_team(session: AsyncSession, *, company_id: uuid.UUID, team_id: uuid.UUID) -> Team:
+    """Команда под блокировкой: номера тестов внутри неё выдаются по очереди."""
+    team = await repo.lock_team(session, company_id=company_id, team_id=team_id)
+    if team is None:
+        raise NotFoundError("team_not_found")
+    return team
+
+
+async def _free_key(
+    session: AsyncSession, *, company_id: uuid.UUID, key: str, exclude: uuid.UUID | None = None
+) -> str:
+    """Сокращение, которое ввёл человек: по форме и не занятое другой командой."""
+    wanted = key.strip().upper()
+    if not re.fullmatch(team_key.KEY_PATTERN, wanted):
+        raise AppError("team_key_invalid")
+    teams = await repo.list_teams(session, company_id)
+    if any(team.key == wanted and team.id != exclude for team in teams):
+        raise ConflictError("team_key_taken")
+    return wanted
+
+
 async def create_team(
     session: AsyncSession,
     *,
@@ -528,6 +557,7 @@ async def create_team(
     description: str,
     approver_ids: Sequence[uuid.UUID],
     actor_id: uuid.UUID,
+    key: str = "",
 ) -> Team:
     """Новая команда (S2b-1). Одобряющих можно назначить позже — тогда тесты не отправить."""
     name = name.strip()
@@ -537,7 +567,13 @@ async def create_team(
         raise ConflictError("team_name_taken")
     approvers = await _check_approvers(session, company_id, approver_ids)
 
-    team = Team(company_id=company_id, name=name, description=description.strip())
+    if key.strip():
+        key = await _free_key(session, company_id=company_id, key=key)
+    else:
+        taken = {team.key for team in await repo.list_teams(session, company_id)}
+        key = team_key.suggest(name, taken)
+
+    team = Team(company_id=company_id, name=name, key=key, description=description.strip())
     session.add(team)
     await session.flush()
     await repo.set_team_links(
@@ -564,6 +600,7 @@ async def update_team(
     description: str | None,
     approver_ids: Sequence[uuid.UUID] | None,
     actor_id: uuid.UUID,
+    key: str | None = None,
 ) -> Team:
     team = await require_team(session, company_id=company_id, team_id=team_id)
     changes: dict[str, object] = {}
@@ -577,6 +614,10 @@ async def update_team(
             raise ConflictError("team_name_taken")
         team.name = new_name
         changes["name"] = new_name
+    if key is not None and key.strip().upper() != team.key:
+        # Прежние номера остаются как были: новое сокращение — для новых тестов.
+        team.key = await _free_key(session, company_id=company_id, key=key, exclude=team.id)
+        changes["key"] = team.key
     if description is not None:
         team.description = description.strip()
         changes["description"] = True

@@ -68,14 +68,14 @@ test.describe('@stage1 основатель → владелец → участ�
     await signIn(page, owner)
     await page.getByRole('link', { name: 'Контекст компании' }).click()
 
-    await page.getByLabel('Чем занимается компания').fill('Подписка на кофе, доставка по городу')
+    await page.getByLabel('Компания и продукт').fill('Подписка на кофе, доставка по городу')
     await page.getByLabel('Особенности данных').fill('События в ClickHouse, заказы в PostgreSQL')
     await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
     await expect(page.getByText('Сохранено.')).toBeVisible()
 
     // Контекст сохранён на сервере, а не только в форме.
     await page.reload()
-    await expect(page.getByLabel('Чем занимается компания')).toHaveValue(
+    await expect(page.getByLabel('Компания и продукт')).toHaveValue(
       'Подписка на кофе, доставка по городу',
     )
   })
@@ -159,7 +159,7 @@ test.describe('@stage1 основатель → владелец → участ�
     await expect(page.getByRole('button', { name: '+ Команда' })).toHaveCount(0)
 
     await page.goto('/settings/context')
-    await expect(page.getByLabel('Чем занимается компания')).toBeDisabled()
+    await expect(page.getByLabel('Компания и продукт')).toBeDisabled()
 
     // Сервер запрещает то же самое, а не только интерфейс (ТЗ 17.3).
     const refused = await page.request.post('/api/v1/members/invite', {

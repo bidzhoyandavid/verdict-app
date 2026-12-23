@@ -151,6 +151,7 @@ describe('[stage1] команды (S2b-1, S2b-3)', () => {
     await user.click(await screen.findByRole('button', { name: '+ Команда' }))
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('Название'), 'Retention')
+    await user.type(within(dialog).getByLabelText('Сокращение'), 'rt')
     await user.type(within(dialog).getByLabelText('Описание'), 'Удержание')
     await user.click(within(dialog).getByRole('checkbox', { name: 'Борис' }))
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
@@ -160,6 +161,7 @@ describe('[stage1] команды (S2b-1, S2b-3)', () => {
         calls.find((call) => call.path.endsWith('/teams') && call.method === 'POST')?.body,
       ).toEqual({
         name: 'Retention',
+        key: 'RT',
         description: 'Удержание',
         approver_ids: [MEMBERS.members[1]!.id],
       }),
@@ -288,8 +290,10 @@ describe('[stage1] контекст компании', () => {
     const user = userEvent.setup()
     renderApp({ path: '/settings/context' })
 
-    const business = await screen.findByLabelText('Чем занимается компания')
+    const business = await screen.findByLabelText('Компания и продукт')
     expect(business).toHaveValue('Доставка еды')
+    // Видно, сколько разделов ещё можно дописать.
+    expect(screen.getByText(/Заполнено разделов: 2 из 8/)).toBeInTheDocument()
 
     await user.clear(business)
     await user.type(business, 'Каршеринг')
@@ -298,7 +302,13 @@ describe('[stage1] контекст компании', () => {
     await waitFor(() =>
       expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
         business: 'Каршеринг',
+        audience: '',
+        funnel: '',
+        goals: '',
+        glossary: '',
         data_notes: 'События в ClickHouse',
+        test_rules: '',
+        seasonality: '',
       }),
     )
     expect(await screen.findByText('Сохранено.')).toBeInTheDocument()
@@ -334,7 +344,7 @@ describe('[stage1] контекст компании', () => {
     stubApi(PRODUCT_ROUTES)
     renderApp({ path: '/settings/context' })
 
-    expect(await screen.findByLabelText('Чем занимается компания')).toBeDisabled()
+    expect(await screen.findByLabelText('Компания и продукт')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
     expect(screen.getByText('Контекст меняют владелец и аналитик.')).toBeInTheDocument()
     expect(screen.getByLabelText('Часовой пояс компании')).toBeDisabled()

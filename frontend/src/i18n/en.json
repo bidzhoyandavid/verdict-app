@@ -6,6 +6,7 @@
   "nav": {
     "label": "Main menu",
     "tests": "Tests",
+    "backlog": "Backlog",
     "history": "History",
     "settings": "Company settings",
     "context": "Company context",
@@ -118,14 +119,53 @@
   },
   "context": {
     "subtitle": "The assistant relies on this at every step of a test.",
-    "business": "What the company does",
-    "businessHint": "Product, market, how you make money.",
-    "dataNotes": "Data notes",
-    "dataNotesHint": "Where things live, known skews, what not to look at.",
     "readOnly": "Only an owner or an analyst can edit the context.",
     "timezone": "Company time zone",
     "timezoneHint": "Test days start in this zone: the stop date and “time to analyze”. Days of tests already running do not move.",
-    "saveTimezone": "Save time zone"
+    "saveTimezone": "Save time zone",
+    "filled": "Sections filled: {{filled}} of {{total}}. You can add the rest later.",
+    "sections": {
+      "business": {
+        "title": "Company and product",
+        "hint": "What you sell, in which market, how you earn.",
+        "example": "E.g. an online pharmacy delivering to 40 cities. We earn on margin and paid delivery."
+      },
+      "audience": {
+        "title": "Users and segments",
+        "hint": "Who your customers are, which segments matter, how big they are.",
+        "example": "E.g. 70% come from a phone. Regulars (3+ orders a year) bring half of the revenue."
+      },
+      "funnel": {
+        "title": "User journey",
+        "hint": "Steps from entry to payment and where you lose people.",
+        "example": "E.g. catalog → product → cart → payment. Most people leave when choosing delivery."
+      },
+      "goals": {
+        "title": "Goals",
+        "hint": "What you aim for this quarter or year.",
+        "example": "E.g. raise repeat orders from 28 to 33% without hurting the average order value."
+      },
+      "glossary": {
+        "title": "Terms",
+        "hint": "Internal words and abbreviations and what they mean to you.",
+        "example": "E.g. active means an order in the last 90 days. GMV is turnover before discounts."
+      },
+      "data_notes": {
+        "title": "Data specifics",
+        "hint": "Where things are, known biases, what to ignore.",
+        "example": "E.g. refunded orders stay in the table with the refunded status. No iOS events before March."
+      },
+      "test_rules": {
+        "title": "Testing rules",
+        "hint": "What your company agreed on: duration, traffic share, what is off limits.",
+        "example": "E.g. at least two weeks, control no less than 20%. We never test prescription prices."
+      },
+      "seasonality": {
+        "title": "Seasonality and events",
+        "hint": "Peaks, dips, promotions and releases that would distort a test.",
+        "example": "E.g. the November sale triples orders. January drops by a third."
+      }
+    }
   },
   "members": {
     "title": "Members",
@@ -172,7 +212,10 @@
     "choosePerson": "Choose a person",
     "add": "Add",
     "removeMember": "Remove",
-    "backToMembers": "Back to members"
+    "backToMembers": "Back to members",
+    "key": "Key",
+    "keyHint": "For test numbers: {{key}}-001. Leave empty and we will derive it from the name.",
+    "keyEditHint": "For numbers of new tests: {{key}}-001. Numbers already given will not change."
   },
   "connections": {
     "title": "Data warehouse",
@@ -188,7 +231,7 @@
     "host": "Host",
     "port": "Port",
     "database": "Database",
-    "dataset": "Dataset",
+    "dataset": "Default dataset (optional)",
     "username": "User",
     "secret": "Password",
     "secretKey": "Service account JSON key",
@@ -222,12 +265,14 @@
       "timeout": "Query timeout, seconds",
       "resultRows": "Max rows in the answer",
       "scannedRows": "Max scanned rows",
-      "scannedBytes": "Max scanned bytes",
-      "checkBytes": "Max bytes per check",
+      "scannedBytes": "Maximum data scanned, GB",
+      "checkBytes": "Maximum data per check, GB",
       "save": "Save limits",
       "saved": "Limits saved"
     },
-    "tablesCount": "Tables: {{count}}"
+    "tablesCount": "Tables: {{count}}",
+    "project": "Google Cloud project ID",
+    "datasetHint": "Only needed if your SQL names tables without a dataset: orders instead of sales.orders. Visible tables are chosen from every dataset of the project."
   },
   "metrics": {
     "title": "Metric catalog",
@@ -242,7 +287,7 @@
     "version": "Version {{number}}",
     "newTitle": "New metric",
     "editTitle": "Edit the metric",
-    "formHint": "The reference SQL lives in versions: add it from the metric card.",
+    "formHint": "Add the reference SQL now or later, in the metric card.",
     "proposeHint": "A proposal goes to an owner or analyst; until they decide, the metric is not used.",
     "name": "Name",
     "unit": "Unit",
@@ -267,7 +312,7 @@
     "runCheck": "Estimate and run",
     "estimate": "Estimate",
     "estimateRows": "rows to read: {{count}}",
-    "estimateBytes": "bytes to read: {{count}}",
+    "estimateBytes": "data to read: {{size}}",
     "overLimit": "The query is above the company limit: a person with the right must decide.",
     "confirm": "I confirm",
     "refuse": "Refuse",
@@ -277,8 +322,6 @@
     "verify": "Mark the SQL verified",
     "verifiedNow": "The version is marked verified.",
     "verifyAnalystOnly": "Only an analyst can mark the SQL verified.",
-    "askAssistant": "Ask the assistant to write the SQL",
-    "askAssistantHint": "Arrives with the assistant in the next stage.",
     "units": {
       "user": "User",
       "session": "Session",
@@ -313,6 +356,15 @@
       "denominator": "Denominator",
       "metric_type": "Metric type",
       "std": "Standard deviation"
+    },
+    "sqlOptional": "Reference SQL (can be added later)",
+    "sqlNotSaved": "The metric is saved, but its SQL is not. {{reason}} Fix the SQL and save again, or close the window: SQL can be added later in the card.",
+    "sqlExample": {
+      "proportion": "Example for a proportion: 1 if purchased, 0 if not",
+      "mean": "Example for a mean: revenue per user",
+      "ratio": "Example for a ratio: average order value",
+      "insert": "Insert example",
+      "hint": "Replace the table and columns with your own. Verdict fills in {start} and {end} with the period."
     }
   },
   "queries": {
@@ -349,9 +401,8 @@
   "tests": {
     "title": "Tests",
     "add": "+ New test",
-    "toDesign": "To design",
     "addIdea": "+ Idea to backlog",
-    "empty": "No tests yet. Create the first one — the form takes a minute.",
+    "empty": "No tests yet. Create the first one — tell the assistant what you want to test.",
     "waiting_one": "Waiting {{count}} day",
     "waiting_few": "Waiting {{count}} days",
     "waiting_many": "Waiting {{count}} days",
@@ -408,11 +459,18 @@
       "audience": "Audience",
       "saveBacklog": "Save to backlog",
       "toDesign": "Next: assistant questions",
-      "readOnly": "This test is run by its author — you can only watch."
+      "readOnly": "This test is run by its author — you can only watch.",
+      "saveAndBack": "Save and return to the design",
+      "errors": {
+        "name": "Enter a name of up to 200 characters.",
+        "change": "Describe the change: the test cannot go to review without it.",
+        "hypothesis": "Write the hypothesis: what you expect from the change and why.",
+        "primary_metric_id": "Choose the metric that will show whether the change worked."
+      }
     },
     "idea": {
       "title": "Idea to backlog",
-      "hint": "A name is enough for the backlog. Fill the form when you get to it.",
+      "hint": "A name is enough. Discuss the rest with the assistant on the idea screen.",
       "save": "Save"
     },
     "plan": {
@@ -499,17 +557,19 @@
       "oldProposal": "Proposed for an earlier version of the plan.",
       "emptyTask": "Ask the assistant to draft the task or to edit its text.",
       "emptyAnalysis": "Tell the assistant what to account for: drop the first days, trim outliers, add a segment. It becomes a deviation from the plan.",
-      "emptyReport": "Ask about the report: why this verdict, what the interval means. Or ask for a check: without the first days, without some segment values, without outliers, by another segment."
+      "emptyReport": "Ask about the report: why this verdict, what the interval means. Or ask for a check: without the first days, without some segment values, without outliers, by another segment.",
+      "thinking": "The assistant is thinking… It usually takes up to a minute.",
+      "overdue": "The assistant did not answer. Send your message again.",
+      "shortcut": "Ctrl+Enter to send",
+      "emptyIdea": "Discuss the idea: what problem it solves, whom it affects and whether it is worth a test."
     },
     "design": {
       "steps": "Design steps",
       "step": {
-        "form": "Form",
-        "questions": "Questions",
-        "estimate": "Estimate",
+        "talk": "Conversation",
+        "plan": "Plan and estimate",
         "review": "Review"
       },
-      "openForm": "Test form",
       "toBacklog": "Back to backlog",
       "overlaps": "Overlaps with running tests",
       "similar": "Similar past tests",
@@ -531,7 +591,8 @@
       "reviewer": "{{name}} — open reviews: {{load}}",
       "sameAnalyst": "The test goes back to the same analyst: {{name}}.",
       "comment": "Comment for the analyst",
-      "send": "Send for review"
+      "send": "Send for review",
+      "missingForm": "Not filled in: {{fields}}. Tell the assistant or write it yourself."
     },
     "review": {
       "waiting": "The test is in review: waiting for an analyst to take it.",
@@ -1135,6 +1196,51 @@
       "reason": "Reasoning",
       "submit": "Record the decision",
       "extensionPending": "The extension awaits approval of the new plan version. If refused, decide again."
+    },
+    "start": {
+      "title": "New test",
+      "hint": "Tell the idea in your own words, as you would to a colleague. The assistant takes care of metrics and statistics.",
+      "story": "What do you want to test?",
+      "example": "E.g. we want to show delivery right on the product page. People seem to leave because they learn the delivery price only in the cart.",
+      "submit": "Discuss with the assistant",
+      "manual": "Fill in the form manually",
+      "noTeams": "You need a team first: it defines the test number and who reviews it. Teams are in",
+      "next": {
+        "ask": "The assistant asks a few questions, one at a time.",
+        "plan": "It picks the metric, computes the sample and the duration and proposes a design.",
+        "review": "You correct what you need and send it to an analyst."
+      }
+    },
+    "facts": {
+      "title": "What the test is about",
+      "edit": "Edit",
+      "unknown": "Not clear yet",
+      "change": "What changes",
+      "hypothesis": "Hypothesis",
+      "metric": "Primary metric",
+      "audience": "Audience",
+      "platform": "Platform",
+      "plannedStart": "Planned start"
+    },
+    "backlog": {
+      "subtitle": "Ideas before they become tests. Discuss with the assistant, then test or reject.",
+      "show": "Which ideas to show",
+      "groups": {
+        "open": "Open",
+        "rejected": "Rejected"
+      },
+      "empty": "No ideas yet. Add the first one — a name is enough.",
+      "noRejected": "No rejected ideas.",
+      "idea": "Backlog idea",
+      "rejected": "Rejected idea",
+      "rejectedOn": "Rejected on {{date}}",
+      "reject": "Reject",
+      "toTest": "Make it a test",
+      "restore": "Return to backlog",
+      "rejectTitle": "Reject the idea",
+      "rejectHint": "The idea stays in the backlog with the reason, so nobody comes back to it blindly.",
+      "reason": "Reason",
+      "readOnly": "This idea is run by its author — you can only watch."
     }
   }
 }

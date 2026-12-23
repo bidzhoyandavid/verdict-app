@@ -136,7 +136,7 @@ describe('[stage4] дизайн теста (S8): подсказки и возв�
     expect(screen.getByText(/Ожидаемый эффект: 0.05/)).toBeInTheDocument()
   })
 
-  it('«Вернуть в бэклог» просит сервер и уводит на доску', async () => {
+  it('«Вернуть в бэклог» просит сервер и уводит в бэклог', async () => {
     stubEventSource()
     const calls = stubApi({
       ...DESIGN_ROUTES,
@@ -147,7 +147,7 @@ describe('[stage4] дизайн теста (S8): подсказки и возв�
 
     await user.click(await screen.findByRole('button', { name: 'Вернуть в бэклог' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/tests'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/backlog'))
     expect(calls.some((call) => call.path.endsWith(`/tests/${TEST_ID}/backlog`))).toBe(true)
   })
 })
@@ -202,5 +202,66 @@ describe('[stage4] дизайн теста (S8): чат с ассистенто�
     })
 
     expect(await screen.findByText('Понял: рандомизация по пользователю.')).toBeInTheDocument()
+  })
+})
+
+describe('[stage9] чат дизайна: разметка, ожидание, отправка', () => {
+  function chatRoutes(messages: unknown[]) {
+    return {
+      ...DESIGN_ROUTES,
+      [`GET /api/v1/tests/${TEST_ID}/messages`]: {
+        status: 200,
+        body: { messages, pending_question: null, tokens_used: 0 },
+      },
+    }
+  }
+  const now = () => new Date().toISOString()
+
+  it('разметка ответа отображается, ссылки и картинки — нет', async () => {
+    stubEventSource()
+    const text =
+      '**Суть:** идея ясна\n\n- [сайт](https://example.test)\n- ![x](https://example.test/a.png)'
+    stubApi(chatRoutes([{ ...CHAT_QUESTION, context: {}, text }]))
+    renderApp({ path: PATH })
+
+    expect((await screen.findByText('Суть:')).tagName).toBe('STRONG')
+    expect(screen.queryByRole('link', { name: 'сайт' })).not.toBeInTheDocument()
+    expect(document.querySelector('img')).toBeNull()
+  })
+
+  it('пока ход за ассистентом, видно, что он думает', async () => {
+    stubEventSource()
+    stubApi(chatRoutes([{ ...CHAT_REPLY, created_at: now() }]))
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText(/Ассистент думает/)).toBeInTheDocument()
+  })
+
+  it('шаг оборвался — экран просит отправить ещё раз, а не ждёт вечно', async () => {
+    stubEventSource()
+    stubApi(chatRoutes([CHAT_REPLY]))
+    renderApp({ path: PATH })
+
+    expect(await screen.findByText(/Ассистент не ответил/)).toBeInTheDocument()
+    expect(screen.queryByText(/Ассистент думает/)).not.toBeInTheDocument()
+  })
+
+  it('Ctrl+Enter отправляет сообщение', async () => {
+    stubEventSource()
+    const calls = stubApi({
+      ...DESIGN_ROUTES,
+      [`POST /api/v1/tests/${TEST_ID}/messages`]: { status: 202, body: CHAT_REPLY },
+    })
+    const user = userEvent.setup()
+    renderApp({ path: PATH })
+
+    await user.type(await screen.findByLabelText('Сообщение ассистенту'), 'По пользователям')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+        text: 'По пользователям',
+      }),
+    )
   })
 })

@@ -41,7 +41,7 @@ SUBJECTS: dict[NotificationKind, dict[str, str]] = {
         "en": "Reset your Verdict password",
     },
     NotificationKind.MEMBER_JOINED: {
-        "ru": "{member_name} присоединился к Verdict",
+        "ru": "Новый участник в Verdict: {member_name}",
         "en": "{member_name} joined Verdict",
     },
     NotificationKind.DESIGN_REVIEW_REQUESTED: {

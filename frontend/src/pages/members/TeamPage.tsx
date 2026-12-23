@@ -69,6 +69,7 @@ export function TeamPage() {
                 id: team.data.id,
                 name: team.data.name,
                 description: team.data.description,
+                key: team.data.key,
                 approverIds: team.data.approver_ids,
               })
             }

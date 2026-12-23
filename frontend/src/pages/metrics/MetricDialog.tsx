@@ -23,6 +23,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { DataCheck } from '@/pages/catalog/DataCheck'
 
+import { SqlExample } from './SqlExample'
+
 export interface MetricDraft {
   id?: string
   name: string
@@ -61,6 +63,15 @@ export function MetricDialog({
   )
 }
 
+function versionOf(sql: string, connectionId: string | undefined) {
+  return {
+    sql,
+    connection_id: connectionId ?? null,
+    // Без подключения диалект нужно указать явно (особое состояние S4).
+    dialect: connectionId ? '' : 'postgres',
+  }
+}
+
 function MetricForm({ draft, onDone }: { draft: MetricDraft; onDone: () => void }) {
   const { t } = useTranslation()
   const [name, setName] = useState(draft.name)
@@ -71,15 +82,23 @@ function MetricForm({ draft, onDone }: { draft: MetricDraft; onDone: () => void 
   const [aliases, setAliases] = useState(draft.aliases)
   const canManage = usePermission('catalog.manage')
 
-  const save = useSaveMetric(draft.id)
-  const failure = save.error instanceof ApiError ? save.error : null
+  // SQL — сразу при создании; у заведённой метрики он живёт в версиях карточки.
+  const withSql = canManage && draft.id === undefined
+  const [sql, setSql] = useState('')
+  const connections = useConnections()
+  const addVersion = useAddVersion()
+  // Метрика уже создана, а SQL не принят: повтор правит её, а не заводит вторую.
+  const [createdId, setCreatedId] = useState<string | null>(null)
 
-  function submit(event: React.FormEvent) {
+  const save = useSaveMetric(draft.id ?? createdId ?? undefined)
+  const failure = save.error instanceof ApiError ? save.error : null
+  const sqlFailure = addVersion.error instanceof ApiError ? addVersion.error : null
+
+  async function submit(event: React.FormEvent) {
     event.preventDefault()
-    // mutate, а не mutateAsync: отказ сервера показывается в `failure`, а не
-    // улетает необработанным промисом.
-    save.mutate(
-      {
+    // Отказ сервера показывается в `failure`, а не улетает необработанным промисом.
+    const saved = await save
+      .mutateAsync({
         name,
         unit,
         metric_type: metricType,
@@ -89,9 +108,18 @@ function MetricForm({ draft, onDone }: { draft: MetricDraft; onDone: () => void 
           .split(',')
           .map((alias) => alias.trim())
           .filter((alias) => alias !== ''),
-      },
-      { onSuccess: onDone },
-    )
+      })
+      .catch(() => null)
+    if (!saved) return
+    if (withSql && sql.trim() !== '') {
+      setCreatedId(saved.id)
+      const connection = connections.data?.connections?.find((item) => item.status === 'active')
+      const version = await addVersion
+        .mutateAsync({ metricId: saved.id, body: versionOf(sql, connection?.id) })
+        .catch(() => null)
+      if (!version) return
+    }
+    onDone()
   }
 
   return (
@@ -102,6 +130,9 @@ function MetricForm({ draft, onDone }: { draft: MetricDraft; onDone: () => void 
       </DialogDescription>
 
       {failure ? <Alert>{failure.message}</Alert> : null}
+      {sqlFailure ? (
+        <Alert>{t('metrics.sqlNotSaved', { reason: sqlFailure.message })}</Alert>
+      ) : null}
 
       <div className="space-y-2">
         <Label htmlFor="metric-name">{t('metrics.name')}</Label>
@@ -159,11 +190,29 @@ function MetricForm({ draft, onDone }: { draft: MetricDraft; onDone: () => void 
         />
       </div>
 
+      {withSql ? (
+        <div className="space-y-2">
+          <Label htmlFor="metric-sql">{t('metrics.sqlOptional')}</Label>
+          <Textarea
+            id="metric-sql"
+            value={sql}
+            rows={6}
+            className="font-mono text-xs"
+            onChange={(event) => setSql(event.target.value)}
+            aria-describedby="metric-sql-contract"
+          />
+          <p id="metric-sql-contract" className="text-xs text-muted-foreground">
+            {t('metrics.sqlContract')}
+          </p>
+          <SqlExample type={metricType} onInsert={setSql} />
+        </div>
+      ) : null}
+
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onDone}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" disabled={save.isPending}>
+        <Button type="submit" disabled={save.isPending || addVersion.isPending}>
           {t('common.save')}
         </Button>
       </div>
@@ -212,7 +261,7 @@ function MetricCardView({ metricId }: { metricId: string }) {
   const card = useMetric(metricId)
   const connections = useConnections()
   const canManage = usePermission('catalog.manage')
-  const addVersion = useAddVersion(metricId)
+  const addVersion = useAddVersion()
 
   const [sql, setSql] = useState('')
   const [connectionId, setConnectionId] = useState('')
@@ -232,15 +281,7 @@ function MetricCardView({ metricId }: { metricId: string }) {
   function saveSql(event: React.FormEvent) {
     event.preventDefault()
     const chosen = connectionId || active[0]?.id
-    addVersion.mutate(
-      {
-        sql,
-        connection_id: chosen ?? null,
-        // Без подключения диалект нужно указать явно (особое состояние S4).
-        dialect: chosen ? '' : 'postgres',
-      },
-      { onSuccess: () => setSql('') },
-    )
+    addVersion.mutate({ metricId, body: versionOf(sql, chosen) }, { onSuccess: () => setSql('') })
   }
 
   return (
@@ -303,6 +344,7 @@ function MetricCardView({ metricId }: { metricId: string }) {
           <p id="metric-sql-contract" className="text-xs text-muted-foreground">
             {t('metrics.sqlContract')}
           </p>
+          <SqlExample type={card.data.metric_type} onInsert={setSql} />
           {active.length > 1 ? (
             <select
               aria-label={t('metrics.connection')}
@@ -317,11 +359,7 @@ function MetricCardView({ metricId }: { metricId: string }) {
               ))}
             </select>
           ) : null}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* Ассистент пишет SQL с этапа 4: до него кнопка отключена. */}
-            <Button type="button" variant="outline" disabled title={t('metrics.askAssistantHint')}>
-              {t('metrics.askAssistant')}
-            </Button>
+          <div className="flex justify-end">
             <Button type="submit" disabled={addVersion.isPending}>
               {t('metrics.saveSql')}
             </Button>

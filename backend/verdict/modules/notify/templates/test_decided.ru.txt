@@ -1,6 +1,6 @@
 Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!
 
-{{ actor_name or 'Коллега' }} принял(а) решение по тесту «{{ test_name }}»: {% if decision == 'ship' %}выкатить на 100 %{% elif decision == 'no_ship' %}не выкатывать{% else %}продлить тест{% endif %}.
+Принято решение по тесту «{{ test_name }}»: {% if decision == 'ship' %}выкатить на 100 %{% elif decision == 'no_ship' %}не выкатывать{% else %}продлить тест{% endif %}. Решение: {{ actor_name or 'Коллега' }}.
 
 Обоснование:
 {{ reason }}

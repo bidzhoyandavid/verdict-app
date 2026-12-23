@@ -24,6 +24,7 @@ class EffectOut(BaseModel):
 
 class HistoryRowOut(BaseModel):
     test_id: uuid.UUID
+    code: str | None
     name: str
     team_id: uuid.UUID
     primary_metric_id: uuid.UUID | None

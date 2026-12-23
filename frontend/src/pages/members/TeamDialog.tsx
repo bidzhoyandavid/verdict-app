@@ -13,6 +13,8 @@ import { Textarea } from '@/components/ui/textarea'
 export interface TeamDraft {
   id?: string
   name: string
+  /** Сокращение для номеров тестов: GR → GR-001. Пусто — подберёт сервер. */
+  key: string
   description: string
   approverIds: string[]
 }
@@ -64,6 +66,7 @@ function TeamForm({
   const create = useCreateTeam()
   const update = useUpdateTeam()
   const [name, setName] = useState(draft.name)
+  const [key, setKey] = useState(draft.key)
   const [description, setDescription] = useState(draft.description)
   const [approverIds, setApproverIds] = useState(draft.approverIds)
 
@@ -75,11 +78,11 @@ function TeamForm({
     event.preventDefault()
     const saved = teamId
       ? await update
-          .mutateAsync({ teamId, name, description, approver_ids: approverIds })
+          .mutateAsync({ teamId, name, key, description, approver_ids: approverIds })
           .then(() => true)
           .catch(() => false)
       : await create
-          .mutateAsync({ name, description, approver_ids: approverIds })
+          .mutateAsync({ name, key, description, approver_ids: approverIds })
           .then(() => true)
           .catch(() => false)
     if (saved) onDone()
@@ -94,6 +97,20 @@ function TeamForm({
         <div className="space-y-1.5">
           <Label htmlFor="team-name">{t('teams.name')}</Label>
           <Input id="team-name" value={name} onChange={(event) => setName(event.target.value)} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="team-key">{t('teams.key')}</Label>
+          <Input
+            id="team-key"
+            className="w-28 font-mono uppercase"
+            maxLength={5}
+            value={key}
+            onChange={(event) => setKey(event.target.value.toUpperCase())}
+            aria-describedby="team-key-hint"
+          />
+          <p id="team-key-hint" className="text-xs text-muted-foreground">
+            {t(teamId ? 'teams.keyEditHint' : 'teams.keyHint', { key: key || 'GR' })}
+          </p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="team-description">{t('teams.description')}</Label>
@@ -131,7 +148,10 @@ function TeamForm({
           <Button type="button" variant="outline" onClick={onDone}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" disabled={mutation.isPending || name.trim().length === 0}>
+          <Button
+            type="submit"
+            disabled={mutation.isPending || name.trim() === '' || (!!teamId && key.trim() === '')}
+          >
             {t('common.save')}
           </Button>
         </div>

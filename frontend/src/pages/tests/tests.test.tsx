@@ -5,27 +5,29 @@ import { describe, expect, it } from 'vitest'
 import {
   apiError,
   board,
+  DESIGN_ROUTES,
   IDEA_CARD,
   ME,
   METRIC,
   stubApi,
+  stubEventSource,
   TEAM,
   TEST_CARD,
   TEST_DETAIL,
   TEST_ID,
+  TEST_IN_DESIGN,
   TESTS_ROUTES,
 } from '@/test/api'
 import { renderApp } from '@/test/render'
 
 describe('[stage4] канбан тестов (S6)', () => {
-  it('показывает семь колонок со счётчиками и карточки', async () => {
+  it('показывает шесть колонок со счётчиками и карточки', async () => {
     stubApi(TESTS_ROUTES)
     renderApp({ path: '/tests' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Тесты' })).toBeInTheDocument()
     const columns = screen.getAllByRole('region')
     expect(columns.map((column) => column.getAttribute('aria-label'))).toEqual([
-      'Бэклог',
       'Дизайн',
       'Проверка дизайна',
       'Разработка',
@@ -35,27 +37,24 @@ describe('[stage4] канбан тестов (S6)', () => {
     ])
     expect(screen.getByText('Дизайн · 1')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: TEST_CARD.name })).toBeInTheDocument()
+    expect(screen.getByText('GR-001')).toBeInTheDocument()
+    // Идеи — в своём разделе, а не на доске.
+    expect(screen.queryByRole('link', { name: IDEA_CARD.name })).not.toBeInTheDocument()
   })
 
   // Этап 9: красит сервер (`overdue`) — ход за кем-то дольше двух рабочих дней.
-  // Идея в бэклоге никого не ждёт и не краснеет, сколько бы ни лежала.
-  it('карточка, где ход за кем-то дольше срока, отмечена тревожным цветом', async () => {
+  it('карточка без просроченного хода не тревожит цветом', async () => {
     stubApi(TESTS_ROUTES)
     renderApp({ path: '/tests' })
 
-    expect(await screen.findByText('Ждёт 4 дня')).not.toHaveClass('text-destructive')
-    expect(screen.getByText('Ждёт 0 дней')).not.toHaveClass('text-destructive')
+    expect(await screen.findByText('Ждёт 0 дней')).not.toHaveClass('text-destructive')
   })
 
-  it('идея без метрики ведёт в форму, а заполненный тест — на экран теста', async () => {
+  it('карточка ведёт на экран теста', async () => {
     stubApi(TESTS_ROUTES)
     renderApp({ path: '/tests' })
 
-    expect(await screen.findByRole('link', { name: IDEA_CARD.name })).toHaveAttribute(
-      'href',
-      `/tests/${IDEA_CARD.id}/form`,
-    )
-    expect(screen.getByRole('link', { name: TEST_CARD.name })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: TEST_CARD.name })).toHaveAttribute(
       'href',
       `/tests/${TEST_ID}`,
     )
@@ -85,13 +84,13 @@ describe('[stage4] канбан тестов (S6)', () => {
     expect(await screen.findByText(/Заведите первый/)).toBeInTheDocument()
   })
 
-  it('идея в бэклог сохраняется по названию и ведёт в форму', async () => {
+  it('идея в бэклог сохраняется по названию и ведёт на свой экран', async () => {
     const calls = stubApi({
       ...TESTS_ROUTES,
       'POST /api/v1/tests/backlog': { status: 201, body: { ...TEST_DETAIL, id: TEST_ID } },
     })
     const user = userEvent.setup()
-    const { router } = renderApp({ path: '/tests' })
+    const { router } = renderApp({ path: '/backlog' })
 
     await user.click(await screen.findByRole('button', { name: '+ Идея в бэклог' }))
     await user.type(
@@ -100,7 +99,7 @@ describe('[stage4] канбан тестов (S6)', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/tests/${TEST_ID}/form`))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/tests/${TEST_ID}`))
     const sent = calls.find((call) => call.path.endsWith('/tests/backlog'))
     expect(sent?.body).toEqual({ name: 'Онбординг', team_id: TEAM.id, change: '' })
   })
@@ -117,7 +116,6 @@ describe('[stage4] канбан тестов (S6)', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Тесты' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: '+ Новый тест' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '+ Идея в бэклог' })).not.toBeInTheDocument()
   })
 })
 
@@ -149,21 +147,28 @@ describe('[stage6] идущие тесты на доске', () => {
   })
 })
 
+async function fillForDesign(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(await screen.findByLabelText('Название'), 'Зелёная кнопка')
+  await user.type(screen.getByLabelText('Что меняем'), 'Цвет кнопки')
+  await user.type(screen.getByLabelText('Гипотеза своими словами'), 'Заказов больше')
+  await user.selectOptions(screen.getByLabelText('Главная метрика'), METRIC.id)
+}
+
 describe('[stage4] форма теста (S7)', () => {
-  it('«Сохранить в бэклог» создаёт тест и возвращает на доску', async () => {
+  it('«Сохранить в бэклог» создаёт идею и ведёт в бэклог', async () => {
     const calls = stubApi({
       ...TESTS_ROUTES,
       'POST /api/v1/tests': { status: 201, body: TEST_DETAIL },
     })
     const user = userEvent.setup()
-    const { router } = renderApp({ path: '/tests/new' })
+    const { router } = renderApp({ path: '/tests/new/form' })
 
     await user.type(await screen.findByLabelText('Название'), 'Зелёная кнопка')
     await user.selectOptions(screen.getByLabelText('Главная метрика'), METRIC.id)
     await user.selectOptions(screen.getByLabelText('Платформа'), 'ios')
     await user.click(screen.getByRole('button', { name: 'Сохранить в бэклог' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/tests'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/backlog'))
     const sent = calls.find((call) => call.method === 'POST' && call.path.endsWith('/tests'))
     expect(sent?.body).toMatchObject({
       name: 'Зелёная кнопка',
@@ -181,13 +186,77 @@ describe('[stage4] форма теста (S7)', () => {
       [`POST /api/v1/tests/${TEST_ID}/design`]: { status: 200, body: TEST_DETAIL },
     })
     const user = userEvent.setup()
-    const { router } = renderApp({ path: '/tests/new' })
+    const { router } = renderApp({ path: '/tests/new/form' })
 
-    await user.type(await screen.findByLabelText('Название'), 'Зелёная кнопка')
+    await fillForDesign(user)
     await user.click(screen.getByRole('button', { name: 'Дальше: уточнения ассистента' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/tests/${TEST_ID}`))
     expect(calls.some((call) => call.path.endsWith(`/tests/${TEST_ID}/design`))).toBe(true)
+  })
+
+  it('«Дальше» с пустыми полями говорит у каждого, что заполнить, и ничего не создаёт', async () => {
+    const calls = stubApi(TESTS_ROUTES)
+    const user = userEvent.setup()
+    renderApp({ path: '/tests/new/form' })
+
+    await user.type(await screen.findByLabelText('Название'), 'Зелёная кнопка')
+    await user.click(screen.getByRole('button', { name: 'Дальше: уточнения ассистента' }))
+
+    expect(await screen.findByText(/Опишите, что меняем/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Гипотеза своими словами')).toHaveAccessibleDescription(
+      /Напишите гипотезу/,
+    )
+    expect(screen.getByLabelText('Главная метрика')).toHaveAccessibleDescription(/Выберите метрику/)
+    expect(calls.some((call) => call.method === 'POST')).toBe(false)
+  })
+
+  it('перевод не удался — повтор правит созданный тест, а не заводит второй', async () => {
+    const calls = stubApi({
+      ...TESTS_ROUTES,
+      'POST /api/v1/tests': { status: 201, body: TEST_DETAIL },
+      [`PATCH /api/v1/tests/${TEST_ID}`]: { status: 200, body: TEST_DETAIL },
+      [`POST /api/v1/tests/${TEST_ID}/design`]: apiError(
+        409,
+        'test_busy',
+        'Повторите через минуту.',
+      ),
+    })
+    const user = userEvent.setup()
+    renderApp({ path: '/tests/new/form' })
+
+    await fillForDesign(user)
+    const next = screen.getByRole('button', { name: 'Дальше: уточнения ассистента' })
+    await user.click(next)
+    expect(await screen.findByText('Повторите через минуту.')).toBeInTheDocument()
+    await user.click(next)
+
+    await waitFor(() =>
+      expect(calls.some((call) => call.method === 'PATCH' && call.path.endsWith(TEST_ID))).toBe(
+        true,
+      ),
+    )
+    expect(
+      calls.filter((call) => call.method === 'POST' && call.path.endsWith('/tests')),
+    ).toHaveLength(1)
+  })
+
+  it('форма теста в дизайне только сохраняет и возвращает к дизайну', async () => {
+    const calls = stubApi({
+      ...DESIGN_ROUTES,
+      [`PATCH /api/v1/tests/${TEST_ID}`]: { status: 200, body: TEST_IN_DESIGN },
+    })
+    stubEventSource()
+    const user = userEvent.setup()
+    const { router } = renderApp({ path: `/tests/${TEST_ID}/form` })
+
+    await user.click(await screen.findByRole('button', { name: 'Сохранить и вернуться к дизайну' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/tests/${TEST_ID}`))
+    expect(calls.some((call) => call.path.endsWith('/design'))).toBe(false)
+    expect(
+      screen.queryByRole('button', { name: 'Дальше: уточнения ассистента' }),
+    ).not.toBeInTheDocument()
   })
 
   it('отказ сервера показывается текстом, экран не меняется', async () => {
@@ -200,13 +269,13 @@ describe('[stage4] форма теста (S7)', () => {
       ),
     })
     const user = userEvent.setup()
-    const { router } = renderApp({ path: '/tests/new' })
+    const { router } = renderApp({ path: '/tests/new/form' })
 
     await user.type(await screen.findByLabelText('Название'), 'Зелёная кнопка')
     await user.click(screen.getByRole('button', { name: 'Сохранить в бэклог' }))
 
     expect(await screen.findByText('Для дизайна нужна главная метрика.')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/tests/new')
+    expect(router.state.location.pathname).toBe('/tests/new/form')
   })
 
   it('форма заведённого теста открывается заполненной', async () => {
@@ -233,7 +302,7 @@ describe('[stage4] форма теста (S7)', () => {
 
   it('нужной метрики нет — ссылка ведёт в каталог', async () => {
     stubApi(TESTS_ROUTES)
-    renderApp({ path: '/tests/new' })
+    renderApp({ path: '/tests/new/form' })
 
     expect(await screen.findByRole('link', { name: /Нужной метрики нет/ })).toHaveAttribute(
       'href',

@@ -67,8 +67,10 @@ register_messages(
             "en": "Enter a schema and a table.",
         },
         "limits_out_of_range": {
-            "ru": "Лимит вне допустимого диапазона.",
-            "en": "The limit is out of range.",
+            "ru": "Лимит вне допустимого диапазона. Проверьте, что все значения больше нуля, "
+            "и попробуйте уменьшить таймаут или число строк.",
+            "en": "The limit is out of range. Check that every value is above zero, and try a"
+            " lower timeout or row count.",
         },
     }
 )

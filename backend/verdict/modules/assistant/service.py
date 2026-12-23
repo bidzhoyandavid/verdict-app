@@ -33,6 +33,7 @@ from verdict.modules.assistant import (
     report,
 )
 from verdict.modules.assistant.tools import Tool, ToolBox, ToolCallContext
+from verdict.modules.catalog import service as catalog
 from verdict.modules.llm.provider import get_provider
 from verdict.modules.llm.service import LLMClient
 from verdict.modules.org import service as org
@@ -48,8 +49,10 @@ log = structlog.get_logger(__name__)
 register_messages(
     {
         "assistant_not_in_design": {
-            "ru": "Ассистент работает в дизайне, на проверке, в разработке и на анализе.",
-            "en": "The assistant works in design, in review, in development and in analysis.",
+            "ru": "Ассистент работает в бэклоге, в дизайне, на проверке, в разработке "
+            "и на анализе.",
+            "en": "The assistant works in the backlog, in design, in review, in development "
+            "and in analysis.",
         },
     }
 )
@@ -101,6 +104,24 @@ async def send_message(
         author_id=actor_id,
     )
     return message.id
+
+
+async def start(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    team_id: uuid.UUID,
+    story: str,
+) -> Test:
+    """«Новый тест»: рассказ продакта становится тестом в дизайне и первой репликой."""
+    test = await tests.start_from_story(
+        session, company_id=company_id, actor_id=actor_id, team_id=team_id, story=story
+    )
+    await send_message(
+        session, company_id=company_id, test_id=test.id, actor_id=actor_id, text=story
+    )
+    return test
 
 
 async def advance(
@@ -199,14 +220,28 @@ async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str
     return prompt.build(
         locale=locale,
         test={
+            "code": test.code,
             "name": test.name,
             "change": test.change,
             "hypothesis": test.hypothesis,
             "audience": test.audience,
             "platform": test.platform,
             "planned_start": test.planned_start,
+            "primary_metric": await _metric_ref(session, test=test),
         },
-        company_context=dict(company.context) if company and company.context else None,
+        # Пустые разделы контекста модели ничего не говорят, а место занимают.
+        company_context=(
+            {name: text for name, text in company.context.items() if text} if company else None
+        ),
+        stage=_stage(test),
+        gaps=(
+            prompt.Gaps(
+                form=tests.missing_form(test),
+                estimate=await tests.estimate_gaps(session, test=test),
+            )
+            if TestStatus(test.status) in tests.DESIGN_STATUSES
+            else None
+        ),
         required_answers=tests.REQUIRED_ANSWERS,
         missing_answers=tests.missing_answers(latest),
         plan=dict(latest.plan) if latest and latest.plan else None,
@@ -233,14 +268,32 @@ async def build_prompt(session: AsyncSession, *, test: Test, locale: str) -> str
     )
 
 
+def _stage(test: Test) -> prompt.Stage | None:
+    if TestStatus(test.status) is TestStatus.BACKLOG:
+        return prompt.Stage.BACKLOG
+    if TestStatus(test.status) in tests.DESIGN_STATUSES:
+        return prompt.Stage.DESIGN
+    return None
+
+
+async def _metric_ref(session: AsyncSession, *, test: Test) -> dict[str, str] | None:
+    if test.primary_metric_id is None:
+        return None
+    metric = await catalog.get_metric(
+        session, company_id=test.company_id, metric_id=test.primary_metric_id
+    )
+    return {"id": str(metric.id), "name": metric.name, "type": metric.metric_type}
+
+
 async def _require_speaker(
     session: AsyncSession, *, test: Test, actor_id: uuid.UUID | None
 ) -> None:
     """С кем ассистент говорит: в дизайне — автор, на проверке — взявший её (R3),
     после одобрения — кто может ставить задачу на разработку (S16)."""
     status = TestStatus(test.status)
-    if status in tests.DESIGN_STATUSES:
+    if status in tests.DESIGN_STATUSES or status is TestStatus.BACKLOG:
         tests.require_author(test, actor_id)
+        tests.require_not_rejected(test)
     elif status is TestStatus.DESIGN_REVIEW and actor_id is not None:
         await review.require_reviewer(session, test=test, actor_id=actor_id)
     elif status is TestStatus.APPROVED and actor_id is not None:
@@ -262,6 +315,8 @@ def _scenario(test: Test, history: Sequence[Message]) -> str:
         return "findings"
     if TestStatus(test.status) in REPORT_STATUSES:
         return "report"
+    if TestStatus(test.status) is TestStatus.BACKLOG:
+        return "backlog"
     return "analysis" if TestStatus(test.status) in ANALYSIS_STATUSES else "design"
 
 

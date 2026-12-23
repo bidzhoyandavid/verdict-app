@@ -26,10 +26,20 @@ class MemberState(StrEnum):
 
 
 class CompanyContext(BaseModel):
-    """Чем занимается компания и особенности данных — контекст ассистента (A6)."""
+    """Контекст компании для ассистента (A6), по разделам.
+
+    Разделы, а не одно поле: человеку видно, о чём ещё рассказать, а модели — где
+    термины, а где правила. Все необязательные: заполняют постепенно.
+    """
 
     business: str = ContextText
+    audience: str = ContextText
+    funnel: str = ContextText
+    goals: str = ContextText
+    glossary: str = ContextText
     data_notes: str = ContextText
+    test_rules: str = ContextText
+    seasonality: str = ContextText
 
 
 class CompanyOut(BaseModel):
@@ -86,6 +96,7 @@ class MemberUpdateIn(BaseModel):
 class TeamOut(BaseModel):
     id: uuid.UUID
     name: str
+    key: str
     description: str
     member_count: int
     approver_ids: list[uuid.UUID]
@@ -110,12 +121,15 @@ class TeamDetailOut(TeamOut):
 
 class TeamIn(BaseModel):
     name: str = Name
+    # Пусто — сокращение подберёт сервис по названию.
+    key: str = Field(default="", max_length=5)
     description: str = Field(default="", max_length=4000)
     approver_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
 
 
 class TeamUpdateIn(BaseModel):
     name: str | None = Field(default=None, max_length=200)
+    key: str | None = Field(default=None, max_length=5)
     description: str | None = Field(default=None, max_length=4000)
     approver_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
 

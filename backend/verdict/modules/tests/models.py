@@ -217,7 +217,15 @@ class Test(IdMixin, TimestampMixin, Base):
     company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("company.id"))
     team_id: Mapped[uuid.UUID] = mapped_column()
     name: Mapped[str] = mapped_column(String(200))
+    # Номер теста (GR-001) выдаётся при переходе в дизайн и не меняется, даже
+    # если команда сменит сокращение: на него ссылаются письма и задачи.
+    code_prefix: Mapped[str | None] = mapped_column(String(5))
+    number: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(30), default=TestStatus.BACKLOG)
+    # Идея не стоит теста: остаётся в бэклоге с причиной, чтобы к ней не возвращались
+    # вслепую. Не статус — жизненный цикл раздела 5 начинается с дизайна.
+    rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rejected_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     # Короткая форма S7. Для бэклога обязательно только название, поэтому
     # остальное пустое по умолчанию, а не NOT NULL без значения.
@@ -266,6 +274,13 @@ class Test(IdMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(_check_in("status", TestStatus), name="status"),
         CheckConstraint(_check_in("platform", Platform), name="platform"),
+        CheckConstraint("(code_prefix IS NULL) = (number IS NULL)", name="code_whole"),
+        CheckConstraint("status = 'backlog' OR number IS NOT NULL", name="active_has_code"),
+        CheckConstraint(
+            "rejected_at IS NULL OR (status = 'backlog' AND rejected_reason <> '')",
+            name="rejected_idea",
+        ),
+        UniqueConstraint("company_id", "code_prefix", "number", name="uq_test_company_code"),
         CheckConstraint(
             "review_taken_at IS NULL OR reviewer_id IS NOT NULL", name="taken_by_someone"
         ),
@@ -317,6 +332,15 @@ class Test(IdMixin, TimestampMixin, Base):
         Index("ix_test_company_status", "company_id", "status"),
         Index("ix_test_team", "team_id"),
     )
+
+    @property
+    def code(self) -> str | None:
+        """Номер для людей: GR-001. У идеи в бэклоге его ещё нет."""
+        return f"{self.code_prefix}-{self.number:03d}" if self.number is not None else None
+
+    @property
+    def title(self) -> str:
+        return f"{self.code} {self.name}" if self.code else self.name
 
 
 class TestPlanVersion(IdMixin, Base):

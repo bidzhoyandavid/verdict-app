@@ -25,6 +25,7 @@ from verdict.core.workdays import add_working_days
 from verdict.modules.analysis import comparisons, power
 from verdict.modules.audit import service as audit
 from verdict.modules.catalog import service as catalog
+from verdict.modules.org import service as org
 from verdict.modules.tests import overlaps, plan_diff, repo, schemas, transitions
 from verdict.modules.tests.models import (
     COLUMN_OF,
@@ -43,36 +44,57 @@ from verdict.modules.tests.models import (
 register_messages(
     {
         "test_name_taken": {
-            "ru": "Тест с таким названием уже есть.",
-            "en": "A test with this name already exists.",
+            "ru": "Тест с таким названием уже есть. Выберите другое название.",
+            "en": "A test with this name already exists. Choose another name.",
         },
         "test_not_author": {
-            "ru": "Вести дизайн теста может только его автор.",
-            "en": "Only the test's author can work on its design.",
+            "ru": "Вести дизайн теста может только его автор. Попросите автора внести правку.",
+            "en": "Only the test's author can work on its design. Ask the author to make the "
+            "change.",
         },
         "test_form_incomplete": {
-            "ru": "Заполните что меняем, гипотезу и главную метрику.",
-            "en": "Fill in the change, the hypothesis and the primary metric.",
+            "ru": "Не хватает основного: что меняем, гипотеза, главная метрика. Расскажите "
+            "ассистенту или откройте форму теста и заполните поля.",
+            "en": "The basics are missing: the change, the hypothesis, the primary metric. Tell "
+            "the assistant or fill in the test form.",
+        },
+        "idea_rejected": {
+            "ru": "Идея отклонена. Верните её в бэклог, чтобы продолжить работу над ней.",
+            "en": "The idea is rejected. Return it to the backlog to keep working on it.",
+        },
+        "idea_not_in_backlog": {
+            "ru": "Отклонить можно только идею из бэклога. Сначала верните тест в бэклог.",
+            "en": "Only a backlog idea can be rejected. Return the test to the backlog first.",
+        },
+        "idea_reason_required": {
+            "ru": "Напишите, почему идею не берём: причина останется в бэклоге.",
+            "en": "Write why the idea is not taken: the reason stays in the backlog.",
         },
         "metric_not_usable": {
-            "ru": "Эту метрику нельзя выбрать главной: она в архиве или ещё предложена.",
-            "en": "This metric cannot be the primary one: it is archived or still proposed.",
+            "ru": "Эту метрику нельзя выбрать главной: она в архиве или ещё предложена. "
+            "Выберите другую или попросите аналитика принять её в каталоге.",
+            "en": "This metric cannot be the primary one: it is archived or still proposed. "
+            "Choose another one or ask an analyst to accept it in the catalog.",
         },
         "plan_frozen": {
             "ru": "Эта версия плана заморожена: правка создаёт следующую.",
             "en": "This plan version is frozen: an edit creates the next one.",
         },
         "plan_field_invalid": {
-            "ru": "Поле плана не подходит: неизвестное имя или недопустимое значение.",
-            "en": "The plan field does not fit: unknown name or value.",
+            "ru": "Поле плана не сохранено: значение не подходит. Проверьте, что числа "
+            "введены без букв, а доли вариантов в сумме дают 100 %.",
+            "en": "The plan field was not saved: the value does not fit. Check that numbers "
+            "have no letters and that variant shares add up to 100%.",
         },
         "test_busy": {
             "ru": "План теста сейчас меняется. Повторите через минуту.",
             "en": "The test plan is being changed right now. Try again in a minute.",
         },
         "test_not_in_design": {
-            "ru": "План правят, пока тест в дизайне.",
-            "en": "The plan is edited while the test is in design.",
+            "ru": "План правят, пока тест в дизайне. Если тест на проверке, отзовите его или "
+            "дождитесь возврата; после одобрения запросите изменение плана.",
+            "en": "The plan is edited while the test is in design. If it is in review, "
+            "withdraw it or wait for its return; after approval, request a plan change.",
         },
     }
 )
@@ -191,13 +213,11 @@ async def create_test(
     draft: TestDraft,
     status: TestStatus = TestStatus.BACKLOG,
 ) -> Test:
-    """Создать тест: идею в бэклог (S6) или сразу дизайн по полной форме (S7)."""
+    """Создать тест: идею в бэклог (S6) или сразу дизайн — его начинают с разговора (S7)."""
     if await repo.name_taken(session, company_id=company_id, name=draft.name):
         raise ConflictError("test_name_taken")
     if draft.primary_metric_id is not None:
         await _check_metric(session, company_id=company_id, metric_id=draft.primary_metric_id)
-    if status is TestStatus.DESIGN:
-        require_form(draft)
 
     test = Test(
         company_id=company_id,
@@ -213,6 +233,8 @@ async def create_test(
         author_id=actor_id,
         status_changed_at=datetime.now(UTC),
     )
+    if status is not TestStatus.BACKLOG:
+        await _assign_code(session, test=test)
     session.add(test)
     await session.flush()
     audit.record(
@@ -225,6 +247,72 @@ async def create_test(
         details={"status": status.value, "team_id": str(draft.team_id)},
     )
     return test
+
+
+async def _assign_code(session: AsyncSession, *, test: Test) -> None:
+    """Номер внутри команды. Выдаётся один раз: вернули в бэклог и снова взяли — тот же."""
+    if test.number is not None:
+        return
+    team = await org.lock_team(session, company_id=test.company_id, team_id=test.team_id)
+    last = await repo.last_number(session, company_id=test.company_id, prefix=team.key)
+    test.code_prefix, test.number = team.key, last + 1
+
+
+# Сколько первых символов рассказа идёт в название, пока ассистент не дал своё.
+WORKING_NAME = 60
+
+
+async def start_from_story(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    team_id: uuid.UUID,
+    story: str,
+) -> Test:
+    """«Новый тест» с разговора: рассказ продакта — первая реплика чата дизайна."""
+    return await create_test(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        draft=TestDraft(
+            name=await _working_name(session, company_id=company_id, story=story),
+            team_id=team_id,
+        ),
+        status=TestStatus.DESIGN,
+    )
+
+
+async def _working_name(session: AsyncSession, *, company_id: uuid.UUID, story: str) -> str:
+    text = " ".join(story.split())
+    if len(text) > WORKING_NAME:
+        text = text[:WORKING_NAME].rsplit(" ", 1)[0].rstrip(".,;:—- ") + "…"
+    name, attempt = text, 1
+    while await repo.name_taken(session, company_id=company_id, name=name):
+        attempt += 1
+        name = f"{text} ({attempt})"
+    return name
+
+
+async def patch_form(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    test_id: uuid.UUID,
+    fields: dict[str, Any],
+) -> Test:
+    """Правка части формы: так её заполняет ассистент по ходу разговора."""
+    test = await lock_test(session, company_id=company_id, test_id=test_id)
+    current = schemas.TestIn.model_validate(test, from_attributes=True).model_dump()
+    draft = schemas.validate_form({**current, **fields, "team_id": test.team_id})
+    return await update_form(
+        session,
+        company_id=company_id,
+        actor_id=actor_id,
+        test_id=test_id,
+        draft=TestDraft(**draft.model_dump()),
+    )
 
 
 async def update_form(
@@ -240,6 +328,7 @@ async def update_form(
     require_author(test, actor_id)
     if TestStatus(test.status) not in DESIGN_STATUSES | {TestStatus.BACKLOG}:
         raise ConflictError("test_not_in_design")
+    require_not_rejected(test)
     if await repo.name_taken(session, company_id=company_id, name=draft.name, exclude=test.id):
         raise ConflictError("test_name_taken")
     if draft.primary_metric_id is not None:
@@ -275,14 +364,15 @@ async def start_design(
     actor_id: uuid.UUID | None,
     test_id: uuid.UUID,
 ) -> Test:
-    """«Дальше: уточнения ассистента» (S7): бэклог → дизайн.
+    """«Сделать тестом»: бэклог → дизайн.
 
-    Полная форма обязательна здесь, а не в бэклоге: идея имеет право быть
-    одним названием, а дизайн без метрики ассистенту не с чем начинать.
+    Форма здесь не нужна (решение основателя 2026-12-23): гипотезу и метрику
+    продакт выясняет с ассистентом. Полной она обязана быть к отправке на проверку.
     """
-    test = await get_test(session, company_id=company_id, test_id=test_id)
+    test = await lock_test(session, company_id=company_id, test_id=test_id)
     require_author(test, actor_id)
-    require_form(test)
+    require_not_rejected(test)
+    await _assign_code(session, test=test)
     return await transitions.move(session, test=test, target=TestStatus.DESIGN, actor_id=actor_id)
 
 
@@ -297,6 +387,58 @@ async def back_to_backlog(
     test = await lock_test(session, company_id=company_id, test_id=test_id)
     require_author(test, actor_id)
     return await transitions.move(session, test=test, target=TestStatus.BACKLOG, actor_id=actor_id)
+
+
+def require_not_rejected(test: Test) -> None:
+    if test.rejected_at is not None:
+        raise ConflictError("idea_rejected")
+
+
+async def reject_idea(
+    session: AsyncSession,
+    *,
+    company_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    test_id: uuid.UUID,
+    reason: str,
+) -> Test:
+    """Идея не стоит теста: причина остаётся в бэклоге."""
+    test = await lock_test(session, company_id=company_id, test_id=test_id)
+    require_author(test, actor_id)
+    if TestStatus(test.status) is not TestStatus.BACKLOG:
+        raise ConflictError("idea_not_in_backlog")
+    require_not_rejected(test)
+    if not reason.strip():
+        raise ConflictError("idea_reason_required")
+    test.rejected_at = datetime.now(UTC)
+    test.rejected_reason = reason.strip()
+    _record_idea(session, test=test, actor_id=actor_id, action="test.idea.rejected")
+    return test
+
+
+async def restore_idea(
+    session: AsyncSession, *, company_id: uuid.UUID, actor_id: uuid.UUID, test_id: uuid.UUID
+) -> Test:
+    """Передумали: идея снова в работе. Повтор ничего не меняет."""
+    test = await lock_test(session, company_id=company_id, test_id=test_id)
+    require_author(test, actor_id)
+    if test.rejected_at is not None:
+        test.rejected_at = None
+        test.rejected_reason = ""
+        _record_idea(session, test=test, actor_id=actor_id, action="test.idea.restored")
+    return test
+
+
+def _record_idea(session: AsyncSession, *, test: Test, actor_id: uuid.UUID, action: str) -> None:
+    audit.record(
+        session,
+        company_id=test.company_id,
+        actor_id=actor_id,
+        action=action,
+        object_type="test",
+        object_id=test.id,
+        details={},
+    )
 
 
 async def archive_test(
@@ -713,10 +855,37 @@ async def running_tests(
     return await repo.running_tests(session, company_id, exclude=exclude)
 
 
+async def estimate_gaps(session: AsyncSession, *, test: Test) -> list[str]:
+    """Чего не хватает предрасчёту. По этому списку ассистент знает, что ещё выяснить."""
+    version = await repo.latest_plan_version(session, company_id=test.company_id, test_id=test.id)
+    values = plan_diff.merged_fields(version) if version is not None else {}
+    needed = ["baseline_value", "expected_effect", "units_per_day"]
+    if test.primary_metric_id is None:
+        needed.insert(0, "primary_metric_id")
+    else:
+        metric = await catalog.get_metric(
+            session, company_id=test.company_id, metric_id=test.primary_metric_id
+        )
+        if metric.metric_type != "proportion":
+            needed.append("baseline_std")
+    return [
+        name for name in needed if name == "primary_metric_id" or _number(values.get(name)) is None
+    ]
+
+
+def missing_form(form: Test | TestDraft) -> list[str]:
+    """Чего нет в форме теста (S7). Пусто — её хватит для проверки."""
+    missing = [name for name in ("change", "hypothesis") if not getattr(form, name)]
+    if form.primary_metric_id is None:
+        missing.append("primary_metric_id")
+    return missing
+
+
 def require_form(form: Test | TestDraft) -> None:
-    """Полная форма S7: без неё нет ни дизайна, ни проверки."""
-    if not form.change or not form.hypothesis or form.primary_metric_id is None:
-        raise ConflictError("test_form_incomplete")
+    """Полная форма S7: без неё тест не уходит на проверку."""
+    missing = missing_form(form)
+    if missing:
+        raise ConflictError("test_form_incomplete", {"missing": missing})
 
 
 async def estimate_for_test(

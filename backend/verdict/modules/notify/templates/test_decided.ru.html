@@ -1,7 +1,7 @@
 {% extends "_layout.html" %}
 {% block content %}
   <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
-  <p>{{ actor_name or 'Коллега' }} принял(а) решение по тесту «{{ test_name }}»: <strong>{% if decision == 'ship' %}выкатить на 100 %{% elif decision == 'no_ship' %}не выкатывать{% else %}продлить тест{% endif %}</strong>.</p>
+  <p>Принято решение по тесту «{{ test_name }}»: <strong>{% if decision == 'ship' %}выкатить на 100 %{% elif decision == 'no_ship' %}не выкатывать{% else %}продлить тест{% endif %}</strong>. Решение: {{ actor_name or 'Коллега' }}.</p>
   <p>Обоснование:</p>
   <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ reason }}</p>
   {% if decision == 'extend' %}

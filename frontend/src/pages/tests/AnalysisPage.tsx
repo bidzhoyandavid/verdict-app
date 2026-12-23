@@ -27,6 +27,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { FileSource } from './AnalysisFile'
 import { ApprovedPlan } from './ApprovedPlan'
 import { ChatPanel } from './ChatPanel'
+import { TestTitle } from './TestTitle'
 
 /** Откуда анализ начинают: срок вышел, остановлен досрочно, идёт или вывод вернули. */
 const STARTABLE = new Set(['analysis_due', 'stopped_early', 'analysis', 'conclusion_returned'])
@@ -56,7 +57,7 @@ export function AnalysisPage({ test }: { test: TestCard }) {
   return (
     <div className="space-y-6 p-6">
       <div>
-        <h1 className="font-serif text-2xl font-semibold">{test.name}</h1>
+        <TestTitle test={test} />
         <p className="text-sm text-muted-foreground">{t(`tests.statuses.${test.status}`)}</p>
       </div>
       {test.status === 'stopped_early' ? <Alert>{t('tests.analysis.stoppedEarly')}</Alert> : null}

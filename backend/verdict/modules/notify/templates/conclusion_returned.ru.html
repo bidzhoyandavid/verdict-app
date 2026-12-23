@@ -1,7 +1,7 @@
 {% extends "_layout.html" %}
 {% block content %}
   <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
-  <p>{{ actor_name or 'Коллега' }} вернул(а) вывод по тесту «{{ test_name }}» с вопросом.</p>
+  <p>Вывод по тесту «{{ test_name }}» возвращён с вопросом. Проверка: {{ actor_name or 'Коллега' }}.</p>
   <p>Вопрос:</p>
   <p style="white-space:pre-line;border-left:3px solid #d5d9de;padding-left:12px">{{ comment }}</p>
   <p>Ответьте на него повторным анализом: учтите вопрос и запустите анализ заново.</p>

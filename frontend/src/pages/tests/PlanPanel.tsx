@@ -204,7 +204,7 @@ export function PlanPanel({
 
         {failure ? <Alert>{failure.message}</Alert> : null}
         {missing.size > 0 ? (
-          <Alert>
+          <Alert tone="info">
             {t('tests.plan.missing', {
               fields: [...missing].map((name) => t(`tests.plan.fields.${name}`)).join(', '),
             })}

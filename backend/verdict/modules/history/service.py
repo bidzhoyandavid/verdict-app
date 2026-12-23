@@ -65,6 +65,7 @@ async def history(
     rows = [
         HistoryRowOut(
             test_id=test.id,
+            code=test.code,
             name=test.name,
             team_id=test.team_id,
             primary_metric_id=test.primary_metric_id,

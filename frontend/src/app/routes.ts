@@ -4,6 +4,7 @@ import {
   Database,
   FlaskConical,
   History,
+  Lightbulb,
   type LucideIcon,
   Ruler,
   Users,
@@ -21,6 +22,7 @@ export interface Section {
 // Основная навигация — screens-spec 0.1. Тесты (S6) — стартовый экран.
 export const MAIN_SECTIONS: Section[] = [
   { path: '/tests', titleKey: 'tests', icon: FlaskConical, stage: 4 },
+  { path: '/backlog', titleKey: 'backlog', icon: Lightbulb, stage: 9 },
   { path: '/history', titleKey: 'history', icon: History, stage: 9 },
 ]
 

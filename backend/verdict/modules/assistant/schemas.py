@@ -26,6 +26,12 @@ class MessageOut(BaseModel):
     created_at: datetime
 
 
+class StartedOut(BaseModel):
+    """«Новый тест»: куда вести человека — на экран этого теста."""
+
+    id: uuid.UUID
+
+
 class ChatOut(BaseModel):
     messages: list[MessageOut]
     # Вопрос, на который ассистент ждёт ответа (HITL): экран подсвечивает поле.

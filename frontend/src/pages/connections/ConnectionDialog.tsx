@@ -140,7 +140,7 @@ function ConnectionForm({ draft, onDone }: { draft: ConnectionDraft; onDone: () 
       {driver === 'bigquery' ? (
         <>
           <div className="space-y-1">
-            <Label htmlFor="connection-database">{t('connections.database')}</Label>
+            <Label htmlFor="connection-database">{t('connections.project')}</Label>
             <Input
               id="connection-database"
               value={database}
@@ -153,7 +153,11 @@ function ConnectionForm({ draft, onDone }: { draft: ConnectionDraft; onDone: () 
               id="connection-dataset"
               value={dataset}
               onChange={(event) => setDataset(event.target.value)}
+              aria-describedby="connection-dataset-hint"
             />
+            <p id="connection-dataset-hint" className="text-xs text-muted-foreground">
+              {t('connections.datasetHint')}
+            </p>
           </div>
           <div className="space-y-1">
             <Label htmlFor="connection-secret">{t('connections.secretKey')}</Label>

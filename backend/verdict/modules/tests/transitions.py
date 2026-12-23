@@ -29,8 +29,11 @@ from verdict.modules.tests.models import Test, TestStatus
 register_messages(
     {
         "test_bad_transition": {
-            "ru": "Из этого состояния так перевести тест нельзя.",
-            "en": "The test cannot move that way from its current state.",
+            "ru": "Тест уже на другом этапе, и это действие здесь недоступно. Обновите "
+            "страницу: кнопки на экране теста покажут, что можно сделать сейчас.",
+            "en": "The test is already at another stage, so this action is not available. "
+            "Refresh the page: the buttons on the test screen show what can be done "
+            "now.",
         },
     }
 )

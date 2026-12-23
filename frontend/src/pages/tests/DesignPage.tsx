@@ -13,14 +13,19 @@ import { ChatPanel } from './ChatPanel'
 import { hasEdits, type PlanEdits, PlanPanel } from './PlanPanel'
 import { ReviewNotice } from './ReviewNotice'
 import { SubmitDialog } from './SubmitDialog'
+import { TestFacts } from './TestFacts'
+import { TestTitle } from './TestTitle'
 
 /** Шаги дизайна вверху экрана (screens-spec S8). */
-const STEPS = ['form', 'questions', 'estimate', 'review'] as const
+const STEPS = ['talk', 'plan', 'review'] as const
 
 /** Откуда автор отправляет на проверку (раздел 5). */
 const SUBMITTABLE = new Set(['design', 'design_returned'])
 
-/** S8. Дизайн теста: план с предрасчётом, пересечения, похожие тесты и чат. */
+/**
+ * S8. Дизайн теста ведёт разговор: слева чат, справа то, что ассистент понял, и
+ * план с предрасчётом. Править руками можно и то, и другое.
+ */
 export function DesignPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -46,15 +51,18 @@ export function DesignPage() {
       ? review.data?.approvals.find((approval) => approval.decision === 'returned')
       : undefined
   const failure = toBacklog.error instanceof ApiError ? toBacklog.error : null
-  // Шаг «предрасчёт» считается пройденным по наличию чисел, а не по статусу:
-  // статус меняет только отправка на проверку (этап 5).
-  const done = current.plan?.estimate && Object.keys(current.plan.estimate).length > 0 ? 3 : 2
+  // Где мы — по тому, что уже есть, а не по статусу: статус меняет только
+  // отправка на проверку. План готов — остаётся отправить аналитику.
+  const talked = current.missing_form.length === 0
+  const estimated = Object.keys(current.plan?.estimate ?? {}).length > 0
+  const planned = talked && estimated && current.missing_answers.length === 0
+  const done = planned ? 2 : talked ? 1 : 0
 
   return (
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-serif text-2xl font-semibold">{current.name}</h1>
+          <TestTitle test={current} />
           <p className="text-sm text-muted-foreground">
             {t(`tests.statuses.${current.status}`)} ·{' '}
             {t('tests.waiting', {
@@ -63,14 +71,13 @@ export function DesignPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
-            <Link to={`/tests/${testId}/form`}>{t('tests.design.openForm')}</Link>
-          </Button>
           {canEdit ? (
             <Button
               variant="outline"
               disabled={toBacklog.isPending}
-              onClick={() => toBacklog.mutate(testId, { onSuccess: () => void navigate('/tests') })}
+              onClick={() =>
+                toBacklog.mutate(testId, { onSuccess: () => void navigate('/backlog') })
+              }
             >
               {t('tests.design.toBacklog')}
             </Button>
@@ -108,8 +115,11 @@ export function DesignPage() {
         ))}
       </ol>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <ChatPanel testId={testId} canWrite={canEdit} />
+
         <div className="space-y-4">
+          <TestFacts test={current} />
           <PlanPanel
             test={current}
             canEdit={canEdit}
@@ -150,7 +160,7 @@ export function DesignPage() {
                   {(similar.data ?? []).map((item) => (
                     <li key={item.test_id}>
                       <Link to={`/tests/${item.test_id}`} className="underline">
-                        {item.name}
+                        {[item.code, item.name].filter(Boolean).join(' ')}
                       </Link>{' '}
                       <span className="text-muted-foreground">
                         {t(`tests.statuses.${item.status}`)}
@@ -165,8 +175,6 @@ export function DesignPage() {
             </Card>
           ) : null}
         </div>
-
-        <ChatPanel testId={testId} canWrite={canEdit} />
       </div>
     </div>
   )

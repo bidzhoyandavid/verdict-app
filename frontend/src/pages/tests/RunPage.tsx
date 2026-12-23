@@ -13,6 +13,7 @@ import { ApprovedPlan } from './ApprovedPlan'
 import { ChangeRequests } from './ChangeRequests'
 import { DevTaskPanel } from './DevTaskPanel'
 import { ChangeDatesDialog, StopDialog } from './RunDialogs'
+import { TestTitle } from './TestTitle'
 
 /**
  * S10. Тест идёт или уже остановлен. Промежуточных результатов здесь нет
@@ -37,7 +38,7 @@ export function RunPage({ test }: { test: TestCard }) {
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-serif text-2xl font-semibold">{test.name}</h1>
+          <TestTitle test={test} />
           <p className="text-sm text-muted-foreground">{t(`tests.statuses.${test.status}`)}</p>
         </div>
         {manage ? (

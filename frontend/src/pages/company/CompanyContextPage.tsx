@@ -12,14 +12,34 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 
+/** Разделы контекста: сначала про бизнес, потом про данные и правила тестов. */
+const SECTIONS = [
+  'business',
+  'audience',
+  'funnel',
+  'goals',
+  'glossary',
+  'data_notes',
+  'test_rules',
+  'seasonality',
+] as const
+
+const section = z.string().max(4000)
 const schema = z.object({
-  business: z.string().max(4000),
-  data_notes: z.string().max(4000),
+  business: section,
+  audience: section,
+  funnel: section,
+  goals: section,
+  glossary: section,
+  data_notes: section,
+  test_rules: section,
+  seasonality: section,
 })
 type Values = z.infer<typeof schema>
 
 /**
- * Контекст компании (A6): чем занимается и особенности данных. Уходит
+ * Контекст компании (A6) по разделам: чем занимается, кто клиенты, как устроены
+ * данные и какие правила у тестов. Разделы с примерами — видно, о чём рассказать. Уходит
  * ассистенту во всех шагах, поэтому правят только владелец и аналитик.
  */
 export function CompanyContextPage() {
@@ -30,26 +50,30 @@ export function CompanyContextPage() {
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    values: {
-      business: company.data?.context.business ?? '',
-      data_notes: company.data?.context.data_notes ?? '',
-    },
+    values: Object.fromEntries(
+      SECTIONS.map((name) => [name, company.data?.context[name] ?? '']),
+    ) as Values,
   })
 
   if (!company.data) {
     return <p className="p-6 text-sm text-muted-foreground">{t('common.loading')}</p>
   }
   const failure = update.error instanceof ApiError ? update.error : null
+  const context = company.data.context
+  const filled = SECTIONS.filter((name) => context[name]?.trim()).length
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 p-6">
       <div className="space-y-1">
         <h1 className="font-serif text-2xl font-semibold">{t('nav.context')}</h1>
         <p className="text-sm text-muted-foreground">{t('context.subtitle')}</p>
+        <p className="text-sm font-medium">
+          {t('context.filled', { filled, total: SECTIONS.length })}
+        </p>
       </div>
 
       <form
-        className="space-y-4"
+        className="space-y-6"
         onSubmit={form.handleSubmit(async (values) => {
           await update.mutateAsync(values).catch(() => null)
         })}
@@ -57,32 +81,22 @@ export function CompanyContextPage() {
       >
         {failure ? <Alert>{failure.message}</Alert> : null}
         {update.isSuccess ? <Alert tone="info">{t('profile.saved')}</Alert> : null}
-        <div className="space-y-1.5">
-          <Label htmlFor="business">{t('context.business')}</Label>
-          <Textarea
-            id="business"
-            rows={5}
-            disabled={!canEdit}
-            aria-describedby="business-hint"
-            {...form.register('business')}
-          />
-          <p id="business-hint" className="text-xs text-muted-foreground">
-            {t('context.businessHint')}
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="data_notes">{t('context.dataNotes')}</Label>
-          <Textarea
-            id="data_notes"
-            rows={5}
-            disabled={!canEdit}
-            aria-describedby="data-notes-hint"
-            {...form.register('data_notes')}
-          />
-          <p id="data-notes-hint" className="text-xs text-muted-foreground">
-            {t('context.dataNotesHint')}
-          </p>
-        </div>
+        {SECTIONS.map((name) => (
+          <div key={name} className="space-y-1.5">
+            <Label htmlFor={name}>{t(`context.sections.${name}.title`)}</Label>
+            <p id={`${name}-hint`} className="text-xs text-muted-foreground">
+              {t(`context.sections.${name}.hint`)}
+            </p>
+            <Textarea
+              id={name}
+              rows={4}
+              disabled={!canEdit}
+              placeholder={t(`context.sections.${name}.example`)}
+              aria-describedby={`${name}-hint`}
+              {...form.register(name)}
+            />
+          </div>
+        ))}
         {canEdit ? (
           <Button type="submit" disabled={update.isPending}>
             {t('common.save')}

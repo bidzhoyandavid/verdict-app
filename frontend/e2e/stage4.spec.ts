@@ -70,9 +70,9 @@ test.describe('@stage4 дизайн теста с ассистентом', () =>
     await expect(page.getByRole('main').getByText('Конверсия в заказ')).toBeVisible()
   })
 
-  test('идея уходит в бэклог и видна в своей колонке', async ({ page }) => {
+  test('идея уходит в бэклог и видна в своём разделе', async ({ page }) => {
     await signIn(page, owner)
-    await page.goto('/tests')
+    await page.goto('/backlog')
 
     await page.getByRole('button', { name: '+ Идея в бэклог' }).click()
     const dialog = page.getByRole('dialog')
@@ -80,17 +80,17 @@ test.describe('@stage4 дизайн теста с ассистентом', () =>
     await dialog.getByLabel('Что меняем').fill('Переписать онбординг')
     await dialog.getByRole('button', { name: 'Сохранить' }).click()
 
-    // Идея без метрики открывает форму: в дизайне ассистенту нечего обсуждать.
-    await expect(page.getByRole('heading', { level: 1, name: 'Форма теста' })).toBeVisible()
-    await page.goto('/tests')
-    const backlog = page.getByRole('region', { name: 'Бэклог' })
-    await expect(backlog).toContainText('Бэклог · 1')
+    // Идею сначала обсуждают: открывается её экран с чатом.
+    await expect(page.getByRole('heading', { level: 1, name: `Идея ${RUN}` })).toBeVisible()
+    await page.goto('/backlog')
+    await expect(page.getByRole('button', { name: 'В работе · 1' })).toBeVisible()
+    const backlog = page.getByRole('list', { name: 'Бэклог' })
     await expect(backlog.getByRole('link', { name: `Идея ${RUN}` })).toBeVisible()
   })
 
   test('форма заполняется и тест уходит в дизайн', async ({ page }) => {
     await signIn(page, owner)
-    await page.goto('/tests/new')
+    await page.goto('/tests/new/form')
 
     await page.getByLabel('Название').fill(TEST_NAME)
     await page.getByLabel('Команда').selectOption({ label: 'Рост' })

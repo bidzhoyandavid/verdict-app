@@ -18,6 +18,7 @@ import { ApproveDialog, ReturnDialog } from './DecisionDialogs'
 import { PlanHistory } from './PlanHistory'
 import { hasEdits, type PlanEdits, PlanPanel } from './PlanPanel'
 import { AnalystChanges } from './ReviewNotice'
+import { TestTitle } from './TestTitle'
 
 /**
  * S9. Проверка дизайна. Кнопки рисуются по `can_take` и `can_decide` сервера:
@@ -46,7 +47,7 @@ export function ReviewPage({ test }: { test: TestCard }) {
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-serif text-2xl font-semibold">{test.name}</h1>
+          <TestTitle test={test} />
           <p className="text-sm text-muted-foreground">
             {t(`tests.statuses.${test.status}`)}
             {test.author_id ? ` · ${t('tests.card.author', { name: nameOf(test.author_id) })}` : ''}

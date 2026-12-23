@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+
+import { useDefaultTeam } from './TeamSelect'
 
 const schema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -47,6 +49,9 @@ const EMPTY: Values = {
   primary_metric_id: '',
 }
 
+/** Без этого тест не отправить на проверку: кто заполняет руками, видит сразу. */
+const NEEDED_FOR_DESIGN = ['change', 'hypothesis', 'primary_metric_id'] as const
+
 function payloadOf(values: Values): TestIn {
   return {
     name: values.name.trim(),
@@ -61,7 +66,8 @@ function payloadOf(values: Values): TestIn {
 }
 
 /**
- * S7. Форма теста: «Сохранить в бэклог» или «Дальше: уточнения ассистента».
+ * S7. Форма теста руками: «Сохранить в бэклог» или «Дальше: уточнения ассистента».
+ * Обычный путь — разговор (`NewTestPage`), форма — для тех, кому так быстрее.
  *
  * Та же форма правит уже заведённый тест (`/tests/:testId/form`): поля те же, и
  * заводить второй экран ради кнопки «Сохранить» незачем.
@@ -76,11 +82,16 @@ export function TestFormPage() {
   const canManage = usePermission('tests.manage')
 
   const create = useCreateTest()
-  const update = useUpdateTest(testId ?? '')
+  // Тест создан, а перевести его в дизайн не вышло: повторное нажатие должно
+  // править его же, а не заводить второй с тем же названием.
+  const [createdId, setCreatedId] = useState<string | null>(null)
+  const savedId = testId ?? createdId
+  const update = useUpdateTest(savedId ?? '')
   const toDesign = useMoveTest('design')
 
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: EMPTY })
   const { reset } = form
+  const { errors } = form.formState
 
   useEffect(() => {
     const test = existing.data
@@ -97,37 +108,65 @@ export function TestFormPage() {
     })
   }, [existing.data, reset])
 
+  const defaultTeam = useDefaultTeam()
   useEffect(() => {
-    const firstTeam = teams.data?.teams?.[0]?.id
-    if (firstTeam && form.getValues('team_id') === '') form.setValue('team_id', firstTeam)
-  }, [teams.data, form])
+    if (defaultTeam && !form.formState.dirtyFields.team_id && !testId) {
+      form.setValue('team_id', defaultTeam)
+    }
+  }, [defaultTeam, form, testId])
 
   const failure = [create.error, update.error, toDesign.error].find(
     (error) => error instanceof ApiError,
   ) as ApiError | undefined
 
   async function save(values: Values): Promise<string | null> {
-    const saved = testId
+    const saved = savedId
       ? await update.mutateAsync(payloadOf(values)).catch(() => null)
       : await create.mutateAsync(payloadOf(values)).catch(() => null)
+    if (saved) setCreatedId(saved.id)
     return saved?.id ?? null
   }
 
   async function onBacklog(values: Values) {
     const id = await save(values)
-    if (id) void navigate('/tests')
+    if (id) void navigate(testId ? `/tests/${id}` : '/backlog')
+  }
+
+  /** Тест уже в дизайне: форма только сохраняется, переводить его некуда. */
+  async function onSave(values: Values) {
+    const id = await save(values)
+    if (id) void navigate(`/tests/${id}`)
   }
 
   async function onDesign(values: Values) {
+    const empty = NEEDED_FOR_DESIGN.filter((name) => values[name] === '')
+    if (empty.length > 0) {
+      empty.forEach((name) => form.setError(name, { type: 'required' }))
+      form.setFocus(empty[0]!)
+      return
+    }
     const id = await save(values)
     if (!id) return
-    // Статус меняет сервер: он же проверяет, что формы хватает (T2, T3).
     const moved = await toDesign.mutateAsync(id).catch(() => null)
     if (moved) void navigate(`/tests/${id}`)
   }
 
   const busy = create.isPending || update.isPending || toDesign.isPending
+  const inBacklog = !existing.data || existing.data.status === 'backlog'
   const readOnly = !canManage || (existing.data ? !existing.data.can_edit : false)
+
+  function fieldError(name: keyof Values) {
+    if (!errors[name]) return null
+    return (
+      <p id={`${name}-error`} className="text-xs text-destructive">
+        {t(`tests.form.errors.${name}`)}
+      </p>
+    )
+  }
+
+  function invalid(name: keyof Values) {
+    return errors[name] ? { 'aria-invalid': true, 'aria-describedby': `${name}-error` } : {}
+  }
 
   return (
     <div className="space-y-6 p-6">
@@ -141,7 +180,8 @@ export function TestFormPage() {
       <form className="max-w-2xl space-y-4">
         <div className="space-y-2">
           <Label htmlFor="name">{t('tests.form.name')}</Label>
-          <Input id="name" disabled={readOnly} {...form.register('name')} />
+          <Input id="name" disabled={readOnly} {...invalid('name')} {...form.register('name')} />
+          {fieldError('name')}
         </div>
 
         <div className="space-y-2">
@@ -162,12 +202,26 @@ export function TestFormPage() {
 
         <div className="space-y-2">
           <Label htmlFor="change">{t('tests.form.change')}</Label>
-          <Textarea id="change" rows={2} disabled={readOnly} {...form.register('change')} />
+          <Textarea
+            id="change"
+            rows={2}
+            disabled={readOnly}
+            {...invalid('change')}
+            {...form.register('change')}
+          />
+          {fieldError('change')}
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="hypothesis">{t('tests.form.hypothesis')}</Label>
-          <Textarea id="hypothesis" rows={2} disabled={readOnly} {...form.register('hypothesis')} />
+          <Textarea
+            id="hypothesis"
+            rows={2}
+            disabled={readOnly}
+            {...invalid('hypothesis')}
+            {...form.register('hypothesis')}
+          />
+          {fieldError('hypothesis')}
         </div>
 
         <div className="space-y-2">
@@ -176,6 +230,7 @@ export function TestFormPage() {
             id="primary_metric_id"
             className="h-9 w-full rounded-md border bg-background px-2 text-sm"
             disabled={readOnly}
+            {...invalid('primary_metric_id')}
             {...form.register('primary_metric_id')}
           >
             <option value="">{t('tests.form.noMetric')}</option>
@@ -187,6 +242,7 @@ export function TestFormPage() {
                 </option>
               ))}
           </select>
+          {fieldError('primary_metric_id')}
           {/* Метрики заводит аналитик (раздел 16): продакту — ссылка на каталог. */}
           <p className="text-xs text-muted-foreground">
             <Link to="/settings/metrics" className="underline">
@@ -227,7 +283,7 @@ export function TestFormPage() {
           <Textarea id="audience" rows={2} disabled={readOnly} {...form.register('audience')} />
         </div>
 
-        {readOnly ? null : (
+        {readOnly ? null : inBacklog ? (
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -241,6 +297,10 @@ export function TestFormPage() {
               {t('tests.form.toDesign')}
             </Button>
           </div>
+        ) : (
+          <Button type="button" disabled={busy} onClick={form.handleSubmit(onSave)}>
+            {t('tests.form.saveAndBack')}
+          </Button>
         )}
       </form>
     </div>

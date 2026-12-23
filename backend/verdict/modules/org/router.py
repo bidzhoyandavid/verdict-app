@@ -243,6 +243,7 @@ def _team_out(view: service.TeamView) -> TeamOut:
     return TeamOut(
         id=view.team.id,
         name=view.team.name,
+        key=view.team.key,
         description=view.team.description,
         member_count=view.member_count,
         approver_ids=view.approver_ids,
@@ -264,6 +265,7 @@ async def get_team(team_id: uuid.UUID, principal: ViewCompany, db: DbSession) ->
     return TeamDetailOut(
         id=team.id,
         name=team.name,
+        key=team.key,
         description=team.description,
         member_count=len(members),
         approver_ids=sorted(approver_ids, key=str),
@@ -287,6 +289,7 @@ async def create_team(body: TeamIn, principal: ManageTeams, db: DbSession) -> Te
         db,
         company_id=principal.company.id,
         name=body.name,
+        key=body.key,
         description=body.description,
         approver_ids=body.approver_ids,
         actor_id=principal.user.id,
@@ -295,6 +298,7 @@ async def create_team(body: TeamIn, principal: ManageTeams, db: DbSession) -> Te
     return TeamOut(
         id=team.id,
         name=team.name,
+        key=team.key,
         description=team.description,
         member_count=0,
         approver_ids=list(body.approver_ids),
@@ -310,6 +314,7 @@ async def update_team(
         company_id=principal.company.id,
         team_id=team_id,
         name=body.name,
+        key=body.key,
         description=body.description,
         approver_ids=body.approver_ids,
         actor_id=principal.user.id,

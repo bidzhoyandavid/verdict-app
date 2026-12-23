@@ -984,7 +984,9 @@ export interface paths {
         };
         /**
          * Board
-         * @description Канбан (S6): семь колонок со счётчиками, карточки внутри.
+         * @description Канбан (S6): колонки со счётчиками, карточки внутри.
+         *
+         *     Колонку «Бэклог» показывает отдельный раздел, а не доска.
          *
          *     `mine` — мои тесты, `waiting` — тесты, где следующий ход за мной (N2).
          */
@@ -1057,6 +1059,46 @@ export interface paths {
          * @description «Дальше: уточнения ассистента» (S7): бэклог → дизайн.
          */
         post: operations["start_design_api_v1_tests__test_id__design_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Idea
+         * @description Идея из бэклога не стоит теста: остаётся там с причиной.
+         */
+        post: operations["reject_idea_api_v1_tests__test_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/{test_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Idea
+         * @description Отклонённая идея снова в работе.
+         */
+        post: operations["restore_idea_api_v1_tests__test_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1764,6 +1806,26 @@ export interface paths {
         get: operations["stream_api_v1_tests__test_id__stream_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tests/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description «Новый тест» с разговора: тест в дизайне, рассказ — первая реплика, шаг — воркеру.
+         */
+        post: operations["start_api_v1_tests_start_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2506,10 +2568,18 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Code */
+            code: string | null;
             /** Name */
             name: string;
             status: components["schemas"]["TestStatus"];
             column: components["schemas"]["BoardColumn"];
+            /** Rejected At */
+            rejected_at: string | null;
+            /** Rejected Reason */
+            rejected_reason: string;
+            /** Change */
+            change: string;
             /**
              * Team Id
              * Format: uuid
@@ -2867,7 +2937,10 @@ export interface components {
         };
         /**
          * CompanyContext
-         * @description Чем занимается компания и особенности данных — контекст ассистента (A6).
+         * @description Контекст компании для ассистента (A6), по разделам.
+         *
+         *     Разделы, а не одно поле: человеку видно, о чём ещё рассказать, а модели — где
+         *     термины, а где правила. Все необязательные: заполняют постепенно.
          */
         CompanyContext: {
             /**
@@ -2876,10 +2949,40 @@ export interface components {
              */
             business: string;
             /**
+             * Audience
+             * @default
+             */
+            audience: string;
+            /**
+             * Funnel
+             * @default
+             */
+            funnel: string;
+            /**
+             * Goals
+             * @default
+             */
+            goals: string;
+            /**
+             * Glossary
+             * @default
+             */
+            glossary: string;
+            /**
              * Data Notes
              * @default
              */
             data_notes: string;
+            /**
+             * Test Rules
+             * @default
+             */
+            test_rules: string;
+            /**
+             * Seasonality
+             * @default
+             */
+            seasonality: string;
         };
         /**
          * CompanyTimezoneIn
@@ -3501,6 +3604,8 @@ export interface components {
              * Format: uuid
              */
             test_id: string;
+            /** Code */
+            code: string | null;
             /** Name */
             name: string;
             /**
@@ -4053,6 +4158,17 @@ export interface components {
             };
         };
         /**
+         * RejectIn
+         * @description Почему идею не берём. Пустую причину отклоняет сервис.
+         */
+        RejectIn: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /**
          * RenameIn
          * @description Переименование примера. SQL меняется версиями, а не правкой записи.
          */
@@ -4328,6 +4444,8 @@ export interface components {
              * Format: uuid
              */
             test_id: string;
+            /** Code */
+            code: string | null;
             /** Name */
             name: string;
             status: components["schemas"]["TestStatus"];
@@ -4368,6 +4486,17 @@ export interface components {
              */
             dialect: string;
         };
+        /**
+         * StartedOut
+         * @description «Новый тест»: куда вести человека — на экран этого теста.
+         */
+        StartedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** StopIn */
         StopIn: {
             reason: components["schemas"]["StopReason"];
@@ -4383,6 +4512,19 @@ export interface components {
          * @enum {string}
          */
         StopReason: "harm" | "not_needed" | "already_visible";
+        /**
+         * StoryIn
+         * @description «Новый тест»: идея своими словами. Остальное выяснит ассистент.
+         */
+        StoryIn: {
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Text */
+            text: string;
+        };
         /**
          * SubmitIn
          * @description «Отправить аналитику» (S8b). Без `reviewer_id` — в пул команды.
@@ -4405,6 +4547,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Key */
+            key: string;
             /** Description */
             description: string;
             /** Member Count */
@@ -4418,6 +4562,11 @@ export interface components {
         TeamIn: {
             /** Name */
             name: string;
+            /**
+             * Key
+             * @default
+             */
+            key: string;
             /**
              * Description
              * @default
@@ -4456,6 +4605,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Key */
+            key: string;
             /** Description */
             description: string;
             /** Member Count */
@@ -4467,6 +4618,8 @@ export interface components {
         TeamUpdateIn: {
             /** Name */
             name?: string | null;
+            /** Key */
+            key?: string | null;
             /** Description */
             description?: string | null;
             /** Approver Ids */
@@ -4521,10 +4674,16 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Code */
+            code: string | null;
             /** Name */
             name: string;
             status: components["schemas"]["TestStatus"];
             column: components["schemas"]["BoardColumn"];
+            /** Rejected At */
+            rejected_at: string | null;
+            /** Rejected Reason */
+            rejected_reason: string;
             /**
              * Team Id
              * Format: uuid
@@ -4551,6 +4710,8 @@ export interface components {
             waiting_days: number;
             /** Can Edit */
             can_edit: boolean;
+            /** Missing Form */
+            missing_form: string[];
             /** Missing Answers */
             missing_answers: string[];
             plan: components["schemas"]["PlanVersionOut"] | null;
@@ -6886,6 +7047,72 @@ export interface operations {
             };
         };
     };
+    reject_idea_api_v1_tests__test_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_idea_api_v1_tests__test_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     back_to_backlog_api_v1_tests__test_id__backlog_post: {
         parameters: {
             query?: never;
@@ -8166,6 +8393,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_tests_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedOut"];
                 };
             };
             /** @description Validation Error */
