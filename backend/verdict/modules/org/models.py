@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from verdict.core.db import Base, IdMixin, TimestampMixin
+from verdict.modules.org import team_key
 
 
 class CompanyStatus(StrEnum):
@@ -97,16 +98,24 @@ class User(IdMixin, TimestampMixin, Base):
     )
 
 
+def _default_key(context: Any) -> str:
+    return team_key.suggest(str(context.get_current_parameters()["name"]))
+
+
 class Team(IdMixin, TimestampMixin, Base):
     __tablename__ = "team"
 
     company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("company.id"))
     name: Mapped[str] = mapped_column(String(200))
+    # Сокращение для номеров тестов: GR → GR-001. Свободное подбирает сервис.
+    key: Mapped[str] = mapped_column(String(5), default=_default_key)
     # Описание передаётся ассистенту как контекст команды (S2b-1).
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     __table_args__ = (
         UniqueConstraint("id", "company_id", name="uq_team_id_company"),
+        UniqueConstraint("company_id", "key", name="uq_team_company_key"),
+        CheckConstraint(f"key ~ '{team_key.KEY_PATTERN}'", name="key"),
         Index("uq_team_company_name_lower", "company_id", func.lower(name), unique=True),
     )
 

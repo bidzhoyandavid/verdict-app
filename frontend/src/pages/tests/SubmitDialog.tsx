@@ -43,6 +43,15 @@ export function SubmitDialog({
   const fixed = review.fixed_reviewer_id
   const blockers = [
     ...(dirty ? [t('tests.submit.unsaved')] : []),
+    ...(test.missing_form.length > 0
+      ? [
+          t('tests.submit.missingForm', {
+            fields: test.missing_form
+              .map((name) => t(`tests.facts.${name === 'primary_metric_id' ? 'metric' : name}`))
+              .join(', '),
+          }),
+        ]
+      : []),
     ...(test.missing_answers.length > 0
       ? [
           t('tests.plan.missing', {

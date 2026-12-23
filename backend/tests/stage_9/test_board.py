@@ -2,8 +2,7 @@
 
 Красная — когда ход за кем-то дольше двух рабочих дней в поясе компании (тот
 же срок, что у напоминания 15.4). Идея, идущий тест и решение никого не ждут и
-не краснеют. Руками двигается только своя идея из бэклога в дизайн — и только
-с полной формой (S7).
+не краснеют. Руками двигается только своя идея из бэклога в дизайн.
 """
 
 from __future__ import annotations
@@ -67,11 +66,6 @@ async def test_only_the_author_moves_an_idea_into_design(api: AsyncClient, crew:
     )
     assert idea.status_code == 201, idea.text
     idea_id = idea.json()["id"]
-
-    # Без полной формы — отказ, по которому экран откроет форму.
-    response = await api.post(f"{API}/tests/{idea_id}/design", headers=csrf(api))
-    assert response.status_code == 409
-    assert response.json()["code"] == "test_form_incomplete"
 
     await sign_in(api, crew.first)
     response = await api.post(f"{API}/tests/{idea_id}/design", headers=csrf(api))

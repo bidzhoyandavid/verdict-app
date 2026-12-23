@@ -169,7 +169,7 @@ export class Journey {
 
     const page = await openPage(browser)
     await this.acceptInvite(page, this.product, 'Пётр Продакт')
-    await page.goto('/tests/new')
+    await page.goto('/tests/new/form')
     await page.getByLabel('Название').fill(this.name)
     await page.getByLabel('Команда').selectOption({ label: 'Рост' })
     await page.getByLabel('Что меняем').fill('Кнопка оплаты крупнее')

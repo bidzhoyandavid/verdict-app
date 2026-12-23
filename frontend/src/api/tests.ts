@@ -15,9 +15,8 @@ export type ColumnName = BoardColumn['column']
 
 export const TESTS_KEY = ['tests'] as const
 
-/** Порядок колонок канбана — screens-spec 0.3. */
-export const COLUMNS: ColumnName[] = [
-  'backlog',
+/** Порядок колонок канбана — screens-spec 0.3. Бэклог — отдельный раздел, не колонка. */
+export const COLUMNS: Exclude<ColumnName, 'backlog'>[] = [
   'design',
   'design_review',
   'development',
@@ -116,10 +115,37 @@ export function useDeleteTest() {
   })
 }
 
-/** Куда вести с карточки канбана: дизайн ведётся на S8, форма — на S7. */
-export function screenOf(card: Pick<Card, 'id' | 'status' | 'primary_metric_id'>): string {
-  if (card.status === 'backlog' && card.primary_metric_id === null) return `/tests/${card.id}/form`
-  return `/tests/${card.id}`
+export type StoryIn = Payload<'/api/v1/tests/start', 'post'>
+export type RejectIn = Payload<'/api/v1/tests/{test_id}/reject', 'post'>
+
+/** «Новый тест» с разговора: рассказ становится первой репликой чата (S7). */
+export function useStartTest() {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: StoryIn) =>
+      api<{ id: string }>('/tests/start', { method: 'POST', body: payload }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+export function useRejectIdea(testId: string) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: RejectIn) =>
+      api<TestCard>(`/tests/${testId}/reject`, { method: 'POST', body: payload }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
+}
+
+export function useRestoreIdea(testId: string) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<TestCard>(`/tests/${testId}/restore`, { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+  })
 }
 
 export type PlanIn = Payload<'/api/v1/tests/{test_id}/plan', 'patch'>

@@ -199,6 +199,14 @@ async def list_tests(
 
 
 # Имя без префикса test_ намеренно: иначе pytest и ruff считают функцию тестом.
+async def last_number(session: AsyncSession, *, company_id: uuid.UUID, prefix: str) -> int:
+    """Последний выданный номер. Удалённые тесты считаются: их номер не переиспользуют."""
+    stmt = select(func.max(Test.number)).where(
+        Test.company_id == company_id, Test.code_prefix == prefix
+    )
+    return await session.scalar(stmt) or 0
+
+
 async def name_taken(
     session: AsyncSession,
     *,

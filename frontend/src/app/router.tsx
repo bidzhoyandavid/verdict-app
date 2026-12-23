@@ -16,7 +16,9 @@ import { QueriesPage } from '@/pages/queries/QueriesPage'
 import { MembersPage } from '@/pages/members/MembersPage'
 import { TeamPage } from '@/pages/members/TeamPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
+import { BacklogPage } from '@/pages/tests/BacklogPage'
 import { BoardPage } from '@/pages/tests/BoardPage'
+import { NewTestPage } from '@/pages/tests/NewTestPage'
 import { TestFormPage } from '@/pages/tests/TestFormPage'
 import { TestPage } from '@/pages/tests/TestPage'
 
@@ -46,7 +48,9 @@ export const routes: RouteObject[] = [
           { path: '/settings/queries', element: <QueriesPage /> },
           // Экраны этапа 4: канбан (S6), форма (S7) и дизайн (S8).
           { path: '/tests', element: <BoardPage /> },
-          { path: '/tests/new', element: <TestFormPage /> },
+          { path: '/backlog', element: <BacklogPage /> },
+          { path: '/tests/new', element: <NewTestPage /> },
+          { path: '/tests/new/form', element: <TestFormPage /> },
           // Дизайн (S8) или проверка (S9): решают статус теста и кто смотрит.
           { path: '/tests/:testId', element: <TestPage /> },
           { path: '/tests/:testId/form', element: <TestFormPage /> },

@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/alert'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { TestCode } from '@/pages/tests/TestTitle'
 
 const SELECT = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 
@@ -181,6 +182,7 @@ function Row({ row, team, metric }: { row: HistoryRow; team: string; metric: str
   return (
     <tr className="border-t align-top">
       <td className="px-2 py-2">
+        {row.code ? <TestCode code={row.code} /> : null}
         <Link to={`/tests/${row.test_id}`} className="font-medium hover:underline">
           {row.name}
         </Link>

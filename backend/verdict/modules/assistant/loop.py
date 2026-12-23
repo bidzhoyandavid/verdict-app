@@ -166,7 +166,7 @@ async def run(
         if question is not None:
             # Вопрос записывается последним: сначала в переписке видно, что
             # ассистент успел посмотреть, и только потом — о чём он спросил.
-            text = str(question.input.get("question", "")).strip()
+            text = _question_text(response.text, str(question.input.get("question", "")))
             await tests.add_message(
                 session,
                 company_id=context.company_id,
@@ -198,6 +198,15 @@ async def run(
     return RunResult(
         outcome=Outcome.STEP_LIMIT, steps=limits.max_steps, tool_calls=called, tokens=spent
     )
+
+
+def _question_text(preamble: str, question: str) -> str:
+    """Что увидит человек. Экран прячет текст рядом с вызовами инструментов, поэтому
+    сказанное перед вопросом переносится в него — но не повтор самого вопроса."""
+    preamble, question = preamble.strip(), question.strip()
+    if not preamble or preamble.endswith("?") or question in preamble:
+        return question or preamble
+    return f"{preamble}\n\n{question}"
 
 
 async def _run_tools(

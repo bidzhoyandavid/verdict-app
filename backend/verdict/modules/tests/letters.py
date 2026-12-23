@@ -349,7 +349,7 @@ async def _send(
             test_id=test.id,
             kind=kind,
             payload={
-                "test_name": test.name,
+                "test_name": test.title,
                 "actor_name": (actor.name or actor.email) if actor else None,
                 **(payload or {}),
             },

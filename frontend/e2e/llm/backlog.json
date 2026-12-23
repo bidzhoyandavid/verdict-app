@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {
+      "response": {
+        "model": "e2e-model",
+        "stop_reason": "tool_use",
+        "content": [
+          { "type": "text", "text": "Запишу гипотезу." },
+          {
+            "type": "tool_use",
+            "id": "idea_form",
+            "name": "update_test_form",
+            "input": { "hypothesis": "Короткий онбординг доводит до заказа больше людей" }
+          }
+        ],
+        "usage": { "input_tokens": 1500, "output_tokens": 60 }
+      }
+    },
+    {
+      "response": {
+        "model": "e2e-model",
+        "stop_reason": "end_turn",
+        "content": [
+          {
+            "type": "text",
+            "text": "Идею стоит проверить: онбординг видят все новые пользователи. Нажмите «Сделать тестом»."
+          }
+        ],
+        "usage": { "input_tokens": 1700, "output_tokens": 70 }
+      }
+    }
+  ]
+}

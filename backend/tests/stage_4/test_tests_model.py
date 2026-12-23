@@ -108,20 +108,21 @@ async def test_backlog_needs_only_a_name(db: AsyncSession, make_company: MakeCom
     assert test.primary_metric_id is None
 
 
-async def test_design_needs_the_whole_form(db: AsyncSession, make_company: MakeCompany) -> None:
+async def test_design_starts_without_the_form(db: AsyncSession, make_company: MakeCompany) -> None:
+    """Форму собирает разговор с ассистентом; полной она нужна к отправке на проверку."""
     created = await make_company()
     team_id = await make_team(db, created.company.id, created.owner.id)
 
-    with pytest.raises(ConflictError) as failure:
-        await tests.create_test(
-            db,
-            company_id=created.company.id,
-            actor_id=created.owner.id,
-            draft=NewTest(name="Без гипотезы", team_id=team_id),
-            status=Status.DESIGN,
-        )
+    test = await tests.create_test(
+        db,
+        company_id=created.company.id,
+        actor_id=created.owner.id,
+        draft=NewTest(name="Без гипотезы", team_id=team_id),
+        status=Status.DESIGN,
+    )
 
-    assert failure.value.code == "test_form_incomplete"
+    assert test.status == Status.DESIGN
+    assert tests.missing_form(test) == ["change", "hypothesis", "primary_metric_id"]
 
 
 async def test_start_design_moves_from_backlog(db: AsyncSession, make_company: MakeCompany) -> None:
@@ -147,7 +148,7 @@ async def test_start_design_moves_from_backlog(db: AsyncSession, make_company: M
     assert entry.details["to"] == "design"
 
 
-async def test_start_design_refuses_without_metric(
+async def test_an_idea_without_a_metric_becomes_a_test(
     db: AsyncSession, make_company: MakeCompany
 ) -> None:
     created = await make_company()
@@ -160,12 +161,12 @@ async def test_start_design_refuses_without_metric(
     )
     await db.commit()
 
-    with pytest.raises(ConflictError) as failure:
-        await tests.start_design(
-            db, company_id=created.company.id, actor_id=created.owner.id, test_id=test.id
-        )
+    moved = await tests.start_design(
+        db, company_id=created.company.id, actor_id=created.owner.id, test_id=test.id
+    )
 
-    assert failure.value.code == "test_form_incomplete"
+    assert moved.status == Status.DESIGN
+    assert tests.missing_form(moved) == ["primary_metric_id"]
 
 
 async def test_only_author_works_on_the_design(db: AsyncSession, make_company: MakeCompany) -> None:

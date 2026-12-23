@@ -106,6 +106,7 @@ export function apiError(status: number, code: string, message: string): StubRes
 export const TEAM = {
   id: '33333333-3333-7333-8333-333333333333',
   name: 'Growth',
+  key: 'GR',
   description: 'Рост выручки',
   member_count: 2,
   approver_ids: ['44444444-4444-7444-8444-444444444444'],
@@ -371,7 +372,11 @@ export const TEST_ID = 'bbbbbbbb-bbbb-7bbb-8bbb-bbbbbbbbbbbb'
 /** Карточка канбана (S6): тест в дизайне у вошедшего. */
 export const TEST_CARD = {
   id: TEST_ID,
+  code: 'GR-001',
   name: 'Зелёная кнопка оплаты',
+  change: 'Кнопка оплаты становится зелёной',
+  rejected_at: null,
+  rejected_reason: '',
   status: 'design',
   column: 'design',
   team_id: TEAM.id,
@@ -387,10 +392,11 @@ export const TEST_CARD = {
   status_changed_at: '2026-12-18T10:00:00Z',
 }
 
-/** Тест в бэклоге без метрики: с карточки ведёт в форму, а не в дизайн. */
+/** Идея в бэклоге: номера ещё нет, метрика не выбрана. */
 export const IDEA_CARD = {
   ...TEST_CARD,
   id: 'cccccccc-cccc-7ccc-8ccc-cccccccccccc',
+  code: null,
   name: 'Идея про онбординг',
   status: 'backlog',
   column: 'backlog',
@@ -428,11 +434,11 @@ export function board(
 
 export const TEST_DETAIL = {
   ...TEST_CARD,
-  change: 'Кнопка оплаты становится зелёной',
   hypothesis: 'Зелёная заметнее, заказов больше',
   audience: 'Все пользователи',
   can_edit: true,
   review_taken_at: null,
+  missing_form: [],
   missing_answers: ['expected_effect', 'randomization_unit'],
   plan: null,
   plan_versions: 0,

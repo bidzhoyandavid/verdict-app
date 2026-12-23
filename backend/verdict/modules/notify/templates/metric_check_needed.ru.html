@@ -2,9 +2,9 @@
 {% block content %}
   <p>Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!</p>
   {% if reason == 'proposed' %}
-  <p>{{ actor_name or 'Коллега' }} предложил(а) метрику «{{ metric_name }}» в каталог. Проверьте описание и примите её или отклоните.</p>
+  <p>В каталог предложена метрика «{{ metric_name }}».{% if actor_name %} Автор: {{ actor_name }}.{% endif %} Проверьте описание и примите её или отклоните.</p>
   {% else %}
-  <p>У метрики «{{ metric_name }}» новая версия SQL{% if actor_name %} от {{ actor_name }}{% endif %}. Она не проверена: тесты с этой метрикой не посчитают по ней, пока аналитик её не проверит.</p>
+  <p>У метрики «{{ metric_name }}» новая версия SQL.{% if actor_name %} Автор версии: {{ actor_name }}.{% endif %} Она не проверена: тесты с этой метрикой не посчитают по ней, пока аналитик её не проверит.</p>
   {% endif %}
   {% with label = 'Открыть метрику' %}{% include "_button.html" %}{% endwith %}
 {% endblock %}

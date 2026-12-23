@@ -231,6 +231,42 @@ describe('[stage2] хранилище данных (S3)', () => {
     )
   })
 
+  it('объёмы правят в гигабайтах, а хранятся байты', async () => {
+    const calls = stubApi({
+      ...WAREHOUSE_ROUTES,
+      'PUT /api/v1/warehouse/limits': { status: 200, body: { timeout_seconds: 30 } },
+    })
+    const user = userEvent.setup()
+    renderApp({ path: '/settings/connections' })
+
+    const scanned = await screen.findByLabelText('Максимум прочитанных данных, ГБ')
+    expect(scanned).toHaveValue('20')
+    await user.clear(scanned)
+    await user.type(scanned, '1,5')
+    await user.click(screen.getByRole('button', { name: 'Сохранить лимиты' }))
+
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+        max_scanned_bytes: 1.5 * 1024 ** 3,
+      }),
+    )
+  })
+
+  it('датасет BigQuery необязателен, и форма объясняет, зачем он', async () => {
+    stubApi(WAREHOUSE_ROUTES)
+    const user = userEvent.setup()
+    renderApp({ path: '/settings/connections' })
+
+    await user.click(await screen.findByRole('button', { name: 'Добавить подключение' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.selectOptions(within(dialog).getByLabelText('Драйвер'), 'bigquery')
+
+    expect(within(dialog).getByLabelText('ID проекта Google Cloud')).toBeInTheDocument()
+    const dataset = within(dialog).getByLabelText('Датасет по умолчанию (необязательно)')
+    expect(dataset).not.toBeRequired()
+    expect(dataset).toHaveAccessibleDescription(/таблицы без датасета/)
+  })
+
   it('продакт видит подключения и лимиты, но ничего не меняет', async () => {
     stubApi({
       ...WAREHOUSE_ROUTES,

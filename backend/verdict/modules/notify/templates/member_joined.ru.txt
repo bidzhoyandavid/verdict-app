@@ -1,5 +1,5 @@
 Здравствуйте{% if user_name %}, {{ user_name }}{% endif %}!
 
-{{ member_name }} ({{ member_email }}) принял приглашение и вошёл в Verdict — компания «{{ company_name }}», роль — {{ role_name }}.
+Приглашение принято, новый участник в Verdict: {{ member_name }} ({{ member_email }}), компания «{{ company_name }}», роль — {{ role_name }}.
 
 Участники компании: {{ link }}

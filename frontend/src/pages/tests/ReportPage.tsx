@@ -27,6 +27,7 @@ import { ChatPanel } from './ChatPanel'
 import { ConclusionPanel } from './ConclusionPanel'
 import { DecisionPanel } from './DecisionPanel'
 import { TestRecord } from './TestRecord'
+import { TestTitle } from './TestTitle'
 
 type Mode = 'team' | 'detailed'
 
@@ -54,7 +55,7 @@ export function ReportPage({ test }: { test: TestCard }) {
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-serif text-2xl font-semibold">{test.name}</h1>
+          <TestTitle test={test} />
           <p className="text-sm text-muted-foreground">{t(`tests.statuses.${test.status}`)}</p>
         </div>
         <fieldset className="flex gap-2">

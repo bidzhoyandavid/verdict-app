@@ -76,11 +76,12 @@ export function useSaveMetric(metricId?: string) {
   })
 }
 
-export function useAddVersion(metricId: string) {
+/** Метрика — в вызове, а не в хуке: у новой id появляется только после сохранения. */
+export function useAddVersion() {
   const api = useApi()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: SqlVersionIn) =>
+    mutationFn: ({ metricId, body }: { metricId: string; body: SqlVersionIn }) =>
       api<MetricVersion>(`/catalog/metrics/${metricId}/versions`, { method: 'POST', body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: METRICS_KEY }),
   })

@@ -152,6 +152,15 @@ async def get_team(
     return await session.scalar(stmt)
 
 
+async def lock_team(
+    session: AsyncSession, *, company_id: uuid.UUID, team_id: uuid.UUID
+) -> Team | None:
+    stmt = select(Team).where(Team.company_id == company_id, Team.id == team_id)
+    return (
+        await session.scalars(stmt.with_for_update().execution_options(populate_existing=True))
+    ).one_or_none()
+
+
 async def team_name_taken(
     session: AsyncSession, *, company_id: uuid.UUID, name: str, exclude: uuid.UUID | None = None
 ) -> bool:

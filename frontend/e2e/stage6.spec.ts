@@ -93,7 +93,7 @@ test.describe('@stage6 разработка и тест идёт', () => {
 
   /** Продакт заполняет план и отправляет аналитику — тем же путём, что на этапе 5. */
   async function design(page: Page, name: string) {
-    await page.goto('/tests/new')
+    await page.goto('/tests/new/form')
     await page.getByLabel('Название').fill(name)
     await page.getByLabel('Команда').selectOption({ label: 'Рост' })
     await page.getByLabel('Что меняем').fill('Подсказки сопутствующих товаров')

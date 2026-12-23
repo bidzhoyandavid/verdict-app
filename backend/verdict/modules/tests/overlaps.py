@@ -76,7 +76,7 @@ def find(planned: Test, running: list[Test]) -> list[Overlap]:
         found.append(
             Overlap(
                 test_id=other.id,
-                name=other.name,
+                name=other.title,
                 status=other.status,
                 reasons=reasons,
                 level=level,

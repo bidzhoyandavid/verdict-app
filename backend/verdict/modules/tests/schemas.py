@@ -15,7 +15,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Any
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from verdict.modules.tests.models import (
     BoardColumn,
@@ -100,6 +100,26 @@ class TestIn(BaseModel):
     primary_metric_id: uuid.UUID | None = None
 
 
+class StoryIn(BaseModel):
+    """«Новый тест»: идея своими словами. Остальное выяснит ассистент."""
+
+    team_id: uuid.UUID
+    text: str = Field(min_length=1, max_length=8000)
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("empty story")
+        return value.strip()
+
+
+class RejectIn(BaseModel):
+    """Почему идею не берём. Пустую причину отклоняет сервис."""
+
+    reason: str = Text
+
+
 class BacklogIn(BaseModel):
     """«+ Идея в бэклог» (S6): название и пара слов, остальное потом."""
 
@@ -126,9 +146,14 @@ class CardOut(BaseModel):
     """Карточка канбана (S6)."""
 
     id: uuid.UUID
+    code: str | None
     name: str
     status: TestStatus
     column: BoardColumn
+    # Идея отклонена: раздел «Бэклог» показывает её отдельно, с причиной.
+    rejected_at: datetime | None
+    rejected_reason: str
+    change: str
     team_id: uuid.UUID
     author_id: uuid.UUID | None
     reviewer_id: uuid.UUID | None
@@ -224,6 +249,7 @@ class SimilarOut(BaseModel):
     """Похожий прошлый тест (H2–H4): подсказка, не значение для плана."""
 
     test_id: uuid.UUID
+    code: str | None
     name: str
     status: TestStatus
     change: str
@@ -238,9 +264,13 @@ class TestOut(BaseModel):
     """Экран теста (S7, S8): сам тест и его нынешний план."""
 
     id: uuid.UUID
+    # Номер GR-001; у идеи, которая ещё не была тестом, — пусто.
+    code: str | None
     name: str
     status: TestStatus
     column: BoardColumn
+    rejected_at: datetime | None
+    rejected_reason: str
     team_id: uuid.UUID
     change: str
     hypothesis: str
@@ -254,6 +284,8 @@ class TestOut(BaseModel):
     review_taken_at: datetime | None
     waiting_days: int
     can_edit: bool
+    # Чего нет в форме: без этого тест не отправить на проверку.
+    missing_form: list[str]
     missing_answers: list[str]
     plan: PlanVersionOut | None
     plan_versions: int
@@ -421,6 +453,26 @@ class BaselineSaveIn(BaseModel):
 class SavedExampleOut(BaseModel):
     example_id: uuid.UUID
     status: str
+
+
+def validate_form(form: dict[str, Any]) -> TestIn:
+    """Проверить форму, которую правит ассистент: ошибка — отказ с именем поля."""
+    from pydantic import ValidationError
+
+    from verdict.core.errors import ConflictError
+
+    try:
+        return TestIn.model_validate(form)
+    except ValidationError as error:
+        raise ConflictError(
+            "plan_field_invalid",
+            {
+                "errors": [
+                    {"field": ".".join(str(part) for part in item["loc"]), "code": item["type"]}
+                    for item in error.errors()
+                ][:10]
+            },
+        ) from error
 
 
 def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:

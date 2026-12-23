@@ -53,7 +53,7 @@ export function MembersPage() {
           {canManageTeams ? (
             <Button
               variant="outline"
-              onClick={() => setTeamDraft({ name: '', description: '', approverIds: [] })}
+              onClick={() => setTeamDraft({ name: '', key: '', description: '', approverIds: [] })}
             >
               {t('teams.create')}
             </Button>

@@ -36,8 +36,10 @@ from verdict.modules.warehouse.models import Driver
 register_messages(
     {
         "metric_name_taken": {
-            "ru": "Метрика с таким названием уже есть.",
-            "en": "A metric with this name already exists.",
+            "ru": "Метрика с таким названием уже есть. Найдите её в каталоге или выберите "
+            "другое название.",
+            "en": "A metric with this name already exists. Find it in the catalog or choose "
+            "another name.",
         },
         "example_title_taken": {
             "ru": "Пример с таким названием уже есть.",

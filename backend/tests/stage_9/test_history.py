@@ -154,6 +154,7 @@ def test_the_typical_lift_is_the_median_of_shipped_tests() -> None:
         )
         return HistoryRowOut(
             test_id=uuid.uuid4(),
+            code=None,
             name="x",
             team_id=uuid.uuid4(),
             primary_metric_id=None,

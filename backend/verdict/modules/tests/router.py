@@ -38,6 +38,7 @@ from verdict.modules.tests.schemas import (
     OverlapOut,
     PlanIn,
     PlanVersionOut,
+    RejectIn,
     SimilarOut,
     TestIn,
     TestOut,
@@ -55,9 +56,13 @@ def _card(
     turn = review.turn_of(test, changing=changing, confirming=confirming)
     return CardOut(
         id=test.id,
+        code=test.code,
         name=test.name,
         status=TestStatus(test.status),
         column=service.column_of(test),
+        rejected_at=test.rejected_at,
+        rejected_reason=test.rejected_reason,
+        change=test.change,
         team_id=test.team_id,
         author_id=test.author_id,
         reviewer_id=test.reviewer_id,
@@ -98,9 +103,12 @@ async def test_out(session: DbSession, principal: Principal, test: Test) -> Test
     versions = await service.list_plan_versions(session, company_id=company_id, test_id=test.id)
     return TestOut(
         id=test.id,
+        code=test.code,
         name=test.name,
         status=TestStatus(test.status),
         column=service.column_of(test),
+        rejected_at=test.rejected_at,
+        rejected_reason=test.rejected_reason,
         team_id=test.team_id,
         change=test.change,
         hypothesis=test.hypothesis,
@@ -116,8 +124,10 @@ async def test_out(session: DbSession, principal: Principal, test: Test) -> Test
         # смотрят (S8). Фронт по этому полю прячет поля формы, а не по роли.
         can_edit=(
             test.author_id == principal.user.id
+            and test.rejected_at is None
             and TestStatus(test.status) in service.DESIGN_STATUSES | {TestStatus.BACKLOG}
         ),
+        missing_form=service.missing_form(test),
         missing_answers=service.missing_answers(latest),
         plan=plan_out(latest) if latest else None,
         plan_versions=len(versions),
@@ -132,7 +142,9 @@ async def board(
     mine: bool = False,
     waiting: bool = False,
 ) -> BoardOut:
-    """Канбан (S6): семь колонок со счётчиками, карточки внутри.
+    """Канбан (S6): колонки со счётчиками, карточки внутри.
+
+    Колонку «Бэклог» показывает отдельный раздел, а не доска.
 
     `mine` — мои тесты, `waiting` — тесты, где следующий ход за мной (N2).
     """
@@ -250,6 +262,35 @@ async def start_design(test_id: uuid.UUID, session: DbSession, principal: Manage
     return await test_out(session, principal, test)
 
 
+@router.post("/{test_id}/reject", response_model=TestOut)
+async def reject_idea(
+    test_id: uuid.UUID, payload: RejectIn, session: DbSession, principal: ManageTests
+) -> TestOut:
+    """Идея из бэклога не стоит теста: остаётся там с причиной."""
+    test = await service.reject_idea(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        test_id=test_id,
+        reason=payload.reason,
+    )
+    await session.commit()
+    return await test_out(session, principal, test)
+
+
+@router.post("/{test_id}/restore", response_model=TestOut)
+async def restore_idea(test_id: uuid.UUID, session: DbSession, principal: ManageTests) -> TestOut:
+    """Отклонённая идея снова в работе."""
+    test = await service.restore_idea(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        test_id=test_id,
+    )
+    await session.commit()
+    return await test_out(session, principal, test)
+
+
 @router.post("/{test_id}/backlog", response_model=TestOut)
 async def back_to_backlog(
     test_id: uuid.UUID, session: DbSession, principal: ManageTests
@@ -340,6 +381,7 @@ async def similar(test_id: uuid.UUID, session: DbSession, principal: ViewTests) 
     return [
         SimilarOut(
             test_id=item.test.id,
+            code=item.test.code,
             name=item.test.name,
             status=TestStatus(item.test.status),
             change=item.test.change,

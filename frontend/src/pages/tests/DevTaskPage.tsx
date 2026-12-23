@@ -13,6 +13,7 @@ import { ChatPanel } from './ChatPanel'
 import { DevTaskPanel, hasTaskEdits, type TaskEdits } from './DevTaskPanel'
 import { LaunchDialog } from './LaunchDialog'
 import { ChangeDatesDialog } from './RunDialogs'
+import { TestTitle } from './TestTitle'
 
 /** S16. Задача на разработку: дизайн одобрен, тест ещё не запущен. */
 export function DevTaskPage({ test }: { test: TestCard }) {
@@ -33,7 +34,7 @@ export function DevTaskPage({ test }: { test: TestCard }) {
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-serif text-2xl font-semibold">{test.name}</h1>
+          <TestTitle test={test} />
           <p className="text-sm text-muted-foreground">
             {t(`tests.statuses.${test.status}`)} ·{' '}
             {t('tests.waiting', { count: test.waiting_days })}

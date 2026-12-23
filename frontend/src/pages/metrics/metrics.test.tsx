@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
@@ -129,15 +129,66 @@ describe('[stage3] метрика: форма и проверка на данн�
     expect(saved?.body).toMatchObject({ sql: 'SELECT id AS unit_id, 1 AS value FROM shop.orders' })
   })
 
-  it('кнопка ассистента отключена до следующего этапа', async () => {
+  it('новая метрика сохраняется сразу с SQL из примера под её тип', async () => {
+    const calls = stubApi({
+      ...CATALOG_ROUTES,
+      'POST /api/v1/catalog/metrics': { status: 201, body: METRIC_CARD },
+      [`POST /api/v1/catalog/metrics/${METRIC.id}/versions`]: { status: 201, body: VERSION },
+    })
+    const user = userEvent.setup()
+    renderApp({ path: '/settings/metrics' })
+
+    await user.click(await screen.findByRole('button', { name: 'Добавить метрику' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Название'), 'Средний чек')
+    await user.type(within(dialog).getByLabelText('Определение'), 'Выручка на заказ')
+    await user.selectOptions(within(dialog).getByLabelText('Тип'), 'ratio')
+    await user.click(within(dialog).getByRole('button', { name: 'Вставить пример' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const version = calls.find((call) => call.path.endsWith('/versions'))
+    expect(version?.body).toMatchObject({ sql: expect.stringContaining('AS denominator') })
+  })
+
+  it('SQL не принят — метрика не заводится второй раз', async () => {
+    const calls = stubApi({
+      ...CATALOG_ROUTES,
+      'POST /api/v1/catalog/metrics': { status: 201, body: METRIC_CARD },
+      [`PATCH /api/v1/catalog/metrics/${METRIC.id}`]: { status: 200, body: METRIC_CARD },
+      [`POST /api/v1/catalog/metrics/${METRIC.id}/versions`]: apiError(
+        400,
+        'sql_parse',
+        'Не удалось разобрать SQL.',
+      ),
+    })
+    const user = userEvent.setup()
+    renderApp({ path: '/settings/metrics' })
+
+    await user.click(await screen.findByRole('button', { name: 'Добавить метрику' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Название'), 'Конверсия')
+    await user.type(within(dialog).getByLabelText('Определение'), 'Доля')
+    await user.type(within(dialog).getByLabelText(/Эталонный SQL/), 'SELEC 1')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    expect(await within(dialog).findByText(/Метрика сохранена, а SQL — нет/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true))
+    expect(
+      calls.filter((call) => call.method === 'POST' && call.path.endsWith('/metrics')),
+    ).toHaveLength(1)
+  })
+
+  it('заглушки «Попросить ассистента» в карточке нет', async () => {
     stubApi(CATALOG_ROUTES)
     const user = userEvent.setup()
     renderApp({ path: '/settings/metrics' })
 
     const dialog = await openCard(user)
     expect(
-      within(dialog).getByRole('button', { name: 'Попросить ассистента написать SQL' }),
-    ).toBeDisabled()
+      within(dialog).queryByRole('button', { name: 'Попросить ассистента написать SQL' }),
+    ).not.toBeInTheDocument()
   })
 
   it('проверка идёт в два шага: оценка, затем агрегаты от воркера', async () => {
@@ -162,7 +213,7 @@ describe('[stage3] метрика: форма и проверка на данн�
     await user.click(within(dialog).getByRole('button', { name: 'Оценить и выполнить' }))
     expect(await within(dialog).findByText(/строк к прочтению: 5000/)).toBeInTheDocument()
     expect(await within(dialog).findByText(/Запрос выполнен/)).toBeInTheDocument()
-    expect(within(dialog).getByText('Единиц: 5000')).toBeInTheDocument()
+    expect(within(dialog).getByText('Единиц: 5 000')).toBeInTheDocument()
   })
 
   it('выше лимита компании проверка ждёт человека с правом', async () => {

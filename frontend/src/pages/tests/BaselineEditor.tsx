@@ -21,6 +21,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { formatBytes } from '@/lib/numbers'
 
 import { shortNumber } from './ChangeTable'
 
@@ -140,7 +141,7 @@ function Field({
 
 /** Последний запрос аналитика: цена, ход, агрегаты и что с ними сделать. */
 function Run({ test, run }: { test: TestCard; run: BaselineRun }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const canConfirm = usePermission('query.confirm')
   const confirm = useBaselineDecision(test.id, 'confirm')
   const refuse = useBaselineDecision(test.id, 'refuse')
@@ -164,7 +165,7 @@ function Run({ test, run }: { test: TestCard; run: BaselineRun }) {
       <p className="text-xs text-muted-foreground">
         {t('tests.baseline.scanned', { rows: run.estimate_rows ?? '—' })}
         {run.estimate_bytes
-          ? ` · ${t('metrics.estimateBytes', { count: run.estimate_bytes })}`
+          ? ` · ${t('metrics.estimateBytes', { size: formatBytes(run.estimate_bytes, i18n.language) })}`
           : ''}
       </p>
 

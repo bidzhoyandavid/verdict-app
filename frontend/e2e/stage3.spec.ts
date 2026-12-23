@@ -128,10 +128,6 @@ test.describe('@stage3 каталог метрик и библиотека за�
     await main.getByRole('button', { name: 'Открыть' }).click()
     const card = page.getByRole('dialog')
     await card.getByLabel('Эталонный SQL').fill(METRIC_SQL)
-    // Ассистент пишет SQL только с этапа 4: кнопка на месте и отключена.
-    await expect(
-      card.getByRole('button', { name: 'Попросить ассистента написать SQL' }),
-    ).toBeDisabled()
     await card.getByRole('button', { name: 'Сохранить версию SQL' }).click()
 
     // Параметры периода сервер разобрал из текста запроса сам.

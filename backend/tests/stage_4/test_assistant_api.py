@@ -24,6 +24,7 @@ from verdict.modules.llm.schemas import LLMResponse, TextBlock, Usage
 from verdict.modules.llm.service import LLMClient
 from verdict.modules.tests import service as tests
 from verdict.modules.tests.models import MessageRole
+from verdict.modules.tests.models import TestStatus as Status
 
 pytestmark = pytest.mark.stage_4
 
@@ -179,18 +180,17 @@ async def test_the_chat_of_another_company_is_not_found(
     assert response.status_code == 404
 
 
-async def test_the_assistant_refuses_a_test_outside_design(
-    api: AsyncClient, people: Fixture
+async def test_the_assistant_refuses_a_running_test(
+    api: AsyncClient, db: AsyncSession, people: Fixture
 ) -> None:
     await sign_in(api, people.product)
-    created = await api.post(
-        f"{API}/tests/backlog",
-        json={"name": "Идея в бэклоге", "team_id": str(people.team_id)},
-        headers=csrf(api),
-    )
+    created = await in_design(api, people)
+    test = await tests.get_test(db, company_id=people.company_id, test_id=uuid.UUID(created["id"]))
+    test.status = Status.RUNNING
+    await db.commit()
 
     response = await api.post(
-        f"{API}/tests/{created.json()['id']}/messages",
+        f"{API}/tests/{created['id']}/messages",
         json={"text": "Привет"},
         headers=csrf(api),
     )

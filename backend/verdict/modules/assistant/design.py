@@ -30,7 +30,8 @@ from verdict.modules.catalog import service as catalog
 from verdict.modules.catalog.models import Metric
 from verdict.modules.llm.schemas import ToolSpec
 from verdict.modules.tests import service as tests
-from verdict.modules.tests.models import Test, TestStatus
+from verdict.modules.tests.models import Platform, Test, TestStatus
+from verdict.modules.tests.schemas import PlanDoc
 from verdict.modules.warehouse import runner
 from verdict.modules.warehouse import service as warehouse
 from verdict.modules.warehouse.models import Connection, Driver, QuerySource
@@ -43,6 +44,15 @@ MAX_TABLES = 10
 def build(test: Test, *, settings: Settings) -> ToolBox:
     """Набор под статус: в дизайне план пишут, на проверке — предлагают (R3), после
     одобрения план закрыт, и пишется только задача на разработку (S16)."""
+    if TestStatus(test.status) is TestStatus.BACKLOG:
+        # Идея: обсудить, стоит ли она теста. Плана и запросов к витрине ещё нет.
+        return ToolBox(
+            [
+                _tool(SEARCH_METRICS, search_metrics),
+                _tool(FIND_SIMILAR_TESTS, find_similar_tests),
+                _tool(UPDATE_TEST_FORM, update_test_form),
+            ]
+        )
     if TestStatus(test.status) is TestStatus.APPROVED:
         return ToolBox(
             [
@@ -61,6 +71,7 @@ def build(test: Test, *, settings: Settings) -> ToolBox:
         _tool(COMPUTE_POWER, compute_power),
     ]
     if TestStatus(test.status) in tests.DESIGN_STATUSES:
+        tools.append(_tool(UPDATE_TEST_FORM, update_test_form))
         tools.append(_tool(UPDATE_PLAN_FIELD, update_plan_field))
     elif TestStatus(test.status) is TestStatus.DESIGN_REVIEW:
         tools.append(_tool(PROPOSE_PLAN_CHANGE, propose_plan_change))
@@ -145,7 +156,8 @@ SEARCH_METRICS = ToolSpec(
     name="search_metrics",
     description=(
         "Search the company's metric catalog by name, alias or definition. "
-        "Metrics for a test plan come from here: never invent one."
+        "Metrics for a test plan come from here: never invent one. When nothing matches, the "
+        "answer is the whole catalog: choose from it."
     ),
     input_schema={
         "type": "object",
@@ -161,6 +173,9 @@ async def search_metrics(
     found = await catalog.search_metrics(
         session, company_id=context.company_id, query=str(arguments.get("query", ""))
     )
+    if not found:
+        # Синонимов поиск не знает («покупка» и «заказ»), а модель их понимает.
+        found = await catalog.search_metrics(session, company_id=context.company_id, query="")
     return _text(
         [
             {
@@ -414,16 +429,67 @@ async def compute_power(
     )
 
 
-UPDATE_PLAN_FIELD = ToolSpec(
-    name="update_plan_field",
+UPDATE_TEST_FORM = ToolSpec(
+    name="update_test_form",
     description=(
-        "Write a field of the test plan draft, or an answer to a required question. "
-        "Every write creates the next plan version. Write only what the person confirmed."
+        "Fill in what the test is about: name, change, hypothesis, audience, platform, desired "
+        "start and the primary metric. Send only the fields you know; the rest stay as they are. "
+        "primary_metric_id is an id returned by search_metrics."
     ),
     input_schema={
         "type": "object",
         "properties": {
-            "field": {"type": "string"},
+            "name": {"type": "string", "description": "Short name, up to 60 characters."},
+            "change": {"type": "string", "description": "What changes for the user."},
+            "hypothesis": {"type": "string", "description": "What we expect and why."},
+            "audience": {"type": "string"},
+            "platform": {"type": "string", "enum": [platform.value for platform in Platform]},
+            "planned_start": {"type": "string", "description": "YYYY-MM-DD"},
+            "primary_metric_id": {"type": "string"},
+        },
+    },
+)
+
+FORM_FIELDS = frozenset(UPDATE_TEST_FORM.input_schema["properties"])
+
+
+async def update_test_form(
+    session: AsyncSession, context: ToolCallContext, arguments: dict[str, Any]
+) -> str:
+    fields = {name: value for name, value in arguments.items() if name in FORM_FIELDS}
+    if not fields:
+        raise ConflictError("plan_field_required")
+    test = await tests.patch_form(
+        session,
+        company_id=context.company_id,
+        actor_id=context.actor_id,
+        test_id=context.test_id,
+        fields=fields,
+    )
+    return _text(
+        {
+            "saved": sorted(fields),
+            "missing_form": tests.missing_form(test),
+            "missing_for_estimate": await tests.estimate_gaps(session, test=test),
+        }
+    )
+
+
+UPDATE_PLAN_FIELD = ToolSpec(
+    name="update_plan_field",
+    description=(
+        "Write a field of the test plan draft, or an answer to a required question. "
+        "Every write creates the next plan version. Write what the person said, or a default you "
+        "tell them about. Shares and effects are fractions: 8% is 0.08, +5% relative is 0.05. "
+        "missing_for_estimate in the answer lists what the estimate still needs."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "field": {
+                "type": "string",
+                "enum": sorted({*PlanDoc.model_fields, *tests.REQUIRED_ANSWERS}),
+            },
             "value": {
                 "description": "The value: text, number, boolean or a list.",
                 "type": ["string", "number", "boolean", "array", "object", "null"],
@@ -434,13 +500,28 @@ UPDATE_PLAN_FIELD = ToolSpec(
 )
 
 
+def _plain_answer(field: str, value: Any, *, locale: str) -> Any:
+    """Ответ в том виде, в каком его читают экран и расчёт.
+
+    Модель пишет варианты списком с описаниями, а «исключений нет» — пустым
+    списком: первое не число, второе код счёл бы ответом, которого не дали.
+    """
+    if not isinstance(value, list):
+        return value
+    if field == "variants":
+        return len(value)
+    if field in ("guardrails", "exclusions"):
+        return "; ".join(str(item) for item in value) or ("нет" if locale == "ru" else "none")
+    return value
+
+
 async def update_plan_field(
     session: AsyncSession, context: ToolCallContext, arguments: dict[str, Any]
 ) -> str:
     field = str(arguments.get("field", "")).strip()
     if not field:
         raise ConflictError("plan_field_required")
-    value = arguments.get("value")
+    value = _plain_answer(field, arguments.get("value"), locale=context.locale)
 
     # Ответ на обязательный вопрос — не поле плана: по нему проверяется, можно
     # ли отправлять тест на проверку (T3), и живёт он в `answers`.
@@ -470,6 +551,8 @@ async def update_plan_field(
         saved["estimate_error"] = error.code
     else:
         saved["estimate"] = version.estimate or None
+    test = await tests.get_test(session, company_id=context.company_id, test_id=context.test_id)
+    saved["missing_for_estimate"] = await tests.estimate_gaps(session, test=test)
     return _text(saved)
 
 

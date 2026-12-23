@@ -35,6 +35,28 @@ test.describe('@stage9 канбан, история и письма', () => {
     await journey.writePlan(browser)
   })
 
+  test('под приложением нет пустой прокрутки, колонки доски стоят в ряд', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 })
+    await journey.signIn(page, product)
+    await page.goto('/tests')
+
+    const columns = page.getByRole('main').getByRole('region')
+    await expect(columns).toHaveCount(6)
+    const tops = await columns.evaluateAll((items) =>
+      items.map((item) => Math.round(item.getBoundingClientRect().top)),
+    )
+    expect(new Set(tops).size).toBe(1)
+
+    // Экран дизайна длиннее окна: прокручивается он сам, а не страница под ним.
+    await page.getByRole('link', { name: NAME }).click()
+    await expect(page.getByRole('heading', { level: 1, name: NAME })).toBeVisible()
+    await expect(page.getByLabel('Единица рандомизации')).toBeVisible()
+    const extra = await page
+      .locator('html')
+      .evaluate((root) => root.scrollHeight - root.clientHeight)
+    expect(extra).toBeLessThanOrEqual(0)
+  })
+
   test('аналитик одобряет, продакт запускает и останавливает досрочно', async ({ browser }) => {
     await journey.launchAndStop(browser)
   })
@@ -54,24 +76,60 @@ test.describe('@stage9 канбан, история и письма', () => {
     await expect(page.getByRole('link', { name: NAME })).toBeVisible()
   })
 
-  test('продакт перетаскивает свою идею из бэклога в дизайн — открывается форма', async ({
+  test('идею обсуждают в бэклоге, отклоняют с причиной, возвращают и делают тестом', async ({
     page,
   }) => {
     await journey.signIn(page, product)
     await page.goto('/tests')
+    await page.getByRole('link', { name: 'Бэклог' }).click()
     await page.getByRole('button', { name: '+ Идея в бэклог' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Название').fill(IDEA)
-    await dialog.getByRole('button', { name: /Сохранить/ }).click()
-    await expect(page).toHaveURL(/\/tests\/[0-9a-f-]{36}\/form$/)
-    const formUrl = page.url()
+    await dialog.getByRole('button', { name: 'Сохранить' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: IDEA })).toBeVisible()
 
+    await page.getByLabel('Сообщение ассистенту').fill('Стоит ли это проверять?')
+    await page.getByRole('button', { name: 'Отправить', exact: true }).click()
+    await expect(page.getByText('Идею стоит проверить', { exact: false })).toBeVisible({
+      timeout: 60_000,
+    })
+    // Что понял ассистент, видно рядом без перезагрузки.
+    await expect(page.getByLabel('О чём тест')).toContainText('Короткий онбординг')
+
+    await page.getByRole('button', { name: 'Отклонить' }).click()
+    await page.getByRole('dialog').getByLabel('Причина').fill('Мало новых пользователей')
+    await page.getByRole('dialog').getByRole('button', { name: 'Отклонить' }).click()
+    await expect(page.getByText('Мало новых пользователей')).toBeVisible()
+
+    await page.goto('/backlog')
+    await page.getByRole('button', { name: 'Отклонённые · 1' }).click()
+    await page.getByRole('link', { name: IDEA }).click()
+    await page.getByRole('button', { name: 'Вернуть в бэклог' }).click()
+    await page.getByRole('button', { name: 'Сделать тестом' }).click()
+
+    // Номер появляется, когда идея стала тестом.
+    await expect(page.getByText('RS-002')).toBeVisible()
     await page.goto('/tests')
-    const backlog = page.getByRole('region', { name: 'Бэклог' })
-    const card = backlog.locator('[draggable="true"]', { hasText: IDEA })
-    await card.dragTo(page.getByRole('region', { name: 'Дизайн', exact: true }))
-    // Форма идеи не заполнена — в дизайн без неё не пускают, открывается она.
-    await expect(page).toHaveURL(formUrl)
+    const design = page.getByRole('region', { name: 'Дизайн', exact: true })
+    await expect(design.getByRole('link', { name: IDEA })).toBeVisible()
+    await expect(design.getByText('RS-002')).toBeVisible()
+  })
+
+  test('новый тест начинается с рассказа, план заполняет ассистент', async ({ page }) => {
+    await journey.signIn(page, product)
+    await page.goto('/tests')
+    await page.getByRole('link', { name: '+ Новый тест' }).click()
+    await expect(page.getByLabel('Команда')).not.toHaveValue('')
+    await page.getByLabel('Что хотите проверить?').fill('Хотим показать доставку в карточке')
+    await page.getByRole('button', { name: 'Обсудить с ассистентом' }).click()
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Хотим показать доставку в карточке' }),
+    ).toBeVisible()
+    await expect(page.getByText('делим по пользователям', { exact: false })).toBeVisible({
+      timeout: 60_000,
+    })
+    await expect(page.getByLabel('Единица рандомизации')).toHaveValue('user')
   })
 
   test('вывод проверяет аналитик из «Ждут меня», продакт решает', async ({ browser }) => {

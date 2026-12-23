@@ -509,7 +509,5 @@ async def test_analyst_edits_company_context(api: AsyncClient, org_fixture: Fixt
     read = await call(api, "GET", "/company")
 
     assert saved.status_code == 200
-    assert read.json()["context"] == {
-        "business": "Каршеринг",
-        "data_notes": "События в ClickHouse",
-    }
+    filled = {name: text for name, text in read.json()["context"].items() if text}
+    assert filled == {"business": "Каршеринг", "data_notes": "События в ClickHouse"}

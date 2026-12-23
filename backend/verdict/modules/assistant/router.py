@@ -22,7 +22,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.modules.assistant import conversation, service, tasks
-from verdict.modules.assistant.schemas import ChatOut, MessageIn, MessageOut
+from verdict.modules.assistant.schemas import ChatOut, MessageIn, MessageOut, StartedOut
 from verdict.modules.auth.deps import DbSession
 from verdict.modules.auth.service import Principal
 from verdict.modules.llm import service as llm
@@ -31,11 +31,15 @@ from verdict.modules.org.permissions import Permission
 from verdict.modules.tests import service as tests
 from verdict.modules.tests.deps import ViewTests, visible_test
 from verdict.modules.tests.models import Message
+from verdict.modules.tests.schemas import StoryIn
 
 # Переписка видна тем же, кому виден тест (раздел 16).
 router = APIRouter(
     prefix="/tests/{test_id}", tags=["assistant"], dependencies=[Depends(visible_test)]
 )
+
+# «Новый тест» — без теста в адресе: его ещё нет, проверять видимость нечего.
+start_router = APIRouter(prefix="/tests", tags=["assistant"])
 
 ManageTests = Annotated[Principal, Depends(requires(Permission.MANAGE_TESTS))]
 
@@ -55,6 +59,26 @@ def _message_out(message: Message) -> MessageOut:
         author_id=message.author_id,
         created_at=message.created_at,
     )
+
+
+@start_router.post("/start", response_model=StartedOut, status_code=status.HTTP_201_CREATED)
+async def start(payload: StoryIn, session: DbSession, principal: ManageTests) -> StartedOut:
+    """«Новый тест» с разговора: тест в дизайне, рассказ — первая реплика, шаг — воркеру."""
+    test = await service.start(
+        session,
+        company_id=principal.user.company_id,
+        actor_id=principal.user.id,
+        team_id=payload.team_id,
+        story=payload.text,
+    )
+    await session.commit()
+    await tasks.step_later(
+        company_id=principal.user.company_id,
+        test_id=test.id,
+        actor_id=principal.user.id,
+        locale=principal.user.locale,
+    )
+    return StartedOut(id=test.id)
 
 
 @router.get("/messages", response_model=ChatOut)

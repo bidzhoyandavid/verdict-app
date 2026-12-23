@@ -150,7 +150,7 @@ test.describe('@stage5 проверка дизайна', () => {
 
   test('продакт заполняет план и отправляет аналитику', async ({ page }) => {
     await acceptInvite(page, product, 'Пётр Продакт')
-    await page.goto('/tests/new')
+    await page.goto('/tests/new/form')
     await page.getByLabel('Название').fill(TEST_NAME)
     await page.getByLabel('Команда').selectOption({ label: 'Рост' })
     await page.getByLabel('Что меняем').fill('Доставка бесплатна от одного заказа')

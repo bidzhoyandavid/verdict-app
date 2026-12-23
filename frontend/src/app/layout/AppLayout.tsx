@@ -17,7 +17,10 @@ export function AppLayout() {
         {t('app.skipToContent')}
       </a>
       <Sidebar />
-      <main id="main" className="flex-1 overflow-y-auto">
+      {/* relative: иначе скрытые подписи (sr-only) отсчитываются от страницы, и под
+          приложением появляется пустая область с прокруткой. min-w-0 — чтобы широкая
+          доска прокручивалась внутри, а не раздвигала экран. */}
+      <main id="main" className="relative min-w-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
     </div>

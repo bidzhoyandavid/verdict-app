@@ -231,7 +231,7 @@ async def test_attention_reads_the_plan_and_the_catalog(db: AsyncSession, scene:
         )
     }
     assert set(found) >= {"metric_sql_unverified", "overlap"}
-    assert found["overlap"].details["tests"][0]["name"] == other.name
+    assert found["overlap"].details["tests"][0]["name"] == other.title
 
     await add_sql(db, scene, "select 1 as unit_id, 1 as value", verified=True)
     other.status = Status.DECIDED

@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import functools
+import operator
+import re
 import uuid
+from collections.abc import Sequence
+from typing import Any
 
-from sqlalchemy import Text, func, or_, select
+from sqlalchemy import ColumnElement, Text, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from verdict.modules.catalog.models import (
@@ -179,6 +184,26 @@ def _like(text: str) -> str:
     return f"%{escaped}%"
 
 
+# Слова короче — предлоги и союзы: по ним нашлось бы всё подряд.
+MIN_WORD = 3
+
+
+def _stems(query: str) -> list[str]:
+    """Начала слов запроса. Спрашивают «конверсия заказов», а в каталоге —
+    «Конверсия в заказ»: фраза целиком не совпадёт, начала слов совпадут."""
+    words = [word for word in re.findall(r"\w+", query) if len(word) >= MIN_WORD]
+    return [word[: max(4, len(word) - 2)] for word in words] or [query.strip()]
+
+
+def _matches(query: str, columns: Sequence[Any]) -> ColumnElement[int]:
+    """Сколько слов запроса нашлось хотя бы в одной из колонок."""
+    hits = [
+        case((or_(*(column.ilike(_like(stem), escape="\\") for column in columns)), 1), else_=0)
+        for stem in _stems(query)
+    ]
+    return functools.reduce(operator.add, hits)
+
+
 async def search_metrics(
     session: AsyncSession, *, company_id: uuid.UUID, query: str, limit: int
 ) -> list[Metric]:
@@ -187,14 +212,8 @@ async def search_metrics(
         Metric.company_id == company_id, Metric.status == CatalogStatus.ACTIVE
     )
     if query.strip():
-        pattern = _like(query.strip())
-        stmt = stmt.where(
-            or_(
-                Metric.name.ilike(pattern, escape="\\"),
-                Metric.definition.ilike(pattern, escape="\\"),
-                func.lower(func.cast(Metric.aliases, Text)).like(func.lower(pattern)),
-            )
-        )
+        found = _matches(query, [Metric.name, Metric.definition, cast(Metric.aliases, Text)])
+        stmt = stmt.where(found > 0).order_by(found.desc())
     return list((await session.scalars(stmt.order_by(func.lower(Metric.name)).limit(limit))).all())
 
 
@@ -205,7 +224,8 @@ async def search_examples(
         QueryExample.company_id == company_id, QueryExample.status == CatalogStatus.ACTIVE
     )
     if query.strip():
-        stmt = stmt.where(QueryExample.title.ilike(_like(query.strip()), escape="\\"))
+        found = _matches(query, [QueryExample.title])
+        stmt = stmt.where(found > 0).order_by(found.desc())
     return list(
         (await session.scalars(stmt.order_by(func.lower(QueryExample.title)).limit(limit))).all()
     )

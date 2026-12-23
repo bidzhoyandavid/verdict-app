@@ -14,6 +14,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { formatBytes, formatNumber } from '@/lib/numbers'
 
 /**
  * S4b-2 и S5b. Проверка на данных в два шага: сначала оценка и сравнение с
@@ -32,7 +33,7 @@ export function DataCheck({
   kind: CheckKind
   onClose: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [runId, setRunId] = useState<string | null>(null)
   const [experiment, setExperiment] = useState('')
   const [exposure, setExposure] = useState('')
@@ -49,6 +50,11 @@ export function DataCheck({
   const failure = [start.error, confirm.error, refuse.error, verify.error].find(
     (error) => error instanceof ApiError,
   ) as ApiError | undefined
+
+  function shown(key: string, value: unknown): string {
+    if (key === 'metric_type') return t(`metrics.types.${String(value)}`)
+    return typeof value === 'number' ? formatNumber(value, i18n.language) : String(value)
+  }
 
   function runCheck() {
     // mutate, а не mutateAsync: отказ сервера показывается в `failure`, а не
@@ -99,7 +105,7 @@ export function DataCheck({
               ? t('metrics.estimateRows', { count: current.estimate_rows })
               : '—'}
             {current.estimate_bytes
-              ? ` · ${t('metrics.estimateBytes', { count: current.estimate_bytes })}`
+              ? ` · ${t('metrics.estimateBytes', { size: formatBytes(current.estimate_bytes, i18n.language) })}`
               : ''}
           </p>
 
@@ -131,7 +137,7 @@ export function DataCheck({
               <ul className="text-xs text-muted-foreground">
                 {Object.entries(current.result_aggregates ?? {}).map(([key, value]) => (
                   <li key={key}>
-                    {t(`metrics.aggregates.${key}`, { defaultValue: key })}: {String(value)}
+                    {t(`metrics.aggregates.${key}`, { defaultValue: key })}: {shown(key, value)}
                   </li>
                 ))}
               </ul>

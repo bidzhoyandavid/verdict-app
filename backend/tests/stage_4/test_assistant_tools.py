@@ -379,8 +379,8 @@ async def test_the_plan_tool_is_absent_outside_design(
 
     names = {spec.name for spec in assistant.build_toolbox(backlog, settings=settings).specs}
 
-    assert "update_plan_field" not in names
-    assert "compute_power" in names
+    # Идею обсуждают: каталог, прошлые тесты и сама форма — без плана и витрины.
+    assert names == {"search_metrics", "find_similar_tests", "update_test_form"}
     assert ASK_USER not in names  # его добавляет цикл, а не набор
 
 
