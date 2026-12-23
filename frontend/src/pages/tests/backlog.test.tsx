@@ -223,4 +223,33 @@ describe('[stage9] новый тест начинается с разговор�
     expect(within(facts).getByText('Пока не ясно')).toBeInTheDocument()
     expect(screen.getByText('1. Разговор')).toHaveAttribute('aria-current', 'step')
   })
+
+  it('ответ пришёл вместе с первой загрузкой чата — план всё равно перечитывается', async () => {
+    stubEventSource()
+    const calls = stubApi({
+      ...DESIGN_ROUTES,
+      [`GET /api/v1/tests/${TEST_ID}/messages`]: {
+        status: 200,
+        body: {
+          messages: [
+            {
+              id: 'tool',
+              role: 'tool',
+              text: '{}',
+              context: {},
+              author_id: null,
+              created_at: '2026-12-23T10:00:00Z',
+            },
+          ],
+          pending_question: null,
+          tokens_used: 10,
+        },
+      },
+    })
+    renderApp({ path: `/tests/${TEST_ID}` })
+
+    await waitFor(() =>
+      expect(calls.filter((call) => call.path.endsWith(`/tests/${TEST_ID}`)).length).toBe(2),
+    )
+  })
 })

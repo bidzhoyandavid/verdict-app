@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useMe } from '@/api/auth'
-import { type ChatMessage, useChat, useChatStream, useSendMessage } from '@/api/chat'
+import {
+  type ChatMessage,
+  useChat,
+  useChatStream,
+  useRefreshAfterTools,
+  useSendMessage,
+} from '@/api/chat'
 import { ApiError } from '@/api/client'
 import { useMemberName } from '@/api/org'
 import { Markdown } from '@/components/Markdown'
@@ -72,6 +78,7 @@ export function ChatPanel({
 
   const messages = (chat.data?.messages ?? []).filter(visible)
   useChatStream(testId, messages.at(-1)?.id)
+  useRefreshAfterTools(testId, chat.data?.messages)
 
   // Разговор длинный, а важна последняя реплика: лента сама уходит к ней.
   const feed = useRef<HTMLUListElement>(null)

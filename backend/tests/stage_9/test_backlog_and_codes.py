@@ -166,7 +166,9 @@ def test_the_migration_numbers_existing_tests() -> None:
         command.upgrade(alembic_config(url), "head")
         with psycopg.connect(url) as conn:
             keys = [row[0] for row in conn.execute("SELECT key FROM team ORDER BY created_at")]
-            numbers = dict(conn.execute("SELECT name, number FROM test").fetchall())
+            numbers: dict[str, int | None] = dict(
+                conn.execute("SELECT name, number FROM test").fetchall()
+            )
         assert keys[0] == "GR"
         assert len(set(keys)) == 2
         assert numbers == {"running": 1, "design": 2, "backlog": None}
@@ -340,7 +342,7 @@ async def test_the_assistant_cannot_edit_someone_elses_test(
 
 
 def test_prompts_differ_by_stage() -> None:
-    common = {"locale": "ru", "plan": None, "test": {"name": "Идея"}}
+    common: dict[str, Any] = {"locale": "ru", "plan": None, "test": {"name": "Идея"}}
     backlog = prompt.build(**common, stage=prompt.Stage.BACKLOG)
     in_work = prompt.build(
         **common,
